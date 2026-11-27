@@ -1,0 +1,8 @@
+target/
+frontend/node_modules/
+frontend/dist/
+frontend/package-lock.json
+*.log
+config/club-competition-schedules.json
+config/half-time-scores.json
+config/sporttery-market-selections.json
