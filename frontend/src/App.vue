@@ -300,6 +300,18 @@
       </div>
     </header>
 
+    <section class="ai-model-settings" aria-label="AI 设置">
+      <div class="ai-model-settings-copy">
+        <strong>AI 设置</strong>
+        <span>选择比赛分析使用的模型；所有比赛共用此设置，切换模型不会自动开始分析。</span>
+      </div>
+      <div class="ai-model-switch" role="group" aria-label="选择 AI 分析模型">
+        <button type="button" :class="{ 'is-active': aiAnalysisModel === 'ollama-qwen3' }" :aria-pressed="aiAnalysisModel === 'ollama-qwen3'" @click="setAiAnalysisModel('ollama-qwen3')">本地 Qwen3:8B</button>
+        <button type="button" :class="{ 'is-active': aiAnalysisModel === 'ollama-deepseek-r1' }" :aria-pressed="aiAnalysisModel === 'ollama-deepseek-r1'" @click="setAiAnalysisModel('ollama-deepseek-r1')">本地 DeepSeek-R1:8B</button>
+        <button type="button" :class="{ 'is-active': aiAnalysisModel === 'deepseek-cloud' }" :aria-pressed="aiAnalysisModel === 'deepseek-cloud'" @click="setAiAnalysisModel('deepseek-cloud')">DeepSeek 云端 API</button>
+      </div>
+    </section>
+
     <section class="calendar-panel" aria-label="比赛日历">
       <div class="calendar-header">
         <button type="button" class="calendar-nav" aria-label="上一月" @click="shiftCalendarMonth(-1)">
@@ -478,11 +490,6 @@
           </table>
         </div>
         <div class="ai-analysis-actions">
-          <select v-model="aiAnalysisModel" class="ai-analysis-model-select" aria-label="AI 分析模型">
-            <option value="ollama-qwen3">本地 Qwen3:8B</option>
-            <option value="ollama-deepseek-r1">本地 DeepSeek-R1:8B</option>
-            <option value="deepseek-cloud">DeepSeek 云端 API</option>
-          </select>
           <button
             type="button"
             class="ai-analysis-button"
@@ -906,6 +913,18 @@ function createEmptyBacktestSummary() {
   }
 }
 
+function getSavedAiAnalysisModel() {
+  const defaultModel = 'ollama-qwen3'
+  try {
+    const savedModel = window.localStorage.getItem('lottery-football-ai-model')
+    return ['ollama-qwen3', 'ollama-deepseek-r1', 'deepseek-cloud'].includes(savedModel)
+      ? savedModel
+      : defaultModel
+  } catch (error) {
+    return defaultModel
+  }
+}
+
 function getUtcPlusEightDate() {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: UTC_PLUS_EIGHT_TIME_ZONE,
@@ -970,7 +989,7 @@ export default {
       aiAnalysisByMatch: {},
       aiAnalysisErrorByMatch: {},
       aiAnalysisLoadingMatchId: '',
-      aiAnalysisModel: 'ollama-qwen3',
+      aiAnalysisModel: getSavedAiAnalysisModel(),
       overviewRequestId: 0,
       predictionRequestId: 0,
       loading: false,
@@ -1162,6 +1181,16 @@ export default {
     document.body.classList.remove('dialog-open')
   },
   methods: {
+    setAiAnalysisModel(model) {
+      const supportedModels = ['ollama-qwen3', 'ollama-deepseek-r1', 'deepseek-cloud']
+      if (!supportedModels.includes(model)) return
+      this.aiAnalysisModel = model
+      try {
+        window.localStorage.setItem('lottery-football-ai-model', model)
+      } catch (error) {
+        // The current selection still works when browser storage is unavailable.
+      }
+    },
     toggleCompetitionDropdown() {
       if (this.loading || this.updatingData || this.backtesting) {
         return
@@ -4753,6 +4782,63 @@ body.dialog-open {
   }
 }
 
+.ai-model-settings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border: 1px solid #dbe4f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.ai-model-settings-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+}
+.ai-model-settings-copy strong {
+  color: #0f172a;
+  font-size: 14px;
+}
+.ai-model-settings-copy span {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.ai-model-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #dbe4f0;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+.ai-model-switch button {
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #475569;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ai-model-switch button:hover {
+  color: #1d4ed8;
+  background: #ffffff;
+}
+.ai-model-switch button.is-active {
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
 .ai-analysis-actions {
   display: flex;
   align-items: center;
