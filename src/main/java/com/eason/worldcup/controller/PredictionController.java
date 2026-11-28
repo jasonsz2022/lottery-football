@@ -1,5 +1,7 @@
 package com.eason.worldcup.controller;
 
+import com.eason.worldcup.model.AiMatchAnalysisRequest;
+import com.eason.worldcup.model.AiMatchAnalysisResponse;
 import com.eason.worldcup.model.Competition;
 import com.eason.worldcup.model.DataRefreshJobResponse;
 import com.eason.worldcup.model.HeadToHeadMatchResponse;
@@ -12,6 +14,7 @@ import com.eason.worldcup.model.RecommendationBacktestResponse;
 import com.eason.worldcup.model.SportteryHistoricalOddsRefreshResponse;
 import com.eason.worldcup.model.UserConfig;
 import com.eason.worldcup.service.DataRefreshJobService;
+import com.eason.worldcup.service.OllamaAnalysisService;
 import com.eason.worldcup.service.PredictionService;
 import com.eason.worldcup.service.RecommendationBacktestJobService;
 import com.eason.worldcup.service.UserConfigService;
@@ -47,15 +50,24 @@ public class PredictionController {
 
     private final UserConfigService userConfigService;
 
+    private final OllamaAnalysisService ollamaAnalysisService;
+
     public PredictionController(
             PredictionService predictionService,
             DataRefreshJobService dataRefreshJobService,
             RecommendationBacktestJobService recommendationBacktestJobService,
-            UserConfigService userConfigService) {
+            UserConfigService userConfigService,
+            OllamaAnalysisService ollamaAnalysisService) {
         this.predictionService = predictionService;
         this.dataRefreshJobService = dataRefreshJobService;
         this.recommendationBacktestJobService = recommendationBacktestJobService;
         this.userConfigService = userConfigService;
+        this.ollamaAnalysisService = ollamaAnalysisService;
+    }
+
+    @PostMapping("/ai-analysis")
+    public AiMatchAnalysisResponse analyzeMatchWithAi(@RequestBody AiMatchAnalysisRequest request) {
+        return ollamaAnalysisService.analyze(request);
     }
 
     @GetMapping("/predictions")
