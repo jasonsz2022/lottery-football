@@ -97,3 +97,10 @@ ollama:
   model: qwen3:8b
   connect-timeout-seconds: 5
   read-timeout-seconds: 240
+
+# Optional DeepSeek cloud analysis. Keep the API key in the DEEPSEEK_API_KEY environment variable.
+deepseek:
+  enabled: true
+  model: deepseek-flash
+  connect-timeout-seconds: 10
+  read-timeout-seconds: 120
