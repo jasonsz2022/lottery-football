@@ -44,6 +44,30 @@
 
 前端支持多选具体赛事。多选时参数区展示首个所选赛事的参数方案并禁止编辑具体数值，但仍允许统一切换稳健/激进方案；普通预测和推荐回测会按比赛所属赛事分别使用所选方案下各自的参数档案。推荐回测接口同时兼容 `ALL` 或逗号分隔的多个赛事代码，供脚本批量调用。
 
+## 本地 Ollama 比赛分析
+
+项目可选接入本机 Ollama，为现有 Java 概率预测生成中文比赛解读。Java 仍负责球队强度、泊松分布和蒙特卡洛概率计算；Ollama 只负责解释结构化结果，不替代预测算法。
+
+默认配置位于 `src/main/resources/application.yml`：
+
+```yaml
+ollama:
+  enabled: true
+  base-url: http://127.0.0.1:11434
+  model: qwen3:8b
+  connect-timeout-seconds: 5
+  read-timeout-seconds: 240
+```
+
+确保本机 Ollama 已启动并已下载配置模型。比赛卡片中的“AI 分析”按钮会按需调用：
+
+```http
+POST /api/football/ai-analysis
+Content-Type: application/json
+```
+
+请求体包含 Java 比赛预测结果、可选的双方近期比赛与历史交锋，以及当前分析模式。实际比分、比赛状态和模型备注不会作为目标比赛预测输入发送给模型。Ollama 不可用时，原有概率预测功能仍可正常使用。
+
 ## 技术栈与数据
 
 - Java 17、Spring Boot 3.3.5、Maven
