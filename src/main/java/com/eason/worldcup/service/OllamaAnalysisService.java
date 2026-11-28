@@ -119,7 +119,12 @@ public class OllamaAnalysisService {
     private String buildUserPrompt(AiMatchAnalysisRequest request) {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("分析模式", "before".equalsIgnoreCase(request.getModelMode()) ? "赛前基础模型" : "动态调整模型");
-        input.put("比赛预测", request.getMatch());
+        Map<String, Object> matchData = objectMapper.convertValue(request.getMatch(), Map.class);
+        // Keep this endpoint strictly pre-match: omit actual result/status fields from model input.
+        matchData.remove("scoreText");
+        matchData.remove("status");
+        matchData.remove("modelRemark");
+        input.put("比赛预测", matchData);
 
         HeadToHeadOverviewResponse context = request.getContext();
         if (context == null) {
