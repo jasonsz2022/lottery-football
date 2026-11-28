@@ -478,6 +478,11 @@
           </table>
         </div>
         <div class="ai-analysis-actions">
+          <select v-model="aiAnalysisModel" class="ai-analysis-model-select" aria-label="AI 分析模型">
+            <option value="ollama-qwen3">本地 Qwen3:8B</option>
+            <option value="ollama-deepseek-r1">本地 DeepSeek-R1:8B</option>
+            <option value="deepseek-cloud">DeepSeek 云端 API</option>
+          </select>
           <button
             type="button"
             class="ai-analysis-button"
@@ -496,7 +501,7 @@
           aria-label="AI 比赛分析"
         >
           <div class="ai-analysis-heading">
-            <strong>本地 AI 分析</strong>
+            <strong>AI 比赛分析</strong>
             <span>{{ aiAnalysisByMatch[match.competition + '-' + match.matchId].model }}</span>
           </div>
           <pre>{{ aiAnalysisByMatch[match.competition + '-' + match.matchId].analysis }}</pre>
@@ -965,6 +970,7 @@ export default {
       aiAnalysisByMatch: {},
       aiAnalysisErrorByMatch: {},
       aiAnalysisLoadingMatchId: '',
+      aiAnalysisModel: 'ollama-qwen3',
       overviewRequestId: 0,
       predictionRequestId: 0,
       loading: false,
@@ -1298,7 +1304,8 @@ export default {
           body: JSON.stringify({
             match: matchData,
             context,
-            modelMode: this.modelMode
+            modelMode: this.modelMode,
+            modelProvider: this.aiAnalysisModel
           })
         })
         if (!response.ok) {
