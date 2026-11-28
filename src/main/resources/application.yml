@@ -89,3 +89,11 @@ sporttery:
     target-zone: ${data-refresh.target-zone}
     cache-path: config/sporttery-market-selections.json
     historical-odds-data-path: classpath:data/historical_odds_data.csv
+
+# Local Ollama integration. The model runs on the same Windows machine by default.
+ollama:
+  enabled: true
+  base-url: http://127.0.0.1:11434
+  model: qwen3:8b
+  connect-timeout-seconds: 5
+  read-timeout-seconds: 240
