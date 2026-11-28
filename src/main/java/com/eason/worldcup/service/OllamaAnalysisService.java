@@ -88,9 +88,6 @@ public class OllamaAnalysisService {
     }
 
     public AiMatchAnalysisResponse analyze(AiMatchAnalysisRequest request) {
-        if (!enabled) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "本地 AI 分析功能已关闭");
-        }
         if (request == null || request.getMatch() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少比赛预测数据");
         }
