@@ -4833,11 +4833,34 @@ body.dialog-open {
   color: #1d4ed8;
   background: #ffffff;
 }
+.ai-model-switch button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
 .ai-model-switch button.is-active {
   border-color: #bfdbfe;
   color: #1d4ed8;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+@media (max-width: 760px) {
+  .ai-model-settings {
+    align-items: stretch;
+    padding: 12px;
+  }
+  .ai-model-settings-copy {
+    min-width: 0;
+  }
+  .ai-model-switch {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .ai-model-switch button {
+    width: 100%;
+    text-align: left;
+  }
 }
 .ai-analysis-actions {
   display: flex;
