@@ -8,6 +8,8 @@ public class AiMatchAnalysisRequest {
 
     private String modelMode;
 
+    private String modelProvider;
+
     public MatchPredictionResponse getMatch() {
         return match;
     }
@@ -30,5 +32,13 @@ public class AiMatchAnalysisRequest {
 
     public void setModelMode(String modelMode) {
         this.modelMode = modelMode;
+    }
+
+    public String getModelProvider() {
+        return modelProvider;
+    }
+
+    public void setModelProvider(String modelProvider) {
+        this.modelProvider = modelProvider;
     }
 }
