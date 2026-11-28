@@ -41,6 +41,7 @@ public class OllamaAnalysisService {
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
     private final String model;
+    private final String baseUrl;
     private final boolean enabled;
 
     public OllamaAnalysisService(
@@ -52,6 +53,7 @@ public class OllamaAnalysisService {
             @Value("${ollama.read-timeout-seconds:240}") long readTimeoutSeconds) {
         this.objectMapper = objectMapper;
         this.model = model;
+        this.baseUrl = baseUrl;
         this.enabled = enabled;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
