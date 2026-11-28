@@ -336,6 +336,17 @@ adjustedHomeGoals = homeGoals + handicap
 
 `-1` 表示主队让 1 球，`+1` 表示主队受让 1 球。
 
+
+### AI 比赛分析模型
+
+比赛卡片支持选择以下模型，均使用同一份 Java 预测与历史交锋上下文：
+
+- 本地 Qwen3:8B：通过本机 Ollama 调用
+- 本地 DeepSeek-R1:8B：通过本机 Ollama 调用
+- DeepSeek 云端 API：通过 Java 后端调用 `deepseek-flash`
+
+云端 API 密钥只从启动 Java 服务时可用的 Windows 用户环境变量 `DEEPSEEK_API_KEY` 读取。请勿将密钥写入源码、前端配置或 Git 仓库。设置或更新环境变量后，必须重新启动 Java 服务；浏览器不会直接访问 DeepSeek API，也不会接触密钥。未配置密钥时，选择云端模型会返回明确的配置提示。
+
 ## 数据文件
 
 ### 历史比赛
