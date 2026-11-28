@@ -310,6 +310,18 @@
         <button type="button" :class="{ 'is-active': aiAnalysisModel === 'ollama-deepseek-r1' }" :aria-pressed="aiAnalysisModel === 'ollama-deepseek-r1'" @click="setAiAnalysisModel('ollama-deepseek-r1')">本地 DeepSeek-R1:8B</button>
         <button type="button" :class="{ 'is-active': aiAnalysisModel === 'deepseek-cloud' }" :aria-pressed="aiAnalysisModel === 'deepseek-cloud'" @click="setAiAnalysisModel('deepseek-cloud')">DeepSeek 云端 API</button>
       </div>
+      <div
+        v-if="aiAnalysisModel === 'deepseek-cloud'"
+        class="ai-model-notice is-cloud"
+        role="status"
+      >
+        <strong>当前为云端模式</strong>
+        <span>分析请求将由 Java 后端发送至 DeepSeek API。请确认启动 Java 服务前已配置环境变量 DEEPSEEK_API_KEY；API 密钥仅保存在后端，不会暴露给浏览器。</span>
+      </div>
+      <div v-else class="ai-model-notice is-local" role="status">
+        <strong>当前为本地模式</strong>
+        <span>分析请求将发送至本机 Ollama，不会调用 DeepSeek 云端 API。</span>
+      </div>
     </section>
 
     <section class="calendar-panel" aria-label="比赛日历">
@@ -4842,6 +4854,29 @@ body.dialog-open {
   color: #1d4ed8;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.ai-model-notice {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 4px;
+  padding: 9px 12px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.ai-model-notice strong {
+  font-size: 12px;
+}
+.ai-model-notice.is-cloud {
+  border-color: #f5d08a;
+  color: #92400e;
+  background: #fffbeb;
+}
+.ai-model-notice.is-local {
+  border-color: #bfdbfe;
+  color: #1e40af;
+  background: #eff6ff;
 }
 @media (max-width: 760px) {
   .ai-model-settings {
