@@ -477,6 +477,30 @@
             </tbody>
           </table>
         </div>
+        <div class="ai-analysis-actions">
+          <button
+            type="button"
+            class="ai-analysis-button"
+            :disabled="aiAnalysisLoadingMatchId === match.matchId"
+            @click="analyzeMatchWithAi(match)"
+          >
+            {{ aiAnalysisLoadingMatchId === match.matchId ? 'AI 分析中…' : (aiAnalysisByMatch[match.competition + '-' + match.matchId] ? '重新分析' : 'AI 分析') }}
+          </button>
+          <span v-if="aiAnalysisErrorByMatch[match.competition + '-' + match.matchId]" class="ai-analysis-error">
+            {{ aiAnalysisErrorByMatch[match.competition + '-' + match.matchId] }}
+          </span>
+        </div>
+        <section
+          v-if="aiAnalysisByMatch[match.competition + '-' + match.matchId]"
+          class="ai-analysis-result"
+          aria-label="AI 比赛分析"
+        >
+          <div class="ai-analysis-heading">
+            <strong>本地 AI 分析</strong>
+            <span>{{ aiAnalysisByMatch[match.competition + '-' + match.matchId].model }}</span>
+          </div>
+          <pre>{{ aiAnalysisByMatch[match.competition + '-' + match.matchId].analysis }}</pre>
+        </section>
       </article>
     </section>
 
@@ -938,6 +962,9 @@ export default {
       headToHeadMatches: [],
       headToHeadAwayRecentMatches: [],
       headToHeadRequestId: 0,
+      aiAnalysisByMatch: {},
+      aiAnalysisErrorByMatch: {},
+      aiAnalysisLoadingMatchId: '',
       overviewRequestId: 0,
       predictionRequestId: 0,
       loading: false,
@@ -1237,6 +1264,59 @@ export default {
         awayTeamCn: match.awayTeamCn,
         recommendations,
         totalGoalsRecommendations
+      }
+    },
+    async analyzeMatchWithAi(match) {
+      if (!match || !match.matchId || this.aiAnalysisLoadingMatchId) {
+        return
+      }
+      const key = (match.competition || '') + '-' + match.matchId
+      this.aiAnalysisLoadingMatchId = match.matchId
+      this.$set(this.aiAnalysisErrorByMatch, key, '')
+      try {
+        let context = null
+        try {
+          const historyParams = new URLSearchParams()
+          historyParams.append('competition', match.competition || this.activeCompetition)
+          historyParams.append('matchId', match.matchId)
+          historyParams.append('limit', '10')
+          const historyResponse = await fetch('/api/football/head-to-head/overview?' + historyParams.toString())
+          if (historyResponse.ok) {
+            context = await historyResponse.json()
+          }
+        } catch (historyError) {
+          context = null
+        }
+
+        const matchData = { ...match }
+        // Never send the displayed actual score or match status to the model as prediction input.
+        delete matchData.scoreText
+        delete matchData.status
+        const response = await fetch('/api/football/ai-analysis', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            match: matchData,
+            context,
+            modelMode: this.modelMode
+          })
+        })
+        if (!response.ok) {
+          let message = 'AI 分析请求失败'
+          try {
+            const errorBody = await response.json()
+            message = errorBody.detail || errorBody.message || errorBody.error || message
+          } catch (parseError) {
+            // Keep the generic message when the server does not return JSON.
+          }
+          throw new Error(message)
+        }
+        const result = await response.json()
+        this.$set(this.aiAnalysisByMatch, key, result)
+      } catch (error) {
+        this.$set(this.aiAnalysisErrorByMatch, key, error.message || 'AI 分析失败')
+      } finally {
+        this.aiAnalysisLoadingMatchId = ''
       }
     },
     async openHeadToHeadDialog(match) {
@@ -4664,5 +4744,65 @@ body.dialog-open {
     min-width: 56px;
     font-size: 17px;
   }
+}
+
+.ai-analysis-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.ai-analysis-button {
+  padding: 8px 14px;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+}
+.ai-analysis-button:hover:not(:disabled) {
+  color: #ffffff;
+  background: #2563eb;
+}
+.ai-analysis-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.ai-analysis-error {
+  color: #b91c1c;
+  font-size: 12px;
+}
+.ai-analysis-result {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+.ai-analysis-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 9px;
+  color: #1e3a8a;
+  font-size: 13px;
+}
+.ai-analysis-heading span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+}
+.ai-analysis-result pre {
+  margin: 0;
+  color: #334155;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>
