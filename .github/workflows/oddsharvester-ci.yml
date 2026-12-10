@@ -8,6 +8,8 @@ on:
       - .github/workflows/oddsharvester-ci.yml
       - pom.xml
       - src/**
+      - scripts/**
+      - docs/**
   pull_request:
     branches:
       - main
