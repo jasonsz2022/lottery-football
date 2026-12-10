@@ -306,7 +306,7 @@
         <span>选择比赛分析使用的模型；所有比赛共用此设置，切换模型不会自动开始分析。</span>
       </div>
       <div class="ai-model-switch" role="group" aria-label="选择 AI 分析模型">
-        <button type="button" :class="{ 'is-active': aiAnalysisModel === 'ollama-qwen3' }" :aria-pressed="aiAnalysisModel === 'ollama-qwen3'" @click="setAiAnalysisModel('ollama-qwen3')">本地 Qwen3:8B</button>
+        <button type="button" :class="{ 'is-active': aiAnalysisModel === 'ollama-qwen35' }" :aria-pressed="aiAnalysisModel === 'ollama-qwen35'" @click="setAiAnalysisModel('ollama-qwen35')">本地 Qwen3.5</button>
         <button type="button" :class="{ 'is-active': aiAnalysisModel === 'ollama-deepseek-r1' }" :aria-pressed="aiAnalysisModel === 'ollama-deepseek-r1'" @click="setAiAnalysisModel('ollama-deepseek-r1')">本地 DeepSeek-R1:8B</button>
         <button type="button" :class="{ 'is-active': aiAnalysisModel === 'deepseek-cloud' }" :aria-pressed="aiAnalysisModel === 'deepseek-cloud'" @click="setAiAnalysisModel('deepseek-cloud')">DeepSeek 云端 API</button>
       </div>
@@ -926,10 +926,14 @@ function createEmptyBacktestSummary() {
 }
 
 function getSavedAiAnalysisModel() {
-  const defaultModel = 'ollama-qwen3'
+  const defaultModel = 'ollama-qwen35'
   try {
     const savedModel = window.localStorage.getItem('lottery-football-ai-model')
-    return ['ollama-qwen3', 'ollama-deepseek-r1', 'deepseek-cloud'].includes(savedModel)
+    if (savedModel === 'ollama-qwen3') {
+      window.localStorage.setItem('lottery-football-ai-model', 'ollama-qwen35')
+      return 'ollama-qwen35'
+    }
+    return ['ollama-qwen35', 'ollama-deepseek-r1', 'deepseek-cloud'].includes(savedModel)
       ? savedModel
       : defaultModel
   } catch (error) {
@@ -1194,7 +1198,7 @@ export default {
   },
   methods: {
     setAiAnalysisModel(model) {
-      const supportedModels = ['ollama-qwen3', 'ollama-deepseek-r1', 'deepseek-cloud']
+      const supportedModels = ['ollama-qwen35', 'ollama-deepseek-r1', 'deepseek-cloud']
       if (!supportedModels.includes(model)) return
       this.aiAnalysisModel = model
       try {
