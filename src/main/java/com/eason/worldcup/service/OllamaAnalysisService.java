@@ -51,7 +51,7 @@ public class OllamaAnalysisService {
     public OllamaAnalysisService(
             ObjectMapper objectMapper,
             @Value("${ollama.base-url:http://127.0.0.1:11434}") String baseUrl,
-            @Value("${ollama.model:qwen3:8b}") String model,
+            @Value("${ollama.model:qwen3.5:9b}") String model,
             @Value("${ollama.enabled:true}") boolean enabled,
             @Value("${ollama.connect-timeout-seconds:5}") long connectTimeoutSeconds,
             @Value("${ollama.read-timeout-seconds:240}") long readTimeoutSeconds,
@@ -99,7 +99,8 @@ public class OllamaAnalysisService {
 
         String userPrompt = buildUserPrompt(request);
         String provider = request.getModelProvider();
-        if (provider == null || provider.isBlank() || "ollama-qwen3".equals(provider)) {
+        if (provider == null || provider.isBlank() || "ollama-qwen35".equals(provider)
+                || "ollama-qwen3".equals(provider)) {
             return analyzeWithOllama(model, userPrompt);
         }
         if ("ollama-deepseek-r1".equals(provider)) {
