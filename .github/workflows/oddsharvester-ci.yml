@@ -1,0 +1,63 @@
+name: OddsHarvester isolated CI
+
+on:
+  push:
+    branches:
+      - ci/oddsharvester-har-replay-20261210
+    paths:
+      - .github/workflows/oddsharvester-ci.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/oddsharvester-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oddsharvester-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-oddsharvester:
+    name: OddsHarvester unit + HAR replay tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout pinned OddsHarvester source
+        uses: actions/checkout@v4
+        with:
+          repository: jordantete/OddsHarvester
+          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
+          path: vendor/oddsharvester
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: vendor/oddsharvester/uv.lock
+
+      - name: Install locked dependencies
+        working-directory: vendor/oddsharvester
+        run: uv sync --locked
+
+      - name: Install Chromium for HAR replay
+        working-directory: vendor/oddsharvester
+        run: uv run playwright install --with-deps chromium
+
+      - name: Run offline unit tests
+        working-directory: vendor/oddsharvester
+        run: uv run pytest --cov=src/oddsharvester --cov-report=term-missing
+
+      - name: Run HAR replay integration tests (no live OddsPortal access)
+        working-directory: vendor/oddsharvester
+        run: uv run pytest tests/integration/ -q -m integration
