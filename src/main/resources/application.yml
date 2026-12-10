@@ -94,7 +94,7 @@ sporttery:
 ollama:
   enabled: true
   base-url: http://127.0.0.1:11434
-  model: qwen3:8b
+  model: qwen3.5:9b
   connect-timeout-seconds: 5
   read-timeout-seconds: 240
 
