@@ -12,7 +12,7 @@ const application = read('../../src/main/resources/application.yml')
 
 test('Qwen 按钮显示 Qwen3.5 并使用新的 provider 标识', () => {
   assert.match(app, /aiAnalysisModel === 'ollama-qwen35'/)
-  assert.match(app, /setAiAnalysisModel\('ollama-qwen35'\)>本地 Qwen3\.5<\/button>/)
+  assert.match(app, /setAiAnalysisModel\('ollama-qwen35'\)">本地 Qwen3\.5<\/button>/)
 })
 
 test('新安装或无效历史值默认选中本地 Qwen3.5', () => {
