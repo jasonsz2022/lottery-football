@@ -197,7 +197,7 @@ class ProductionMappingRuntimeAuditTest {
 
         @Override
         protected synchronized Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (!TRANSLATOR.equals(name)) return super.loadClass(name, resolve);
+            if (!TRANSLATOR.equals(name) && !name.startsWith(TRANSLATOR + "$")) return super.loadClass(name, resolve);
             Class<?> loaded = findLoadedClass(name);
             if (loaded == null) {
                 try { loaded = findClass(name); }
