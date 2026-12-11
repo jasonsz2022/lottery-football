@@ -45,6 +45,14 @@ jobs:
           cp pr3-source/src/main/java/com/eason/worldcup/integration/oddsharvester/OddsHarvesterJsonAdapter.java src/main/java/com/eason/worldcup/integration/oddsharvester/
           cp pr3-source/src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java src/main/java/com/eason/worldcup/model/
 
+      - name: Ensure the audit classpath uses the actual production team mapping CSV
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/test/resources/data
+          cp src/main/resources/data/team_name_mappings.csv src/test/resources/data/team_name_mappings.csv
+          cmp src/main/resources/data/team_name_mappings.csv src/test/resources/data/team_name_mappings.csv
+
       - name: Download pinned 2026/27 fixture-name datasets from two independent public feeds
         shell: bash
         run: |
