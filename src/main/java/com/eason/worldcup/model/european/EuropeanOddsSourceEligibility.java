@@ -84,12 +84,12 @@ public final class EuropeanOddsSourceEligibility {
         List<BookmakerEvidence> usable = evidence.stream().filter(BookmakerEvidence::available).toList();
         Map<String, String> skipped = skipped(evidence);
 
-        if (usable.stream().anyMatch(item -> item.direction() == null || item.openingAt() == null)) {
-            throw new IllegalArgumentException("principle 1 requires direction and openingAt for every available bookmaker");
-        }
-
         if (usable.size() < 3) {
             return result(Decision.NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS, usable, skipped, List.of());
+        }
+
+        if (usable.stream().anyMatch(item -> item.direction() == null || item.openingAt() == null)) {
+            throw new IllegalArgumentException("principle 1 requires direction and openingAt for every available bookmaker");
         }
 
         int qualificationPasses = (int) usable.stream().filter(BookmakerEvidence::qualificationPassed).count();
@@ -126,14 +126,14 @@ public final class EuropeanOddsSourceEligibility {
         Map<String, String> skipped = skipped(evidence);
 
         if (usable.size() < 3) {
-            return result(Decision.NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS, usable, skipped, evidence, List.of());
+            return result(Decision.NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS, usable, skipped, List.of());
         }
 
         int similarityPasses = (int) usable.stream()
                 .filter(BookmakerEvidence::historicalSimilarityPassed).count();
         if (similarityPasses < 3) {
             return result(Decision.NO_RECOMMENDATION_HISTORICAL_SIMILARITY_NOT_MET,
-                    usable, skipped, evidence, List.of());
+                    usable, skipped, List.of());
         }
         return result(Decision.CONTINUE, usable, skipped, List.of());
     }
@@ -161,7 +161,7 @@ public final class EuropeanOddsSourceEligibility {
             Map<String, String> skipped,
             List<String> earliestIds) {
         int qualificationPasses = (int) usable.stream().filter(BookmakerEvidence::qualificationPassed).count();
-        int directionAgreement = usable.stream().filter(BookmakerEvidence::available)
+        int directionAgreement = usable.stream().filter(item -> item.direction() != null)
                 .collect(Collectors.groupingBy(BookmakerEvidence::direction, Collectors.counting()))
                 .values().stream().mapToInt(Long::intValue).max().orElse(0);
         int similarityPasses = (int) usable.stream().filter(BookmakerEvidence::historicalSimilarityPassed).count();
