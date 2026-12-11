@@ -5,6 +5,8 @@ import com.eason.worldcup.model.HistoricalMatch;
 import com.eason.worldcup.model.HistoricalMatchType;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.model.SportteryOdds;
+import com.eason.worldcup.model.EuropeanBookmakerOdds;
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter.MatchOdds;
 import com.eason.worldcup.util.ApplicationTime;
 import com.eason.worldcup.util.ClubTeamNameTranslator;
 import com.eason.worldcup.util.CompetitionDataPolicy;
@@ -74,6 +76,8 @@ public class DataRepository {
 
     private final SportteryMarketSelectionService sportteryMarketSelectionService;
 
+    private final EuropeanBookmakerOddsRepository europeanBookmakerOddsRepository;
+
     @Value("${football-data.historical-matches-path:classpath:data/historical_matches.csv}")
     private String historicalMatchesPath;
 
@@ -98,13 +102,15 @@ public class DataRepository {
             EspnScheduleUpdater espnScheduleUpdater,
             ClubCompetitionScheduleUpdater clubCompetitionScheduleUpdater,
             HistoricalOddsScheduleLoader historicalOddsScheduleLoader,
-            SportteryMarketSelectionService sportteryMarketSelectionService) {
+            SportteryMarketSelectionService sportteryMarketSelectionService,
+            EuropeanBookmakerOddsRepository europeanBookmakerOddsRepository) {
         this.resourceLoader = resourceLoader;
         this.scheduleUpdater = scheduleUpdater;
         this.espnScheduleUpdater = espnScheduleUpdater;
         this.clubCompetitionScheduleUpdater = clubCompetitionScheduleUpdater;
         this.historicalOddsScheduleLoader = historicalOddsScheduleLoader;
         this.sportteryMarketSelectionService = sportteryMarketSelectionService;
+        this.europeanBookmakerOddsRepository = europeanBookmakerOddsRepository;
     }
 
     @PostConstruct
@@ -188,6 +194,20 @@ public class DataRepository {
 
     public List<MatchSchedule> getSchedules() {
         return schedules;
+    }
+
+    /** Replace the in-memory European bookmaker snapshot without touching Sporttery fields. */
+    public EuropeanBookmakerOddsRepository.ImportSummary replaceEuropeanBookmakerOdds(List<MatchOdds> sourceMatches) {
+        return europeanBookmakerOddsRepository.replace(sourceMatches, schedules);
+    }
+
+    /** European bookmaker odds associated only with a uniquely confirmed fixture. */
+    public List<EuropeanBookmakerOdds> getEuropeanBookmakerOdds(String matchId) {
+        return europeanBookmakerOddsRepository.findByMatchId(matchId);
+    }
+
+    public List<EuropeanBookmakerOddsRepository.UnmatchedFixture> getUnmatchedEuropeanBookmakerFixtures() {
+        return europeanBookmakerOddsRepository.getUnmatchedFixtures();
     }
 
     public List<MatchSchedule> getSchedules(Competition competition) {
