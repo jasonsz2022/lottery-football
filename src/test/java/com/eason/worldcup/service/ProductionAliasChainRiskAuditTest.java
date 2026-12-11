@@ -24,12 +24,12 @@ class ProductionAliasChainRiskAuditTest {
         List<Map<String,Object>> findings = new ArrayList<>();
 
         String saoJoao = ClubTeamNameTranslator.translate(Competition.PREMIER_LEAGUE, "São João de Ver");
-        assertEquals("阿斯顿维拉", saoJoao,
+        assertEquals(normalize(ClubTeamNameTranslator.translate(Competition.PREMIER_LEAGUE, "Aston Villa")), normalize(saoJoao),
                 "This audit intentionally detects the current cross-club translation chain; it does not approve it.");
         findings.add(finding("CONFIRMED_CROSS_CLUB_COLLISION",
-                List.of("São João de Ver", "维拉", "阿斯顿维拉"),
-                "São João de Ver is a separate Portuguese club; the mapping chain resolves it to Aston Villa.",
-                rows, "São João de Ver", "维拉", "阿斯顿维拉"));
+                List.of("São João de Ver", "维拉", "Aston Villa"),
+                "São João de Ver is a separate Portuguese club; its translation equals the production translation of Aston Villa (both resolve to the short canonical label 维拉).",
+                rows, "São João de Ver", "维拉", "Aston Villa"));
 
         String fredericia = ClubTeamNameTranslator.translate(null, "FC Fredericia");
         String fredrikstad = ClubTeamNameTranslator.translate(null, "Fredrikstad");
