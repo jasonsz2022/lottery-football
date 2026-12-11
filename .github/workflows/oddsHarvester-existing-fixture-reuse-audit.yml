@@ -1,4 +1,4 @@
-name: OddsHarvester existing fixture reuse audit
+name: Five major league team-name coverage audit
 
 on:
   workflow_dispatch:
@@ -9,19 +9,19 @@ on:
       - .github/workflows/oddsHarvester-existing-fixture-reuse-audit.yml
       - src/test/java/com/eason/worldcup/service/OddsHarvesterExistingFixtureReuseAuditTest.java
       - src/test/java/com/eason/worldcup/service/EuropeanOddsProductionMatcherAuditTest.java
-      - src/test/java/com/eason/worldcup/service/EuropeanOddsProductionMatcher27FixtureReplayTest.java
+      - src/test/java/com/eason/worldcup/service/FiveMajorLeaguesTeamNameCoverageAuditTest.java
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: oddsharvester-existing-fixture-reuse-audit
+  group: five-major-league-team-name-coverage-audit
   cancel-in-progress: false
 
 jobs:
-  existing-fixture-reuse:
-    name: Verify production team translation and MatchSchedule ID reuse
+  team-name-coverage:
+    name: Audit all five-major-league team names against production mappings
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -45,37 +45,39 @@ jobs:
           cp pr3-source/src/main/java/com/eason/worldcup/integration/oddsharvester/OddsHarvesterJsonAdapter.java src/main/java/com/eason/worldcup/integration/oddsharvester/
           cp pr3-source/src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java src/main/java/com/eason/worldcup/model/
 
-      - name: Download the previously confirmed original 27-match OddsHarvester artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: gui-equivalent-club-schedule-refresh-diagnostic
-          run-id: 48820159270
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: target
-
-      - name: Download the full 29,734-row schedule snapshot from the prior production mapping audit
-        uses: actions/download-artifact@v4
-        with:
-          name: pr3-production-competition-country-audit
-          run-id: 48842684449
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: target/run22
-
-      - name: Verify the original source sample without modifying it
+      - name: Download pinned 2026/27 fixture-name datasets from two independent public feeds
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE=target/oddsharvester-live-adapter/upcoming.json
-          test -s "$SOURCE"
-          echo "fd9050b2c0dcceddcd300fd5bd84f9a2c5b19f94903eaba6260bfaae12a0f3e3  $SOURCE" | sha256sum -c -
+          mkdir -p target/five-major-league-team-name-audit/input/open-matchday
+          mkdir -p target/five-major-league-team-name-audit/input/openfootball
+
+          OPEN_MATCHDAY_COMMIT=13ff67568fb58b8920f7c1615ae6420066c10149
+          OPENFOOTBALL_COMMIT=3b8066e9c5825a84536185b8f11482cee3c7cb97
+
+          curl -fsSL "https://raw.githubusercontent.com/oladeeayo/open-matchday/${OPEN_MATCHDAY_COMMIT}/data/ENG_1_premier-league/fixtures_2627.csv" -o target/five-major-league-team-name-audit/input/open-matchday/eng.csv
+          curl -fsSL "https://raw.githubusercontent.com/oladeeayo/open-matchday/${OPEN_MATCHDAY_COMMIT}/data/ESP_1_la-liga/fixtures_2627.csv" -o target/five-major-league-team-name-audit/input/open-matchday/esp.csv
+          curl -fsSL "https://raw.githubusercontent.com/oladeeayo/open-matchday/${OPEN_MATCHDAY_COMMIT}/data/GER_1_bundesliga/fixtures_2627.csv" -o target/five-major-league-team-name-audit/input/open-matchday/ger.csv
+          curl -fsSL "https://raw.githubusercontent.com/oladeeayo/open-matchday/${OPEN_MATCHDAY_COMMIT}/data/ITA_1_serie-a/fixtures_2627.csv" -o target/five-major-league-team-name-audit/input/open-matchday/ita.csv
+          curl -fsSL "https://raw.githubusercontent.com/oladeeayo/open-matchday/${OPEN_MATCHDAY_COMMIT}/data/FRA_1_ligue-1/fixtures_2627.csv" -o target/five-major-league-team-name-audit/input/open-matchday/fra.csv
+
+          curl -fsSL "https://raw.githubusercontent.com/openfootball/football.json/${OPENFOOTBALL_COMMIT}/2026-27/en.1.json" -o target/five-major-league-team-name-audit/input/openfootball/eng.json
+          curl -fsSL "https://raw.githubusercontent.com/openfootball/football.json/${OPENFOOTBALL_COMMIT}/2026-27/es.1.json" -o target/five-major-league-team-name-audit/input/openfootball/esp.json
+          curl -fsSL "https://raw.githubusercontent.com/openfootball/football.json/${OPENFOOTBALL_COMMIT}/2026-27/de.1.json" -o target/five-major-league-team-name-audit/input/openfootball/ger.json
+          curl -fsSL "https://raw.githubusercontent.com/openfootball/football.json/${OPENFOOTBALL_COMMIT}/2026-27/it.1.json" -o target/five-major-league-team-name-audit/input/openfootball/ita.json
+          curl -fsSL "https://raw.githubusercontent.com/openfootball/football.json/${OPENFOOTBALL_COMMIT}/2026-27/fr.1.json" -o target/five-major-league-team-name-audit/input/openfootball/fra.json
+
           python - <<'PY'
-          import json
+          import csv, json
           from pathlib import Path
-          source = Path("target/oddsharvester-live-adapter/upcoming.json")
-          rows = json.loads(source.read_text(encoding="utf-8"))
-          assert isinstance(rows, list) and len(rows) == 27
-          assert any(row.get("home_team") == "Hamburger SV" for row in rows)
-          print(f"Verified preserved source artifact: {len(rows)} fixtures")
+          root = Path("target/five-major-league-team-name-audit/input")
+          for code in ("eng", "esp", "ger", "ita", "fra"):
+              with (root / "open-matchday" / f"{code}.csv").open(encoding="utf-8-sig", newline="") as f:
+                  rows = list(csv.DictReader(f))
+              assert rows, f"empty open-matchday fixture file: {code}"
+              data = json.loads((root / "openfootball" / f"{code}.json").read_text(encoding="utf-8"))
+              assert data.get("matches"), f"empty openfootball fixture file: {code}"
+              print(f"{code.upper()}: open-matchday rows={len(rows)}, openfootball rows={len(data['matches'])}")
           PY
 
       - name: Set up Java 17
@@ -105,22 +107,21 @@ jobs:
           </settings>
           XML
 
-      - name: Run isolated production-mechanism reuse tests
+      - name: Run isolated production mapping and matcher safety tests
         shell: bash
         run: |
           set -euo pipefail
           mvn -B \
-            -Dtest=OddsHarvesterExistingFixtureReuseAuditTest,EuropeanOddsProductionMatcherAuditTest,EuropeanOddsProductionMatcher27FixtureReplayTest \
-            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
-            -Doddsharvester.schedules="$GITHUB_WORKSPACE/target/run22/pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json" \
-            -Doddsharvester.report="$GITHUB_WORKSPACE/target/production-matcher-27-replay/report.json" \
+            -Dtest=OddsHarvesterExistingFixtureReuseAuditTest,EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest \
+            -Dteam.audit.dir="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/input" \
+            -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
             test
 
-      - name: Upload full production matcher replay report
+      - name: Upload five-major-league team-name coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pr3-production-matcher-27-fixture-replay
-          path: target/production-matcher-27-replay/report.json
+          name: five-major-league-team-name-coverage-audit
+          path: target/five-major-league-team-name-audit/report.json
           if-no-files-found: warn
           retention-days: 14
