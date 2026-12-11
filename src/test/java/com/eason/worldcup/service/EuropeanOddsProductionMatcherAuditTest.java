@@ -20,7 +20,7 @@ class EuropeanOddsProductionMatcherAuditTest {
     void exactProductionFixtureMatchImportsQuoteUnderTheExistingMatchId() {
         EuropeanBookmakerOddsRepository repository = new EuropeanBookmakerOddsRepository();
         var summary = repository.replace(List.of(source("Hamburger SV", "Schalke 04",
-                "2026-12-12T03:30:00", "Bundesliga")), List.of(schedule(
+                "2026-12-12 03:30:00", "Bundesliga")), List.of(schedule(
                 "FOTMOB-EXISTING-001", Competition.BUNDESLIGA, "Hamburger SV", "Schalke 04",
                 LocalDate.of(2026, 12, 12), LocalTime.of(3, 30))));
 
@@ -34,7 +34,7 @@ class EuropeanOddsProductionMatcherAuditTest {
     void sourceSchalkeVariantDoesNotMatchExistingSchalke04DespiteProductionTranslatorCoverage() {
         EuropeanBookmakerOddsRepository repository = new EuropeanBookmakerOddsRepository();
         var summary = repository.replace(List.of(source("Hamburger SV", "Schalke",
-                "2026-12-12T03:30:00", "Bundesliga")), List.of(schedule(
+                "2026-12-12 03:30:00", "Bundesliga")), List.of(schedule(
                 "FOTMOB-EXISTING-001", Competition.BUNDESLIGA, "Hamburger SV", "Schalke 04",
                 LocalDate.of(2026, 12, 12), LocalTime.of(3, 30))));
 
@@ -46,14 +46,14 @@ class EuropeanOddsProductionMatcherAuditTest {
     void similarButDifferentTeamAndReversedHomeAwayAreRejected() {
         EuropeanBookmakerOddsRepository similarRepository = new EuropeanBookmakerOddsRepository();
         var similar = similarRepository.replace(List.of(source("Manchester City", "Arsenal",
-                "2026-12-12T20:00:00", "Premier League")), List.of(schedule(
+                "2026-12-12 20:00:00", "Premier League")), List.of(schedule(
                 "CITY-U21", Competition.PREMIER_LEAGUE, "Manchester City U21", "Arsenal",
                 LocalDate.of(2026, 12, 12), LocalTime.of(20, 0))));
         assertEquals(0, similar.matchedFixtures());
 
         EuropeanBookmakerOddsRepository reversedRepository = new EuropeanBookmakerOddsRepository();
         var reversed = reversedRepository.replace(List.of(source("Schalke 04", "Hamburger SV",
-                "2026-12-12T03:30:00", "Bundesliga")), List.of(schedule(
+                "2026-12-12 03:30:00", "Bundesliga")), List.of(schedule(
                 "FOTMOB-EXISTING-001", Competition.BUNDESLIGA, "Hamburger SV", "Schalke 04",
                 LocalDate.of(2026, 12, 12), LocalTime.of(3, 30))));
         assertEquals(0, reversed.matchedFixtures());
@@ -63,7 +63,7 @@ class EuropeanOddsProductionMatcherAuditTest {
     void multipleExactCandidatesAreRejectedAsAmbiguousWithoutChoosingAnId() {
         EuropeanBookmakerOddsRepository repository = new EuropeanBookmakerOddsRepository();
         var summary = repository.replace(List.of(source("Hamburger SV", "Schalke 04",
-                "2026-12-12T03:30:00", "Bundesliga")), List.of(
+                "2026-12-12 03:30:00", "Bundesliga")), List.of(
                 schedule("CANDIDATE-A", Competition.BUNDESLIGA, "Hamburger SV", "Schalke 04",
                         LocalDate.of(2026, 12, 12), LocalTime.of(3, 30)),
                 schedule("CANDIDATE-B", Competition.BUNDESLIGA, "Hamburger SV", "Schalke 04",
@@ -78,8 +78,8 @@ class EuropeanOddsProductionMatcherAuditTest {
 
     @Test
     void productionNinetyMinuteToleranceIsInclusiveAndRejectsNinetyOneMinutes() {
-        assertEquals(1, importAt("2026-12-12T05:00:00").matchedFixtures());
-        assertEquals(0, importAt("2026-12-12T05:01:00").matchedFixtures());
+        assertEquals(1, importAt("2026-12-12 05:00:00").matchedFixtures());
+        assertEquals(0, importAt("2026-12-12 05:01:00").matchedFixtures());
     }
 
     @Test
