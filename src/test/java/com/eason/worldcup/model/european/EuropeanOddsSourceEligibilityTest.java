@@ -75,7 +75,7 @@ class EuropeanOddsSourceEligibilityTest {
                 usable("a", "2026-12-10T10:00:00Z", true, HOME, true),
                 usable("b", "2026-12-10T10:01:00Z", true, AWAY, true),
                 usable("c", "2026-12-10T10:02:00Z", false, HOME, true),
-                skipped("d", "missing_history")));
+                usable("d", "2026-12-10T10:03:00Z", false, HOME, true)));
 
         assertEquals(NO_RECOMMENDATION_EARLIEST_TWO_DISAGREE, result.decision());
         assertEquals(List.of("a", "b"), result.earliestTwoBookmakers());
@@ -92,6 +92,17 @@ class EuropeanOddsSourceEligibilityTest {
         assertEquals(CONTINUE, result.decision());
         assertEquals(3, result.historicalSimilarityPassCount());
         assertEquals("missing_historical_opening", result.skippedBookmakers().get("d"));
+    }
+
+    @Test
+    void principleTwoRejectsWhenOnlyTwoSourcesRemain() {
+        var result = EuropeanOddsSourceEligibility.evaluateHistoricalHeadToHead(List.of(
+                historicalOnly("a", true),
+                historicalOnly("b", true),
+                skipped("c", "missing_history"),
+                skipped("d", "missing_opening")));
+
+        assertEquals(NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS, result.decision());
     }
 
     @Test
