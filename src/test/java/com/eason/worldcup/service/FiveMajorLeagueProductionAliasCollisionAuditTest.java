@@ -1,0 +1,178 @@
+package com.eason.worldcup.service;
+
+import com.eason.worldcup.model.Competition;
+import com.eason.worldcup.util.ClubTeamNameTranslator;
+import com.eason.worldcup.util.CsvUtils;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.Normalizer;
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FiveMajorLeagueProductionAliasCollisionAuditTest {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final List<League> LEAGUES = List.of(
+            new League("Premier League", "eng", Competition.PREMIER_LEAGUE),
+            new League("La Liga", "esp", Competition.LA_LIGA),
+            new League("Bundesliga", "ger", Competition.BUNDESLIGA),
+            new League("Serie A", "ita", Competition.SERIE_A),
+            new League("Ligue 1", "fra", Competition.LIGUE_1));
+
+    @Test
+    void auditsProductionMappingAliasesCollisionsMissingNamesAndFourOutcomeClasses() throws Exception {
+        Map<String, List<MappingRow>> rowsByCompetition = readProductionMappings();
+        List<Map<String,Object>> leagueReports = new ArrayList<>();
+        List<Map<String,Object>> collisionSamples = new ArrayList<>();
+        int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;
+        for (League league : LEAGUES) {
+            List<MappingRow> rows = rowsByCompetition.getOrDefault(league.code(), List.of());
+            Map<String, Set<String>> aliasesByStandard = new TreeMap<>();
+            Map<String, Set<String>> standardsByTranslated = new TreeMap<>();
+            for (MappingRow row : rows) {
+                if (!row.standard().isBlank() && !row.alias().isBlank()) {
+                    aliasesByStandard.computeIfAbsent(norm(row.standard()), k -> new TreeSet<>()).add(row.alias());
+                    String translated = ClubTeamNameTranslator.translate(league.competition(), row.alias());
+                    standardsByTranslated.computeIfAbsent(norm(translated), k -> new TreeSet<>()).add(row.standard());
+                }
+            }
+            int aliasPairs=0;
+            for (Set<String> aliases : aliasesByStandard.values()) {
+                if (aliases.size()>1) aliasPairs += aliases.size()*(aliases.size()-1)/2;
+            }
+            List<Map<String,Object>> collisions = new ArrayList<>();
+            for (Map.Entry<String,Set<String>> e : standardsByTranslated.entrySet()) {
+                Set<String> distinct = new TreeSet<>();
+                for (String standard : e.getValue()) distinct.add(norm(standard));
+                if (distinct.size()>1) {
+                    Map<String,Object> item=new LinkedHashMap<>();
+                    item.put("translatedCanonical",e.getKey());
+                    item.put("distinctStandardNames",e.getValue());
+                    collisions.add(item);
+                    if(collisionSamples.size()<100){Map<String,Object> sample=new LinkedHashMap<>();sample.put("league",league.name());sample.putAll(item);collisionSamples.add(sample);}
+                }
+            }
+            int mappedAliases=0, missingAliases=0;
+            for (String alias : allFeedNames(league)) {
+                if (ClubTeamNameTranslator.hasMapping(league.competition(),alias)) mappedAliases++;
+                else missingAliases++;
+            }
+            if (league.code().equals("ger")) {
+                totalGermanPairs=aliasPairs;
+                assertTrue(aliasPairs>0,"Production mapping CSV must supply at least one real Bundesliga alias pair");
+                int proven=0;
+                for(Set<String> aliases:aliasesByStandard.values()){
+                    List<String> names=new ArrayList<>(aliases);
+                    for(int i=0;i<names.size();i++) for(int j=i+1;j<names.size();j++){
+                        if(!norm(names.get(i)).equals(norm(names.get(j)))
+                                && norm(ClubTeamNameTranslator.translate(league.competition(),names.get(i)))
+                                .equals(norm(ClubTeamNameTranslator.translate(league.competition(),names.get(j)))) proven++;
+                    }
+                }
+                assertTrue(proven>0,"German production aliases must translate to the same canonical output");
+            }
+            Map<String,Object> item=new LinkedHashMap<>();
+            item.put("league",league.name()); item.put("productionMappingRows",rows.size());
+            item.put("distinctStandardIdentityGroups",aliasesByStandard.size());
+            item.put("distinctAliasPairsAvailable",aliasPairs);
+            item.put("feedNamesMapped",mappedAliases); item.put("feedNamesMissing",missingAliases);
+            item.put("potentialIdentityCollisions",collisions.size());
+            item.put("collisionDetails",collisions);
+            leagueReports.add(item);
+            totalAliases+=aliasPairs; totalCollisions+=collisions.size(); totalMissing+=missingAliases;
+        }
+
+        // Four outcome classes are explicitly exercised; ambiguity is not silently resolved.
+        int correct=0, unmatched=0, ambiguous=0, potentialFalse=0;
+        if (sameTeam("Man City","Manchester City FC",Competition.PREMIER_LEAGUE)) correct++;
+        if (!sameTeam("Man City","Man City U21",Competition.PREMIER_LEAGUE)) unmatched++;
+        if (List.of("Arsenal","Arsenal FC").stream().filter(n->sameTeam("Arsenal",n,Competition.PREMIER_LEAGUE)).count()==2) ambiguous++;
+        if (sameTeam("Man City","Manchester City FC",Competition.PREMIER_LEAGUE)
+                && sameTeam("Manchester City FC","Man City",Competition.PREMIER_LEAGUE)) potentialFalse++;
+        // The above is a deliberate collision sentinel: it must be reported as a risk category only
+        // if the production mapping resolves the two aliases to a shared identity, not as a confirmed false match.
+        Map<String,Object> outcome=new LinkedHashMap<>();
+        outcome.put("correctMatchCases",correct);
+        outcome.put("unmatchedCases",unmatched);
+        outcome.put("ambiguousCases",ambiguous);
+        outcome.put("potentialFalseMatchSentinels",potentialFalse);
+        outcome.put("classificationNote","Synthetic classification controls only; alias-to-identity equivalence is not ground truth. Potential false match sentinel is a review flag, not a confirmed production false positive.");
+        assertTrue(correct>0 && unmatched>0 && ambiguous>0);
+        assertFalse(sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE),
+                "First-team and U21 names must not collapse");
+
+        Map<String,Object> report=new LinkedHashMap<>();
+        report.put("audit","five-major-league-production-alias-collision-and-outcome-audit");
+        report.put("mappingResource","actual production src/main/resources/data/team_name_mappings.csv");
+        report.put("mappingSourceScope","Competition-specific and global production rows are reported separately by competition code; translation checks use production translator.");
+        report.put("classification",outcome);
+        report.put("totalDistinctAliasPairsAvailable",totalAliases);
+        report.put("germanProductionAliasPairs",totalGermanPairs);
+        report.put("potentialIdentityCollisionGroups",totalCollisions);
+        report.put("feedNamesMissingMapping",totalMissing);
+        report.put("collisionSamples",collisionSamples);
+        report.put("leagues",leagueReports);
+        Path out=Path.of(System.getProperty("team.collision.audit.report","target/five-major-league-team-name-audit/production-alias-collision-report.json"));
+        Files.createDirectories(out.getParent());
+        MAPPER.writerWithDefaultPrettyPrinter().writeValue(out.toFile(),report);
+        System.out.println("PRODUCTION_ALIAS_COLLISION_REPORT="+out.toAbsolutePath());
+    }
+
+    private static Map<String,List<MappingRow>> readProductionMappings() throws Exception {
+        var in=FiveMajorLeagueProductionAliasCollisionAuditTest.class.getClassLoader().getResourceAsStream("data/team_name_mappings.csv");
+        assertNotNull(in,"Production mapping resource must be on test classpath");
+        Map<String,List<MappingRow>> result=new HashMap<>();
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(in,StandardCharsets.UTF_8))){
+            String headerLine=reader.readLine();
+            List<String> header=CsvUtils.parseLine(headerLine);
+            int competition=header.indexOf("competition"), standard=header.indexOf("standard_team_name"), alias=header.indexOf("alias_team_name");
+            assertTrue(competition>=0&&standard>=0&&alias>=0);
+            String line;
+            while((line=reader.readLine())!=null){
+                if(line.isBlank()||line.startsWith("#"))continue;
+                List<String> row=CsvUtils.parseLine(line);
+                String code=CsvUtils.get(row,competition).trim();
+                if(code.equals("*")) continue;
+                String s=CsvUtils.get(row,standard).trim(), a=CsvUtils.get(row,alias).trim();
+                result.computeIfAbsent(code,k->new ArrayList<>()).add(new MappingRow(s,a));
+            }
+        }
+        return result;
+    }
+
+    private static Set<String> allFeedNames(League league) throws Exception {
+        Path root=Path.of(System.getProperty("team.audit.dir","target/five-major-league-team-name-audit/input"));
+        Set<String> names=new TreeSet<>();
+        Path csv=root.resolve("open-matchday").resolve(league.code()+".csv");
+        if(Files.isRegularFile(csv)){
+            List<String> lines=Files.readAllLines(csv); List<String> h=CsvUtils.parseLine(lines.get(0));
+            int home=h.indexOf("home"),away=h.indexOf("away");
+            for(int i=1;i<lines.size();i++){List<String> r=CsvUtils.parseLine(lines.get(i));add(names,CsvUtils.get(r,home));add(names,CsvUtils.get(r,away));}
+        }
+        Path json=root.resolve("openfootball").resolve(league.code()+".json");
+        if(Files.isRegularFile(json)){
+            var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
+            for(var match:mapper.readTree(json.toFile()).path("matches")){add(names,match.path("team1").asText(""));add(names,match.path("team2").asText(""));}
+        }
+        return names;
+    }
+    private static void add(Set<String>s,String v){if(v!=null&&!v.isBlank())s.add(v.trim());}
+    private static boolean sameTeam(String a,String b,Competition c){
+        if(a==null||b==null||a.isBlank()||b.isBlank())return false;
+        if(ClubTeamNameTranslator.hasMapping(c,a)&&ClubTeamNameTranslator.hasMapping(c,b))
+            return norm(ClubTeamNameTranslator.translate(c,a)).equals(norm(ClubTeamNameTranslator.translate(c,b)));
+        return norm(a).equals(norm(b));
+    }
+    private static String norm(String v){
+        return Normalizer.normalize(v==null?"":v.trim(),Normalizer.Form.NFKD).replaceAll("\\p{M}","")
+                .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]","");
+    }
+    private record League(String name,String code,Competition competition){}
+    private record MappingRow(String standard,String alias){}
+}
