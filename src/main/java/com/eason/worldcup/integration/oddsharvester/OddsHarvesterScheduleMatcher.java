@@ -136,7 +136,7 @@ public final class OddsHarvesterScheduleMatcher {
                 .toList();
         return new OddsHarvesterMatchData(
                 source.eventId(), source.matchLink(), source.league(),
-                source.kickoff(), source.rawJson(), quotes);
+                source.kickoff(), source.rawJson(), Instant.now(), quotes);
     }
 
     private static Competition resolveCompetition(String league) {
