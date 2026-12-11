@@ -8,7 +8,11 @@ on:
       - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepositoryTest.java
   pull_request:
     branches:
       - main
@@ -82,7 +86,7 @@ jobs:
 
       - name: Run Java adapter tests against real collected JSON
         run: |
-          mvn -B -Dtest=OddsHarvesterJsonAdapterTest \
+          mvn -B -Dtest=OddsHarvesterJsonAdapterTest,EuropeanBookmakerOddsRepositoryTest \
             -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json test
 
       - name: Upload raw collection and validation output

@@ -20,7 +20,7 @@ class EuropeanBookmakerOddsRepositoryTest {
     void importsQuotesOnlyForOneUniquelyMatchedFixtureAndPreservesSportteryIsolation() throws Exception {
         MatchSchedule fixture = fixture("fixture-1");
         fixture.setSportteryMatchId("sporttery-123");
-        fixture.setSportteryNormalOdds(new com.eason.worldcup.model.SportteryOdds(2.0, 3.0, 4.0));
+        fixture.setSportteryNormalOdds(new com.eason.worldcup.model.SportteryOdds(2.0, 3.0, 4.0, "test"));
         var source = adapter.parse(new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
                 [{
                   "event_id":"event-1","match_date":"2026-12-12 07:00:00 UTC",

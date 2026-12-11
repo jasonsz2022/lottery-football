@@ -90,14 +90,17 @@ public class EuropeanBookmakerOddsRepository {
         LocalDateTime sourceKickoff = parseKickoff(source.kickoff());
         if (sourceKickoff == null) return false;
         LocalDateTime localKickoff = LocalDateTime.of(fixture.getMatchDate(), fixture.getKickoffTime());
-        return !Duration.between(localKickoff, sourceKickoff).abs().minus(KICKOFF_TOLERANCE).isPositive();
+        return Duration.between(localKickoff, sourceKickoff).abs().compareTo(KICKOFF_TOLERANCE) <= 0;
     }
 
     private LocalDateTime parseKickoff(String value) {
         if (value == null || value.isBlank()) return null;
         String text = value.trim();
         try {
-            return OffsetDateTime.parse(text.replace(" ", "T").replace(" UTC", "Z"))
+            String offsetText = text.endsWith(" UTC")
+                    ? text.substring(0, text.length() - 4).replace(" ", "T") + "Z"
+                    : text;
+            return OffsetDateTime.parse(offsetText)
                     .atZoneSameInstant(APP_ZONE).toLocalDateTime();
         } catch (DateTimeParseException ignored) {
             try {
