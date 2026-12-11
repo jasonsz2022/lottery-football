@@ -107,6 +107,7 @@ jobs:
           python scripts/validate_oddsharvester_historic.py \
             --listing vendor/oddsharvester/tests/integration/fixtures/football/premier-league/historic-listing/historic_listing.json \
             --match-data vendor/oddsharvester/tests/integration/fixtures/football/premier-league/manchester-city-chelsea-lMp9YMye/1x2_over_under_2_5_full_time_all_odds_history.json \
+            --fixture-root vendor/oddsharvester/tests/integration/fixtures/football \
             --report target/oddsharvester-historic-audit.json
 
       - name: Upload historical data audit report
