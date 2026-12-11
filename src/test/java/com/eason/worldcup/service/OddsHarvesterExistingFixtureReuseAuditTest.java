@@ -249,4 +249,226 @@ class OddsHarvesterExistingFixtureReuseAuditTest {
         }
     }
 
+
+    @Test
+    void fourthRoundPositiveSchalkeVariantAndExistingMatchIdAreObservedInBothProductionDeduplicators() throws Exception {
+        try (ProductionApplicationClassLoader loader = productionLoader()) {
+            Class<?> competitionType = loader.loadClass("com.eason.worldcup.model.Competition");
+            Object bundesliga = enumValue(competitionType, "BUNDESLIGA");
+            Class<?> scheduleType = loader.loadClass("com.eason.worldcup.model.MatchSchedule");
+
+            List<Object> sourceFirst = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "ODDSHARVESTER-27", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "Hamburger SV", "Schalke", "Hamburger SV", "Schalke", null),
+                    fixture(scheduleType, bundesliga, "FOTMOB-EXISTING-001", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", "20261212-001")));
+
+            List<Object> updaterResult = productionDeduplicate(loader, "com.eason.worldcup.service.ClubCompetitionScheduleUpdater", sourceFirst);
+            List<Object> repositoryResult = productionDeduplicate(loader, "com.eason.worldcup.service.DataRepository", sourceFirst);
+
+            String updaterId = matchId(scheduleType, updaterResult.get(0));
+            String repositoryId = matchId(scheduleType, repositoryResult.get(0));
+            System.out.printf("ROUND4_POSITIVE updaterCount=%d updaterMatchId=%s repositoryCount=%d repositoryMatchId=%s%n",
+                    updaterResult.size(), updaterId, repositoryResult.size(), repositoryId);
+
+            assertEquals(1, updaterResult.size());
+            assertEquals(1, repositoryResult.size());
+            assertEquals("FOTMOB-EXISTING-001", updaterId);
+            assertEquals("FOTMOB-EXISTING-001", repositoryId);
+        }
+    }
+
+    @Test
+    void fourthRoundSimilarButDifferentTeamsExposeFalsePositiveDeduplication() throws Exception {
+        try (ProductionApplicationClassLoader loader = productionLoader()) {
+            Class<?> competitionType = loader.loadClass("com.eason.worldcup.model.Competition");
+            Object premierLeague = enumValue(competitionType, "PREMIER_LEAGUE");
+            Class<?> scheduleType = loader.loadClass("com.eason.worldcup.model.MatchSchedule");
+
+            List<Object> pair = new ArrayList<>(List.of(
+                    fixture(scheduleType, premierLeague, "ODDS-MANCITY", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(20, 0), "Manchester City", "Arsenal",
+                            "Manchester City", "Arsenal", null),
+                    fixture(scheduleType, premierLeague, "PROVIDER-MANCITY-U21", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(20, 0), "Manchester City U21", "Arsenal",
+                            "Manchester City U21", "Arsenal", "SPORTTERY-U21")));
+
+            List<Object> updaterResult = productionDeduplicate(loader, "com.eason.worldcup.service.ClubCompetitionScheduleUpdater", pair);
+            List<Object> repositoryResult = productionDeduplicate(loader, "com.eason.worldcup.service.DataRepository", pair);
+            System.out.printf("ROUND4_FALSE_POSITIVE updaterCount=%d updaterIds=%s repositoryCount=%d repositoryIds=%s%n",
+                    updaterResult.size(), matchIds(scheduleType, updaterResult),
+                    repositoryResult.size(), matchIds(scheduleType, repositoryResult));
+
+            assertEquals(1, updaterResult.size(),
+                    "diagnostic: substring similarity currently collapses Manchester City and Manchester City U21");
+            assertEquals(1, repositoryResult.size(),
+                    "diagnostic: substring similarity currently collapses Manchester City and Manchester City U21");
+        }
+    }
+
+    @Test
+    void fourthRoundReversedHomeAwayAndCompetitionBoundaryAreMeasuredSeparately() throws Exception {
+        try (ProductionApplicationClassLoader loader = productionLoader()) {
+            Class<?> competitionType = loader.loadClass("com.eason.worldcup.model.Competition");
+            Object bundesliga = enumValue(competitionType, "BUNDESLIGA");
+            Object laLiga = enumValue(competitionType, "LA_LIGA");
+            Class<?> scheduleType = loader.loadClass("com.eason.worldcup.model.MatchSchedule");
+
+            List<Object> reversed = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "PROVIDER-HOME-AWAY", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, bundesliga, "ODDS-REVERSED", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "沙尔克04", "汉堡", "Schalke 04", "Hamburger SV", null)));
+            List<Object> updaterReversed = productionDeduplicate(loader, "com.eason.worldcup.service.ClubCompetitionScheduleUpdater", reversed);
+            List<Object> repositoryReversed = productionDeduplicate(loader, "com.eason.worldcup.service.DataRepository", reversed);
+
+            List<Object> crossCompetition = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "BUNDESLIGA-FIXTURE", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, laLiga, "LALIGA-FIXTURE", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null)));
+            List<Object> updaterCross = productionDeduplicate(loader, "com.eason.worldcup.service.ClubCompetitionScheduleUpdater", crossCompetition);
+            List<Object> repositoryCross = productionDeduplicate(loader, "com.eason.worldcup.service.DataRepository", crossCompetition);
+
+            System.out.printf("ROUND4_REVERSED updaterCount=%d repositoryCount=%d; CROSS_COMP updaterCount=%d repositoryCount=%d%n",
+                    updaterReversed.size(), repositoryReversed.size(), updaterCross.size(), repositoryCross.size());
+            assertEquals(1, updaterReversed.size(), "diagnostic: updater treats reversed home/away as the same fixture");
+            assertEquals(1, repositoryReversed.size(), "diagnostic: repository treats reversed home/away as the same fixture");
+            assertEquals(2, updaterCross.size(), "different competition enum values must not collapse");
+            assertEquals(2, repositoryCross.size(), "different competition enum values must not collapse");
+        }
+    }
+
+    @Test
+    void fourthRoundDateAndKickoffBoundariesShowDeduplicationIsNotTimeAwareMatching() throws Exception {
+        try (ProductionApplicationClassLoader loader = productionLoader()) {
+            Class<?> competitionType = loader.loadClass("com.eason.worldcup.model.Competition");
+            Object bundesliga = enumValue(competitionType, "BUNDESLIGA");
+            Class<?> scheduleType = loader.loadClass("com.eason.worldcup.model.MatchSchedule");
+
+            List<Object> oneDayApart = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "FIXTURE-DAY-12", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, bundesliga, "FIXTURE-DAY-13", LocalDate.of(2026, 12, 13),
+                            LocalTime.of(19, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null)));
+            List<Object> twoDaysApart = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "FIXTURE-DAY-12", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, bundesliga, "FIXTURE-DAY-14", LocalDate.of(2026, 12, 14),
+                            LocalTime.of(19, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null)));
+            List<Object> differentKickoffs = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "FIXTURE-0330", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, bundesliga, "FIXTURE-1930", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(19, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null)));
+
+            for (String type : List.of("com.eason.worldcup.service.ClubCompetitionScheduleUpdater",
+                    "com.eason.worldcup.service.DataRepository")) {
+                List<Object> day1 = productionDeduplicate(loader, type, cloneFixtures(scheduleType, oneDayApart));
+                List<Object> day2 = productionDeduplicate(loader, type, cloneFixtures(scheduleType, twoDaysApart));
+                List<Object> kickoff = productionDeduplicate(loader, type, cloneFixtures(scheduleType, differentKickoffs));
+                System.out.printf("ROUND4_TIME class=%s oneDayApart=%d twoDaysApart=%d sameDayDifferentKickoff=%d%n",
+                        type.substring(type.lastIndexOf('.') + 1), day1.size(), day2.size(), kickoff.size());
+                assertEquals(1, day1.size(), "adjacent calendar day is treated as duplicate");
+                assertEquals(2, day2.size(), "two calendar days apart must remain separate");
+                assertEquals(1, kickoff.size(), "same-day kickoff difference is not part of the fixture identity");
+            }
+        }
+    }
+
+    @Test
+    void fourthRoundMultipleCandidatesAreNotRejectedAndDeduplicatorsChooseDifferentIds() throws Exception {
+        try (ProductionApplicationClassLoader loader = productionLoader()) {
+            Class<?> competitionType = loader.loadClass("com.eason.worldcup.model.Competition");
+            Object bundesliga = enumValue(competitionType, "BUNDESLIGA");
+            Class<?> scheduleType = loader.loadClass("com.eason.worldcup.model.MatchSchedule");
+
+            List<Object> ambiguous = new ArrayList<>(List.of(
+                    fixture(scheduleType, bundesliga, "ODDS-SOURCE", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, bundesliga, "CANDIDATE-A", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(3, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null),
+                    fixture(scheduleType, bundesliga, "CANDIDATE-B", LocalDate.of(2026, 12, 12),
+                            LocalTime.of(19, 30), "汉堡", "沙尔克04", "Hamburger SV", "Schalke 04", null)));
+
+            List<Object> updaterResult = productionDeduplicate(loader, "com.eason.worldcup.service.ClubCompetitionScheduleUpdater", cloneFixtures(scheduleType, ambiguous));
+            List<Object> repositoryResult = productionDeduplicate(loader, "com.eason.worldcup.service.DataRepository", cloneFixtures(scheduleType, ambiguous));
+            System.out.printf("ROUND4_AMBIGUOUS updaterCount=%d updaterIds=%s repositoryCount=%d repositoryIds=%s%n",
+                    updaterResult.size(), matchIds(scheduleType, updaterResult),
+                    repositoryResult.size(), matchIds(scheduleType, repositoryResult));
+
+            assertEquals(1, updaterResult.size(),
+                    "diagnostic: the updater collapses multiple same-team/date candidates rather than refusing an ambiguous association");
+            assertEquals(1, repositoryResult.size(),
+                    "diagnostic: the repository collapses multiple same-team/date candidates rather than refusing an ambiguous association");
+            assertEquals("CANDIDATE-B", matchId(scheduleType, updaterResult.get(0)),
+                    "updater tie-breaker prefers the later candidate");
+            assertEquals("ODDS-SOURCE", matchId(scheduleType, repositoryResult.get(0)),
+                    "repository tie-breaker retains the first equal-quality candidate");
+        }
+    }
+
+    private static Object fixture(
+            Class<?> scheduleType, Object competition, String id, LocalDate date, LocalTime kickoff,
+            String homeCn, String awayCn, String homeEn, String awayEn, String sportteryId) throws Exception {
+        Object schedule = scheduled(scheduleType, competition, id, homeCn, awayCn, false);
+        scheduleType.getMethod("setMatchDate", LocalDate.class).invoke(schedule, date);
+        scheduleType.getMethod("setKickoffTime", LocalTime.class).invoke(schedule, kickoff);
+        scheduleType.getMethod("setHomeTeamEn", String.class).invoke(schedule, homeEn);
+        scheduleType.getMethod("setAwayTeamEn", String.class).invoke(schedule, awayEn);
+        scheduleType.getMethod("setHomeTeamCn", String.class).invoke(schedule, homeCn);
+        scheduleType.getMethod("setAwayTeamCn", String.class).invoke(schedule, awayCn);
+        if (sportteryId != null) {
+            scheduleType.getMethod("setSportteryMatchId", String.class).invoke(schedule, sportteryId);
+        }
+        return schedule;
+    }
+
+    private static List<Object> productionDeduplicate(
+            ProductionApplicationClassLoader loader, String className, List<Object> schedules) throws Exception {
+        Class<?> type = loader.loadClass(className);
+        Object instance;
+        if (className.endsWith("ClubCompetitionScheduleUpdater")) {
+            instance = type.getConstructor(ObjectMapper.class).newInstance(new ObjectMapper());
+        } else {
+            var constructor = type.getConstructors()[0];
+            instance = constructor.newInstance(new Object[constructor.getParameterCount()]);
+        }
+        var method = type.getDeclaredMethod("deduplicateSchedulesByFixture", List.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<Object> result = (List<Object>) method.invoke(instance, schedules);
+        return result;
+    }
+
+    private static List<Object> cloneFixtures(Class<?> scheduleType, List<Object> fixtures) throws Exception {
+        List<Object> copies = new ArrayList<>();
+        for (Object fixture : fixtures) {
+            copies.add(scheduleType.getConstructor().newInstance());
+            Object copy = copies.get(copies.size() - 1);
+            for (String field : List.of("competition", "matchId", "matchDate", "kickoffTime", "groupName",
+                    "homeTeamCn", "awayTeamCn", "homeTeamEn", "awayTeamEn", "status", "sportteryMatchId")) {
+                String suffix = Character.toUpperCase(field.charAt(0)) + field.substring(1);
+                var getter = scheduleType.getMethod("get" + suffix);
+                var setter = scheduleType.getMethod("set" + suffix, getter.getReturnType());
+                setter.invoke(copy, getter.invoke(fixture));
+            }
+        }
+        return copies;
+    }
+
+    private static String matchId(Class<?> scheduleType, Object fixture) throws Exception {
+        return (String) scheduleType.getMethod("getMatchId").invoke(fixture);
+    }
+
+    private static List<String> matchIds(Class<?> scheduleType, List<Object> fixtures) {
+        try {
+            List<String> ids = new ArrayList<>();
+            for (Object fixture : fixtures) ids.add(matchId(scheduleType, fixture));
+            return ids;
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
 }
