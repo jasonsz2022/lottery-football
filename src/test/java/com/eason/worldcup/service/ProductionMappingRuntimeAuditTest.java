@@ -208,3 +208,5 @@ class ProductionMappingRuntimeAuditTest {
         }
     }
 }
+
+// Diagnostic workflow trigger marker; no production code or behavior changes.
