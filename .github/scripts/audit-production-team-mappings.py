@@ -26,7 +26,7 @@ def canonical(value):
 def canonical_club(value):
     value = unicodedata.normalize("NFKD", value or "")
     value = "".join(c for c in value if not unicodedata.combining(c)).upper()
-    value = re.sub(r"[^A-Z0-9]+", " ", value)
+    value = "".join(c if c.isalnum() else " " for c in value)
     value = re.sub(r"^(AFC|AC|AS|CA|CD|CF|FC|FK|SC|SV|TSG)\s+", "", value)
     value = re.sub(r"\s+(AFC|AC|AS|CA|CD|CF|FC|FK|SC|SV|TSG)$", "", value)
     return value.replace(" ", "")
