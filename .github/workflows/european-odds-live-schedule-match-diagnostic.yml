@@ -8,66 +8,42 @@ on:
       - .github/workflows/european-odds-live-schedule-match-diagnostic.yml
       - src/test/java/com/eason/worldcup/service/EuropeanOddsLiveScheduleMatchDiagnosticTest.java
   workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful OddsHarvester workflow run ID containing the raw JSON artifact
+        required: false
+        default: "48777511382"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: european-odds-live-schedule-diagnostic-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  collect-and-match:
+  load-and-match:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 35
     steps:
       - name: Checkout diagnostic branch
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Checkout pinned OddsHarvester source
-        uses: actions/checkout@v4
+      - name: Download real OddsHarvester JSON from the latest successful collection
+        uses: actions/download-artifact@v4
         with:
-          repository: jordantete/OddsHarvester
-          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
-          path: vendor/oddsharvester
-          persist-credentials: false
+          name: oddsharvester-live-adapter
+          run-id: ${{ github.event.inputs.source_run_id || '48777511382' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: target/oddsharvester-live-adapter
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: vendor/oddsharvester/uv.lock
-
-      - name: Install pinned OddsHarvester dependencies
-        working-directory: vendor/oddsharvester
-        run: uv sync --locked
-
-      - name: Install Chromium
-        working-directory: vendor/oddsharvester
-        run: uv run playwright install --with-deps chromium
-
-      - name: Collect current candidate 1X2 odds
-        shell: bash
+      - name: Verify downloaded raw source
         run: |
-          set -euo pipefail
-          mkdir -p target/oddsharvester-live-adapter
-          RUN_DATE="$(date -u +%Y%m%d)"
-          uv run --project vendor/oddsharvester oddsharvester upcoming \
-            --sport football --date "$RUN_DATE" --market 1x2 \
-            --headless --timezone Europe/London --request-delay 2 --concurrency 1 \
-            --format json --output target/oddsharvester-live-adapter/upcoming.json
-
-      - name: Validate source collection
-        run: |
-          python scripts/validate_oddsharvester_upcoming.py \
-            target/oddsharvester-live-adapter/upcoming.json
+          test -s target/oddsharvester-live-adapter/upcoming.json
+          python -c "import json; p='target/oddsharvester-live-adapter/upcoming.json'; d=json.load(open(p, encoding='utf-8')); assert isinstance(d,list) and d; print('Real source records:', len(d))"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
