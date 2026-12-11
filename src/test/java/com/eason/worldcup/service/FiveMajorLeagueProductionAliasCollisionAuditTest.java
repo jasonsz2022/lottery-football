@@ -30,7 +30,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         Map<String, List<MappingRow>> rowsByCompetition = readProductionMappings();
         List<Map<String,Object>> leagueReports = new ArrayList<>();
         List<Map<String,Object>> collisionSamples = new ArrayList<>();
-        int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;
+        int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;\n        Set<String> uniqueCollisionKeys = new TreeSet<>();
         for (League league : LEAGUES) {
             List<MappingRow> rows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));
             rows.addAll(rowsByCompetition.getOrDefault(league.code(), List.of()));
@@ -87,7 +87,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
             Map<String,Object> item=new LinkedHashMap<>();
             item.put("league",league.name()); item.put("productionMappingRows",rows.size());
             item.put("distinctStandardIdentityGroups",aliasesByStandard.size());
-            item.put("distinctAliasPairsAvailable",aliasPairs);
+            item.put("globalMappingRows",globalRows.size());\n            item.put("leagueSpecificMappingRows",specificRows.size());\n            item.put("globalAliasPairs",globalAliasPairs);\n            item.put("leagueSpecificAliasPairs",specificAliasPairs);\n            item.put("distinctAliasPairsAvailable",aliasPairs);
             item.put("feedNamesMapped",mappedAliases); item.put("feedNamesMissing",missingAliases);
             item.put("potentialIdentityCollisions",collisions.size());
             item.put("collisionDetails",collisions);
