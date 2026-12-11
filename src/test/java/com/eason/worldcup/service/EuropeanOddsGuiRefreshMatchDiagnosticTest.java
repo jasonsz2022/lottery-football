@@ -126,6 +126,22 @@ class EuropeanOddsGuiRefreshMatchDiagnosticTest {
                 "SportteryMarketSelectionService is mocked; no Sporttery source data or odds fields are read or written.");
         report.put("kickoffToleranceMinutes", KICKOFF_TOLERANCE.toMinutes());
         report.put("localScheduleCoverage", scheduleCoverage(localSchedules, sourceMatches));
+        LocalDate sourceMinDate = sourceMatches.stream().map(m -> parseKickoff(m.kickoff()))
+                .filter(Objects::nonNull).map(LocalDateTime::toLocalDate).min(LocalDate::compareTo).orElseThrow();
+        LocalDate sourceMaxDate = sourceMatches.stream().map(m -> parseKickoff(m.kickoff()))
+                .filter(Objects::nonNull).map(LocalDateTime::toLocalDate).max(LocalDate::compareTo).orElseThrow();
+        LocalDate windowStart = sourceMinDate.minusDays(1);
+        LocalDate windowEnd = sourceMaxDate.plusDays(1);
+        List<MatchSchedule> windowSchedules = localSchedules.stream()
+                .filter(s -> !s.getMatchDate().isBefore(windowStart) && !s.getMatchDate().isAfter(windowEnd))
+                .sorted(Comparator.comparing(MatchSchedule::getMatchDate)
+                        .thenComparing(MatchSchedule::getKickoffTime)
+                        .thenComparing(MatchSchedule::getMatchId))
+                .toList();
+        report.put("fullSourceWindowSchedules", windowSchedules.stream().map(this::scheduleRow).toList());
+        report.put("fullSourceWindowScheduleCount", windowSchedules.size());
+        report.put("sourceTeamAudits", auditSourceTeams(sourceMatches, localSchedules));
+        report.put("perMatchCandidateDiagnostics", diagnoseSourceMatches(sourceMatches, localSchedules));
         report.put("matchingModes", Map.of(
                 "legacyExact", summarize(rows.stream().map(MatchDiagnostic::legacyExact).toList()),
                 "translatorAliases", summarize(rows.stream().map(MatchDiagnostic::translatorAliases).toList()),
@@ -220,6 +236,139 @@ class EuropeanOddsGuiRefreshMatchDiagnosticTest {
         coverage.put("sameTeamPairsIgnoringCompetitionCount", sameTeamsAcrossCompetitions.size());
         coverage.put("sameTeamPairsIgnoringCompetition", sameTeamsAcrossCompetitions);
         return coverage;
+    }
+
+    private Map<String, Object> scheduleRow(MatchSchedule s) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("matchId", s.getMatchId());
+        row.put("competition", s.getCompetition().name());
+        row.put("competitionDisplayName", s.getCompetition().getDisplayName());
+        row.put("groupName", s.getGroupName() == null ? "" : s.getGroupName());
+        row.put("date", s.getMatchDate().toString());
+        row.put("kickoff", s.getKickoffTime().toString());
+        row.put("homeTeamEn", s.getHomeTeamEn() == null ? "" : s.getHomeTeamEn());
+        row.put("awayTeamEn", s.getAwayTeamEn() == null ? "" : s.getAwayTeamEn());
+        row.put("homeTeamCn", s.getHomeTeamCn() == null ? "" : s.getHomeTeamCn());
+        row.put("awayTeamCn", s.getAwayTeamCn() == null ? "" : s.getAwayTeamCn());
+        return row;
+    }
+
+    private List<Map<String, Object>> auditSourceTeams(List<MatchOdds> sources, List<MatchSchedule> schedules) {
+        Set<String> names = new LinkedHashSet<>();
+        for (MatchOdds source : sources) { names.add(source.homeTeam()); names.add(source.awayTeam()); }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (String name : names) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("sourceTeam", name);
+            row.put("globalTranslatedName", ClubTeamNameTranslator.translate(name));
+            row.put("globalHasMapping", ClubTeamNameTranslator.hasMapping(name));
+            List<Map<String, Object>> candidates = new ArrayList<>();
+            for (MatchSchedule schedule : schedules) {
+                Competition c = schedule.getCompetition();
+                String translated = canonical(ClubTeamNameTranslator.translate(c, name));
+                Set<String> local = translatedNames(c, schedule.getHomeTeamEn(), schedule.getHomeTeamCn());
+                local.addAll(translatedNames(c, schedule.getAwayTeamEn(), schedule.getAwayTeamCn()));
+                if (local.contains(translated)) {
+                    Map<String, Object> candidate = new LinkedHashMap<>();
+                    candidate.put("matchId", schedule.getMatchId());
+                    candidate.put("competition", c.name());
+                    candidate.put("date", schedule.getMatchDate().toString());
+                    candidate.put("kickoff", schedule.getKickoffTime().toString());
+                    candidate.put("homeTeamEn", schedule.getHomeTeamEn());
+                    candidate.put("homeTeamCn", schedule.getHomeTeamCn());
+                    candidate.put("awayTeamEn", schedule.getAwayTeamEn());
+                    candidate.put("awayTeamCn", schedule.getAwayTeamCn());
+                    candidate.put("translatedSourceName", translated);
+                    candidates.add(candidate);
+                }
+            }
+            row.put("candidateScheduleCount", candidates.size());
+            row.put("candidateSchedules", candidates);
+            result.add(row);
+        }
+        return result;
+    }
+
+    private List<Map<String, Object>> diagnoseSourceMatches(List<MatchOdds> sources, List<MatchSchedule> schedules) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (MatchOdds source : sources) {
+            LocalDateTime sourceTime = parseKickoff(source.kickoff());
+            Competition expected = legacyCompetitionFor(source.league());
+            List<Map<String, Object>> home = teamCandidates(source.homeTeam(), schedules);
+            List<Map<String, Object>> away = teamCandidates(source.awayTeam(), schedules);
+            List<Map<String, Object>> pairs = new ArrayList<>();
+            for (MatchSchedule schedule : schedules) {
+                Competition c = schedule.getCompetition();
+                String h = canonical(ClubTeamNameTranslator.translate(c, source.homeTeam()));
+                String a = canonical(ClubTeamNameTranslator.translate(c, source.awayTeam()));
+                Set<String> lh = translatedNames(c, schedule.getHomeTeamEn(), schedule.getHomeTeamCn());
+                Set<String> la = translatedNames(c, schedule.getAwayTeamEn(), schedule.getAwayTeamCn());
+                boolean same = lh.contains(h) && la.contains(a);
+                boolean reversed = lh.contains(a) && la.contains(h);
+                if (!same && !reversed) continue;
+                LocalDateTime localTime = LocalDateTime.of(schedule.getMatchDate(), schedule.getKickoffTime());
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("matchId", schedule.getMatchId());
+                p.put("competition", c.name());
+                p.put("competitionDisplayName", c.getDisplayName());
+                p.put("date", localTime.toLocalDate().toString());
+                p.put("kickoff", localTime.toLocalTime().toString());
+                p.put("direction", same ? "SAME_HOME_AWAY" : "REVERSED");
+                p.put("competitionMatches", expected != null && expected == c);
+                p.put("kickoffDifferenceMinutes", sourceTime == null ? null : Duration.between(localTime, sourceTime).toMinutes());
+                pairs.add(p);
+            }
+            boolean expectedPair = pairs.stream().anyMatch(p -> Boolean.TRUE.equals(p.get("competitionMatches")));
+            boolean sameDirection = pairs.stream().anyMatch(p -> "SAME_HOME_AWAY".equals(p.get("direction")));
+            boolean timeOk = pairs.stream().filter(p -> Boolean.TRUE.equals(p.get("competitionMatches")))
+                    .filter(p -> "SAME_HOME_AWAY".equals(p.get("direction")))
+                    .anyMatch(p -> Math.abs(((Number)p.get("kickoffDifferenceMinutes")).longValue()) <= KICKOFF_TOLERANCE.toMinutes());
+            String reason;
+            if (sourceTime == null) reason = "SOURCE_KICKOFF_UNPARSEABLE";
+            else if (pairs.isEmpty()) reason = home.isEmpty() || away.isEmpty()
+                    ? "TEAM_MAPPING_OR_NAME_COVERAGE_MISSING" : "SCHEDULE_FIXTURE_MISSING";
+            else if (expected == null || !expectedPair) reason = "COMPETITION_CLASSIFICATION_MISMATCH";
+            else if (!sameDirection) reason = "HOME_AWAY_DIRECTION_MISMATCH";
+            else if (!timeOk) reason = "KICKOFF_TIME_MISMATCH";
+            else reason = "MATCH_CANDIDATE_FOUND";
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("sourceMatch", source.homeTeam() + " - " + source.awayTeam());
+            row.put("league", source.league());
+            row.put("sourceKickoff", source.kickoff());
+            row.put("expectedCompetition", expected == null ? "" : expected.name());
+            row.put("homeTeamCandidateCount", home.size());
+            row.put("awayTeamCandidateCount", away.size());
+            row.put("homeTeamCandidates", home);
+            row.put("awayTeamCandidates", away);
+            row.put("pairCandidates", pairs);
+            row.put("unmatchedReason", reason);
+            result.add(row);
+        }
+        return result;
+    }
+
+    private List<Map<String, Object>> teamCandidates(String sourceTeam, List<MatchSchedule> schedules) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (MatchSchedule schedule : schedules) {
+            Competition c = schedule.getCompetition();
+            String name = canonical(ClubTeamNameTranslator.translate(c, sourceTeam));
+            boolean home = translatedNames(c, schedule.getHomeTeamEn(), schedule.getHomeTeamCn()).contains(name);
+            boolean away = translatedNames(c, schedule.getAwayTeamEn(), schedule.getAwayTeamCn()).contains(name);
+            if (home || away) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("matchId", schedule.getMatchId());
+                row.put("competition", c.name());
+                row.put("date", schedule.getMatchDate().toString());
+                row.put("side", home && away ? "BOTH" : home ? "HOME" : "AWAY");
+                row.put("translatedSourceName", ClubTeamNameTranslator.translate(c, sourceTeam));
+                row.put("localHomeEn", schedule.getHomeTeamEn());
+                row.put("localHomeCn", schedule.getHomeTeamCn());
+                row.put("localAwayEn", schedule.getAwayTeamEn());
+                row.put("localAwayCn", schedule.getAwayTeamCn());
+                result.add(row);
+            }
+        }
+        return result;
     }
 
     private Result classify(
