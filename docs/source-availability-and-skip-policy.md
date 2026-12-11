@@ -18,7 +18,7 @@ Missing data is not itself proof of a market suspension, a collection failure, o
 - The existing qualification rule remains: at least two of the four configured bookmakers must pass the 20% movement and persistence checks. Skipping a source does not lower the two-pass requirement.
 - Direction voting still uses all remaining usable bookmakers; at least three must agree.
 - When exactly three usable bookmakers remain, all three must agree.
-- The two earliest opening bookmakers remain a priority constraint. Evaluate them using valid, comparable opening timestamps among the usable sources; do not fabricate a ranking for a source whose opening timestamp is absent. If the priority constraint cannot be evaluated reliably, mark the result as indeterminate and do not recommend until its handling is explicitly specified.
+- The two earliest opening bookmakers remain a priority constraint. Apply the existing priority rule to the usable bookmakers with valid, comparable opening timestamps; a bookmaker skipped for missing required data is not allowed to block the remaining three from continuing. Record the skipped bookmaker and do not invent its opening time or rank.
 - Existing thresholds, raw-precision calculations, timing tolerance, suspension/reopening handling, and duplicate-node rules remain unchanged.
 
 ## Principle 2: historical head-to-head comparison
@@ -44,7 +44,6 @@ The final match-level result must distinguish:
 - RECOMMENDATION_ELIGIBLE
 - NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS
 - NO_RECOMMENDATION_RULE_NOT_MET
-- INDETERMINATE_REQUIRED_PRIORITY_DATA
 
 Record which bookmakers were included, skipped, and why. A skipped source must not count as a successful qualification, vote, or similarity pass.
 
@@ -57,7 +56,7 @@ Record which bookmakers were included, skipped, and why. A skipped source must n
 5. Principle 1 with three usable bookmakers still requires at least two qualification passes.
 6. Principle 2 with exactly three usable bookmakers can proceed only if all three pass the existing initial-odds similarity condition.
 7. A missing source is not reclassified as suspended, unchanged, or collection-failed without evidence.
-8. The earliest-two priority check must not guess when a missing opening timestamp could affect ranking.
+8. The earliest-two priority check uses only usable bookmakers with valid opening timestamps; skipped sources are recorded and never assigned an invented rank.
 9. Raw odds precision and existing thresholds are unchanged; display rounding must not affect decisions.
 10. Skipped bookmakers and reasons remain visible in the audit output.
 
