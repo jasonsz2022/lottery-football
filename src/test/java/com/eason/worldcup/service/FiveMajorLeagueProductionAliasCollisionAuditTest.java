@@ -30,10 +30,13 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         Map<String, List<MappingRow>> rowsByCompetition = readProductionMappings();
         List<Map<String,Object>> leagueReports = new ArrayList<>();
         List<Map<String,Object>> collisionSamples = new ArrayList<>();
-        int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;\n        Set<String> uniqueCollisionKeys = new TreeSet<>();
+        int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;
+        Set<String> uniqueCollisionKeys = new TreeSet<>();
         for (League league : LEAGUES) {
-            List<MappingRow> rows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));
-            rows.addAll(rowsByCompetition.getOrDefault(league.code(), List.of()));
+            List<MappingRow> globalRows = rowsByCompetition.getOrDefault("*", List.of());
+            List<MappingRow> specificRows = rowsByCompetition.getOrDefault(league.code(), List.of());
+            List<MappingRow> rows = new ArrayList<>(globalRows);
+            rows.addAll(specificRows);
             Map<String, Set<String>> aliasesByStandard = new TreeMap<>();
             Map<String, Set<String>> standardsByTranslated = new TreeMap<>();
             for (MappingRow row : rows) {
@@ -43,10 +46,9 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                     standardsByTranslated.computeIfAbsent(norm(translated), k -> new TreeSet<>()).add(row.standard());
                 }
             }
-            int aliasPairs=0;
-            for (Set<String> aliases : aliasesByStandard.values()) {
-                if (aliases.size()>1) aliasPairs += aliases.size()*(aliases.size()-1)/2;
-            }
+            int aliasPairs = countAliasPairs(rows);
+            int globalAliasPairs = countAliasPairs(globalRows);
+            int specificAliasPairs = countAliasPairs(specificRows);
             List<Map<String,Object>> collisions = new ArrayList<>();
             for (Map.Entry<String,Set<String>> e : standardsByTranslated.entrySet()) {
                 Set<String> distinct = new TreeSet<>();
@@ -56,7 +58,13 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                     item.put("translatedCanonical",e.getKey());
                     item.put("distinctStandardNames",e.getValue());
                     collisions.add(item);
-                    if(collisionSamples.size()<100){Map<String,Object> sample=new LinkedHashMap<>();sample.put("league",league.name());sample.putAll(item);collisionSamples.add(sample);}
+                    uniqueCollisionKeys.add(e.getKey() + "|" + String.join("|", e.getValue()));
+                    if(collisionSamples.size()<100) {
+                        Map<String,Object> sample=new LinkedHashMap<>();
+                        sample.put("league",league.name());
+                        sample.putAll(item);
+                        collisionSamples.add(sample);
+                    }
                 }
             }
             int mappedAliases=0, missingAliases=0;
@@ -65,34 +73,44 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                 else missingAliases++;
             }
             if (league.code().equals("BUNDESLIGA")) {
-                totalGermanPairs=aliasPairs;
-                assertTrue(aliasPairs>0,"Production mapping CSV must supply at least one real Bundesliga alias pair");
+                totalGermanPairs=specificAliasPairs;
+                assertTrue(specificAliasPairs>0,"BUNDESLIGA-specific production rows must supply real German alias pairs");
+                Map<String,Set<String>> germanAliasesByStandard=new HashMap<>();
+                for(MappingRow row:specificRows) {
+                    germanAliasesByStandard.computeIfAbsent(norm(row.standard()),k->new TreeSet<>()).add(row.alias());
+                }
                 int proven=0;
-                for(Set<String> aliases:aliasesByStandard.values()){
+                for(Set<String> aliases:germanAliasesByStandard.values()) {
                     List<String> names=new ArrayList<>(aliases);
                     for(int i=0;i<names.size();i++) {
                         for(int j=i+1;j<names.size();j++) {
-                            String rawLeft = norm(names.get(i));
-                            String rawRight = norm(names.get(j));
-                            String translatedLeft = norm(ClubTeamNameTranslator.translate(league.competition(), names.get(i)));
-                            String translatedRight = norm(ClubTeamNameTranslator.translate(league.competition(), names.get(j)));
-                            if (!rawLeft.equals(rawRight) && translatedLeft.equals(translatedRight)) {
-                                proven++;
-                            }
+                            String rawLeft=norm(names.get(i));
+                            String rawRight=norm(names.get(j));
+                            String translatedLeft=norm(ClubTeamNameTranslator.translate(league.competition(),names.get(i)));
+                            String translatedRight=norm(ClubTeamNameTranslator.translate(league.competition(),names.get(j)));
+                            if(!rawLeft.equals(rawRight)&&translatedLeft.equals(translatedRight)) proven++;
                         }
                     }
                 }
-                assertTrue(proven>0,"German production aliases must translate to the same canonical output");
+                assertTrue(proven>0,"German league-specific production aliases must translate to the same canonical output");
             }
             Map<String,Object> item=new LinkedHashMap<>();
-            item.put("league",league.name()); item.put("productionMappingRows",rows.size());
+            item.put("league",league.name());
+            item.put("productionMappingRows",rows.size());
+            item.put("globalMappingRows",globalRows.size());
+            item.put("leagueSpecificMappingRows",specificRows.size());
             item.put("distinctStandardIdentityGroups",aliasesByStandard.size());
-            item.put("globalMappingRows",globalRows.size());\n            item.put("leagueSpecificMappingRows",specificRows.size());\n            item.put("globalAliasPairs",globalAliasPairs);\n            item.put("leagueSpecificAliasPairs",specificAliasPairs);\n            item.put("distinctAliasPairsAvailable",aliasPairs);
-            item.put("feedNamesMapped",mappedAliases); item.put("feedNamesMissing",missingAliases);
+            item.put("globalAliasPairs",globalAliasPairs);
+            item.put("leagueSpecificAliasPairs",specificAliasPairs);
+            item.put("distinctAliasPairsAvailable",aliasPairs);
+            item.put("feedNamesMapped",mappedAliases);
+            item.put("feedNamesMissing",missingAliases);
             item.put("potentialIdentityCollisions",collisions.size());
             item.put("collisionDetails",collisions);
             leagueReports.add(item);
-            totalAliases+=aliasPairs; totalCollisions+=collisions.size(); totalMissing+=missingAliases;
+            totalAliases+=aliasPairs;
+            totalCollisions+=collisions.size();
+            totalMissing+=missingAliases;
         }
 
         // Four outcome classes are explicitly exercised using actual production aliases.
