@@ -4,11 +4,18 @@ on:
   push:
     branches:
       - feature/oddsharvester-live-adapter-20261211
+      - feature/european-odds-repository-integration-20261211
     paths:
       - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepositoryTest.java
+      - src/test/java/com/eason/worldcup/service/DataRepositoryTest.java
+      - src/test/java/com/eason/worldcup/service/PredictionServiceTest.java
   pull_request:
     branches:
       - main
@@ -27,6 +34,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  java-repository-tests:
+    name: Compile and run repository association tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout lottery-football
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Run focused Java integration tests
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,EuropeanBookmakerOddsRepositoryTest test
+
   collect-and-integrate:
     name: Collect current candidates and pass raw 1X2 odds to Java
     runs-on: ubuntu-24.04
@@ -82,7 +107,7 @@ jobs:
 
       - name: Run Java adapter tests against real collected JSON
         run: |
-          mvn -B -Dtest=OddsHarvesterJsonAdapterTest \
+          mvn -B -Dtest=OddsHarvesterJsonAdapterTest,EuropeanBookmakerOddsRepositoryTest \
             -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json test
 
       - name: Upload raw collection and validation output

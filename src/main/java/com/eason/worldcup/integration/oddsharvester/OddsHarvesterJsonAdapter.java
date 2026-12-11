@@ -53,7 +53,8 @@ public class OddsHarvesterJsonAdapter {
             }
             matches.add(new MatchOdds(
                     text(match, "match_link"), text(match, "event_id"),
-                    home, away, date, league, bookmakers, match.toString()));
+                    home, away, date, league, firstText(match, "scraped_at_utc", "scraped_at"),
+                    bookmakers, match.toString()));
         }
         return List.copyOf(matches);
     }
@@ -73,7 +74,7 @@ public class OddsHarvesterJsonAdapter {
 
     public record MatchOdds(
             String matchLink, String eventId, String homeTeam, String awayTeam,
-            String kickoff, String league, List<BookmakerOdds> bookmakers, String rawJson) {
+            String kickoff, String league, String collectedAt, List<BookmakerOdds> bookmakers, String rawJson) {
         public MatchOdds {
             bookmakers = List.copyOf(bookmakers);
         }
