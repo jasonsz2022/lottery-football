@@ -146,7 +146,11 @@ class EuropeanBookmakerOddsRepositoryTest {
         var summary = repository.replace(matches, fixtures);
         assertTrue(summary.matchedFixtures() > 0, "real source matches must pass repository association");
         assertTrue(summary.importedQuotes() > 0, "real bookmaker quotes must reach repository");
-        int storedQuotes = fixtures.stream()\n                .mapToInt(fixture -> repository.findByMatchId(fixture.getMatchId()).size())\n                .sum();\n        assertEquals(summary.importedQuotes(), storedQuotes,\n                "every reported imported quote must be retrievable from the repository");
+        int storedQuotes = fixtures.stream()
+                .mapToInt(fixture -> repository.findByMatchId(fixture.getMatchId()).size())
+                .sum();
+        assertEquals(summary.importedQuotes(), storedQuotes,
+                "every reported imported quote must be retrievable from the repository");
     }
 
     private Competition competitionFor(String league) {
