@@ -125,8 +125,8 @@ jobs:
             -Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest,FiveMajorLeagueCrossSourceAliasMatcherAuditTest,TranslationAssistedOddsMatcherPrototypeAuditTest \
             -Dteam.audit.dir="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/input" \
             -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
-            -Dteam.alias.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json" \\
-            -Dteam.prototype.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/translation-prototype-report.json" \\
+            -Dteam.alias.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json" \
+            -Dteam.prototype.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/translation-prototype-report.json" \
             test
 
       - name: Upload five-major-league team-name coverage report
