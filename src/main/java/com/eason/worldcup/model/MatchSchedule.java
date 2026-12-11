@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 public class MatchSchedule {
 
@@ -54,6 +55,9 @@ public class MatchSchedule {
     private SportteryOdds sportteryHandicapOdds;
 
     private SportteryTotalGoalsOdds sportteryTotalGoalsOdds;
+
+    /** Independent European bookmaker source data; never overwrites Sporttery odds. */
+    private OddsHarvesterMatchData oddsHarvesterMatchData;
 
     public Competition getCompetition() {
         return competition;
@@ -229,6 +233,14 @@ public class MatchSchedule {
 
     public void setSportteryHandicapOdds(SportteryOdds sportteryHandicapOdds) {
         this.sportteryHandicapOdds = sportteryHandicapOdds;
+    }
+
+    public OddsHarvesterMatchData getOddsHarvesterMatchData() {
+        return oddsHarvesterMatchData;
+    }
+
+    public void setOddsHarvesterMatchData(OddsHarvesterMatchData oddsHarvesterMatchData) {
+        this.oddsHarvesterMatchData = oddsHarvesterMatchData;
     }
 
     public SportteryTotalGoalsOdds getSportteryTotalGoalsOdds() {
