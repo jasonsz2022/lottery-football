@@ -1,5 +1,6 @@
 package com.eason.worldcup.model;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -12,6 +13,7 @@ public record OddsHarvesterMatchData(
         String sourceLeague,
         String sourceKickoff,
         String rawJson,
+        Instant ingestedAt,
         List<EuropeanBookmakerOdds> bookmakers) {
     public OddsHarvesterMatchData {
         bookmakers = bookmakers == null ? List.of() : List.copyOf(bookmakers);
