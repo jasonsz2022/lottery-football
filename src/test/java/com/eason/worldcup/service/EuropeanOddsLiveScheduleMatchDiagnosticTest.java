@@ -1,0 +1,280 @@
+package com.eason.worldcup.service;
+
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter.MatchOdds;
+import com.eason.worldcup.model.Competition;
+import com.eason.worldcup.model.MatchSchedule;
+import com.eason.worldcup.util.ClubTeamNameTranslator;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.Normalizer;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = {"spring.main.web-application-type=none"})
+class EuropeanOddsLiveScheduleMatchDiagnosticTest {
+
+    private static final Duration KICKOFF_TOLERANCE = Duration.ofMinutes(90);
+
+    @Autowired
+    private DataRepository dataRepository;
+
+    @Autowired
+    private OddsHarvesterJsonAdapter adapter;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    // Prevent DataRepository's schedule loader from reading or merging Sporttery data.
+    @MockBean
+    private SportteryMarketSelectionService sportteryMarketSelectionService;
+
+    @Test
+    @Timeout(value = 15, unit = TimeUnit.MINUTES)
+    void compareLiveOddsWithActualProjectSchedulesWithoutMutatingBusinessData() throws Exception {
+        String input = System.getProperty("oddsharvester.input", "");
+        assertFalse(input.isBlank(), "oddsharvester.input must point to the live collection JSON");
+        Path inputPath = Path.of(input);
+        assertTrue(Files.isRegularFile(inputPath), "live OddsHarvester JSON must exist");
+
+        JsonNode rawRoot = mapper.readTree(inputPath.toFile());
+        List<MatchOdds> sourceMatches = adapter.read(inputPath);
+        assertTrue(rawRoot.isArray() && rawRoot.size() == sourceMatches.size(),
+                "raw JSON and adapter records must remain aligned");
+        assertFalse(sourceMatches.isEmpty(), "live OddsHarvester collection must not be empty");
+
+        List<MatchSchedule> localSchedules = dataRepository.getSchedules().stream()
+                .filter(Objects::nonNull)
+                .filter(s -> s.getMatchId() != null && !s.getMatchId().isBlank())
+                .filter(s -> s.getCompetition() != null && s.getMatchDate() != null && s.getKickoffTime() != null)
+                .toList();
+        assertFalse(localSchedules.isEmpty(),
+                "DataRepository returned no usable real project schedules; refusing to self-create fixtures");
+
+        List<MatchDiagnostic> rows = new ArrayList<>();
+        for (int i = 0; i < sourceMatches.size(); i++) {
+            MatchOdds source = sourceMatches.get(i);
+            JsonNode raw = rawRoot.get(i);
+            String country = raw.path("venue_country").asText("");
+            String league = source.league();
+            LocalDateTime kickoff = parseKickoff(source.kickoff());
+
+            Competition legacyCompetition = legacyCompetitionFor(league);
+            Competition countryCompetition = countryConstrainedCompetition(league, country);
+
+            MatchDiagnostic row = new MatchDiagnostic(
+                    source.matchLink(), source.eventId(), league, country,
+                    source.homeTeam(), source.awayTeam(), source.kickoff(),
+                    kickoff == null ? null : kickoff.toString(),
+                    classify(source, kickoff, legacyCompetition, localSchedules, false),
+                    classify(source, kickoff, legacyCompetition, localSchedules, true),
+                    countryCompetition == null
+                            ? Result.unsupported("UNSUPPORTED_OR_AMBIGUOUS_LEAGUE_COUNTRY")
+                            : classify(source, kickoff, countryCompetition, localSchedules, true));
+            rows.add(row);
+        }
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("diagnosticVersion", 1);
+        report.put("sourceFile", inputPath.getFileName().toString());
+        report.put("sourceMatches", sourceMatches.size());
+        report.put("localProjectSchedules", localSchedules.size());
+        report.put("sportteryPolicy",
+                "SportteryMarketSelectionService is mocked; no Sporttery records or odds fields are read or written.");
+        report.put("kickoffToleranceMinutes", KICKOFF_TOLERANCE.toMinutes());
+        report.put("matchingModes", Map.of(
+                "legacyExact", summarize(rows.stream().map(MatchDiagnostic::legacyExact).toList()),
+                "translatorAliases", summarize(rows.stream().map(MatchDiagnostic::translatorAliases).toList()),
+                "countryLeagueConstrained", summarize(rows.stream().map(MatchDiagnostic::countryLeagueConstrained).toList())));
+        report.put("matches", rows);
+
+        Path output = Path.of("target", "european-odds-match-diagnostic", "report.json");
+        Files.createDirectories(output.getParent());
+        mapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
+
+        System.out.printf(
+                Locale.ROOT,
+                "LIVE_MATCH_DIAGNOSTIC source=%d schedules=%d legacy=%s translator=%s countryLeague=%s report=%s%n",
+                sourceMatches.size(), localSchedules.size(),
+                summarize(rows.stream().map(MatchDiagnostic::legacyExact).toList()),
+                summarize(rows.stream().map(MatchDiagnostic::translatorAliases).toList()),
+                summarize(rows.stream().map(MatchDiagnostic::countryLeagueConstrained).toList()),
+                output);
+
+        // The diagnostic must not manufacture local fixtures or mutate the repository's odds snapshot.
+        assertEquals(sourceMatches.size(), rows.size());
+        assertTrue(Files.size(output) > 0, "diagnostic report must be written");
+    }
+
+    private Result classify(
+            MatchOdds source,
+            LocalDateTime sourceKickoff,
+            Competition competition,
+            List<MatchSchedule> schedules,
+            boolean useTranslator) {
+        if (sourceKickoff == null) return Result.unsupported("SOURCE_KICKOFF_UNPARSEABLE");
+
+        List<MatchSchedule> teamAndCompetition = schedules.stream()
+                .filter(s -> s.getCompetition() == competition)
+                .filter(s -> teamsMatch(source, s, competition, useTranslator))
+                .toList();
+
+        if (teamAndCompetition.isEmpty()) return Result.unmatched("NO_TEAM_AND_COMPETITION_CANDIDATE");
+
+        List<Candidate> withinTolerance = new ArrayList<>();
+        List<Candidate> timeMismatches = new ArrayList<>();
+        for (MatchSchedule schedule : teamAndCompetition) {
+            LocalDateTime localKickoff = LocalDateTime.of(schedule.getMatchDate(), schedule.getKickoffTime());
+            long difference = Duration.between(localKickoff, sourceKickoff).toMinutes();
+            Candidate candidate = new Candidate(
+                    schedule.getMatchId(), schedule.getCompetition().name(),
+                    schedule.getGroupName(), schedule.getHomeTeamEn(), schedule.getAwayTeamEn(),
+                    schedule.getHomeTeamCn(), schedule.getAwayTeamCn(), difference);
+            if (Math.abs(difference) <= KICKOFF_TOLERANCE.toMinutes()) {
+                withinTolerance.add(candidate);
+            } else {
+                timeMismatches.add(candidate);
+            }
+        }
+
+        if (withinTolerance.size() == 1) return Result.unique(withinTolerance.get(0));
+        if (withinTolerance.size() > 1) return Result.ambiguous(withinTolerance);
+        return Result.timeMismatch(timeMismatches);
+    }
+
+    private boolean teamsMatch(
+            MatchOdds source,
+            MatchSchedule local,
+            Competition competition,
+            boolean useTranslator) {
+        if (!useTranslator) {
+            return canonical(source.homeTeam()).equals(canonical(firstNonBlank(local.getHomeTeamEn(), local.getHomeTeamCn())))
+                    && canonical(source.awayTeam()).equals(canonical(firstNonBlank(local.getAwayTeamEn(), local.getAwayTeamCn())));
+        }
+
+        String sourceHome = canonical(ClubTeamNameTranslator.translate(competition, source.homeTeam()));
+        String sourceAway = canonical(ClubTeamNameTranslator.translate(competition, source.awayTeam()));
+        Set<String> localHomes = translatedNames(competition, local.getHomeTeamEn(), local.getHomeTeamCn());
+        Set<String> localAways = translatedNames(competition, local.getAwayTeamEn(), local.getAwayTeamCn());
+        return localHomes.contains(sourceHome) && localAways.contains(sourceAway);
+    }
+
+    private Set<String> translatedNames(Competition competition, String english, String chinese) {
+        Set<String> values = new HashSet<>();
+        if (english != null && !english.isBlank()) {
+            values.add(canonical(ClubTeamNameTranslator.translate(competition, english)));
+        }
+        if (chinese != null && !chinese.isBlank()) {
+            values.add(canonical(ClubTeamNameTranslator.translate(competition, chinese)));
+        }
+        return values;
+    }
+
+    // Mirrors the competition aliases currently accepted by EuropeanBookmakerOddsRepository.
+    private Competition legacyCompetitionFor(String league) {
+        String value = canonical(league);
+        if (Set.of("championsleague", "uefachampionsleague", "ucl").contains(value)) return Competition.CHAMPIONS_LEAGUE;
+        if (Set.of("europaleague", "uefaeuropaleague", "uel").contains(value)) return Competition.EUROPA_LEAGUE;
+        if (Set.of("premierleague", "englishpremierleague", "epl").contains(value)) return Competition.PREMIER_LEAGUE;
+        if (Set.of("laliga", "spanishlaliga", "primera").contains(value)) return Competition.LA_LIGA;
+        if (Set.of("seriea", "italianseriea").contains(value)) return Competition.SERIE_A;
+        if (Set.of("bundesliga", "germanbundesliga").contains(value)) return Competition.BUNDESLIGA;
+        if (Set.of("ligue1", "frenchligue1").contains(value)) return Competition.LIGUE_1;
+        if (Set.of("primeiraliga", "portugueseliga", "ligaportugal").contains(value)) return Competition.PRIMEIRA_LIGA;
+        if (Set.of("eredivisie", "dutcheredivisie").contains(value)) return Competition.EREDIVISIE;
+        if (Set.of("allsvenskan", "swedishallsvenskan").contains(value)) return Competition.SWEDISH_ALLSVENSKAN;
+        if (Set.of("veikkausliiga", "finnishveikkausliiga").contains(value)) return Competition.FINNISH_VEIKKAUSLIIGA;
+        if (Set.of("kleague1", "kleague").contains(value)) return Competition.K_LEAGUE_1;
+        if (Set.of("scottishfacup", "scottishcup").contains(value)) return Competition.SCOTTISH_FA_CUP;
+        return null;
+    }
+
+    // Only country/league pairs with an unambiguous mapping to a project Competition are accepted.
+    private Competition countryConstrainedCompetition(String league, String country) {
+        String l = canonical(league);
+        String c = canonical(country);
+        if (c.equals("germany") && l.equals("bundesliga")) return Competition.BUNDESLIGA;
+        if (c.equals("italy") && l.equals("seriea")) return Competition.SERIE_A;
+        if (c.equals("portugal") && Set.of("ligaportugal", "primeiraliga").contains(l)) return Competition.PRIMEIRA_LIGA;
+        if (c.equals("england") && l.equals("premierleague")) return Competition.PREMIER_LEAGUE;
+        if (c.equals("spain") && Set.of("laliga", "primeradivision").contains(l)) return Competition.LA_LIGA;
+        if (c.equals("france") && l.equals("ligue1")) return Competition.LIGUE_1;
+        if (c.equals("netherlands") && l.equals("eredivisie")) return Competition.EREDIVISIE;
+        if (c.equals("sweden") && l.equals("allsvenskan")) return Competition.SWEDISH_ALLSVENSKAN;
+        if (c.equals("finland") && l.equals("veikkausliiga")) return Competition.FINNISH_VEIKKAUSLIIGA;
+        if (c.equals("southkorea") && Set.of("kleague1", "kleague").contains(l)) return Competition.K_LEAGUE_1;
+        if (c.equals("europe") && l.equals("uefachampionsleague")) return Competition.CHAMPIONS_LEAGUE;
+        if (c.equals("europe") && l.equals("uefaeuropaleague")) return Competition.EUROPA_LEAGUE;
+        return null;
+    }
+
+    private Map<String, Object> summarize(List<Result> results) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("unique", results.stream().filter(r -> "UNIQUE".equals(r.status())).count());
+        summary.put("unmatched", results.stream().filter(r -> "UNMATCHED".equals(r.status())).count());
+        summary.put("ambiguous", results.stream().filter(r -> "AMBIGUOUS".equals(r.status())).count());
+        summary.put("timeMismatch", results.stream().filter(r -> "TIME_MISMATCH".equals(r.status())).count());
+        summary.put("unsupported", results.stream().filter(r -> "UNSUPPORTED".equals(r.status())).count());
+        return summary;
+    }
+
+    private LocalDateTime parseKickoff(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            String normalized = value.endsWith(" UTC")
+                    ? value.substring(0, value.length() - 4).replace(" ", "T") + "Z"
+                    : value;
+            return OffsetDateTime.parse(normalized).atZoneSameInstant(ZoneId.of("Asia/Shanghai")).toLocalDateTime();
+        } catch (RuntimeException ignored) {
+            try {
+                return LocalDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            } catch (RuntimeException alsoIgnored) {
+                return null;
+            }
+        }
+    }
+
+    private String firstNonBlank(String first, String second) {
+        return first == null || first.isBlank() ? (second == null ? "" : second) : first;
+    }
+
+    private String canonical(String value) {
+        return Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKD)
+                .replaceAll("\\p{M}", "")
+                .toUpperCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private record Candidate(
+            String matchId, String competition, String groupName,
+            String homeTeamEn, String awayTeamEn, String homeTeamCn, String awayTeamCn,
+            long kickoffDifferenceMinutes) { }
+
+    private record Result(String status, String reason, Candidate uniqueCandidate,
+                          List<Candidate> candidates) {
+        static Result unique(Candidate candidate) { return new Result("UNIQUE", "", candidate, List.of(candidate)); }
+        static Result unmatched(String reason) { return new Result("UNMATCHED", reason, null, List.of()); }
+        static Result unsupported(String reason) { return new Result("UNSUPPORTED", reason, null, List.of()); }
+        static Result ambiguous(List<Candidate> candidates) { return new Result("AMBIGUOUS", "", null, List.copyOf(candidates)); }
+        static Result timeMismatch(List<Candidate> candidates) { return new Result("TIME_MISMATCH", "", null, List.copyOf(candidates)); }
+    }
+
+    private record MatchDiagnostic(
+            String matchLink, String eventId, String league, String country,
+            String homeTeam, String awayTeam, String sourceKickoff, String normalizedKickoff,
+            Result legacyExact, Result translatorAliases, Result countryLeagueConstrained) { }
+}
