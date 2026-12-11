@@ -75,6 +75,10 @@ jobs:
         working-directory: vendor/oddsharvester
         run: uv run playwright install --with-deps chromium
 
+      - name: Run deterministic Java schedule integration tests
+        run: |
+          mvn -B -Dtest=OddsHarvesterScheduleMatcherTest,DataRepositoryOddsHarvesterIntegrationTest test
+
       - name: Collect today's upcoming football 1X2 candidate odds
         shell: bash
         run: |
@@ -93,7 +97,7 @@ jobs:
 
       - name: Run Java adapter tests against real collected JSON
         run: |
-          mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterScheduleMatcherTest,DataRepositoryOddsHarvesterIntegrationTest \
+          mvn -B -Dtest=OddsHarvesterJsonAdapterTest \
             -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json test
 
       - name: Upload raw collection and validation output
