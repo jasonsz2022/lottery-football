@@ -111,6 +111,8 @@ jobs:
             target/european-odds-gui-refresh-diagnostic/report.json
             target/european-odds-gui-refresh-diagnostic/third-round-report.json
             target/production-mapping-runtime-audit/report.json
+            target/production-mapping-runtime-audit/competition-country-audit.json
+            target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
             target/surefire-reports/*.txt
           if-no-files-found: warn
           retention-days: 14
