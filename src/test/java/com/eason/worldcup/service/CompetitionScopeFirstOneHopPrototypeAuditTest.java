@@ -73,16 +73,29 @@ class CompetitionScopeFirstOneHopPrototypeAuditTest {
         assertNotEquals(canonical(sao), canonical(villa),
                 "One-hop prototype must not collapse São João de Ver into Aston Villa");
 
+        String fredericia = scopeFirst(rows, "PREMIER_LEAGUE", "FC Fredericia");
+        String fredrikstad = scopeFirst(rows, "PREMIER_LEAGUE", "Fredrikstad FK");
+        boolean fredericiaFredrikstadCollision = canonical(fredericia).equals(canonical(fredrikstad));
+        assertTrue(fredericiaFredrikstadCollision,
+                "Current global mappings are expected to expose this unresolved confirmed cross-club collision");
+
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("audit", "competition-scope-first-single-hop-prototype-audit");
         report.put("scope", "test-only prototype; actual production mapping CSV and translator; no production source or mapping changes");
         report.put("design", "competition-specific lookup before global fallback; one mapping hop only; no fuzzy matching");
         report.put("productionVsPrototypeDifferenceCount", differences.size());
         report.put("differencesByLeague", byLeague);
-        report.put("knownCrossClubCollisionCheck", Map.of(
-                "saoJoaoDeVerPrototype", sao,
-                "astonVillaPrototype", villa,
-                "distinct", !canonical(sao).equals(canonical(villa))));
+        report.put("knownCrossClubCollisionChecks", List.of(
+                Map.of("clubs", List.of("São João de Ver", "Aston Villa"),
+                        "prototypeOutputs", List.of(sao, villa),
+                        "sameOutput", canonical(sao).equals(canonical(villa)),
+                        "safeToAutoMatch", false,
+                        "reason", "distinct clubs remain distinct under one-hop scope-first prototype"),
+                Map.of("clubs", List.of("FC Fredericia", "Fredrikstad FK"),
+                        "prototypeOutputs", List.of(fredericia, fredrikstad),
+                        "sameOutput", fredericiaFredrikstadCollision,
+                        "safeToAutoMatch", false,
+                        "reason", "confirmed cross-club collision remains in global mappings; must be rejected as ambiguous"))));
         report.put("differences", differences);
 
         Path out = Path.of(System.getProperty("team.scope.first.prototype.report",
