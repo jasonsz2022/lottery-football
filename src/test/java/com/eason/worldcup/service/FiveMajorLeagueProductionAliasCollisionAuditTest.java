@@ -138,6 +138,20 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         System.out.println("PRODUCTION_ALIAS_COLLISION_REPORT="+out.toAbsolutePath());
     }
 
+    private static int countAliasPairs(List<MappingRow> rows) {
+        Map<String,Set<String>> aliasesByStandard=new HashMap<>();
+        for(MappingRow row:rows) {
+            if(!row.standard().isBlank()&&!row.alias().isBlank()) {
+                aliasesByStandard.computeIfAbsent(norm(row.standard()),k->new HashSet<>()).add(row.alias());
+            }
+        }
+        int pairs=0;
+        for(Set<String> aliases:aliasesByStandard.values()) {
+            if(aliases.size()>1) pairs+=aliases.size()*(aliases.size()-1)/2;
+        }
+        return pairs;
+    }
+
     private static Map<String,List<MappingRow>> readProductionMappings() throws Exception {
         var in=FiveMajorLeagueProductionAliasCollisionAuditTest.class.getClassLoader().getResourceAsStream("data/team_name_mappings.csv");
         assertNotNull(in,"Production mapping resource must be on test classpath");
