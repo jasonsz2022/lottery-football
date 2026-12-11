@@ -95,7 +95,7 @@ class CompetitionScopeFirstOneHopPrototypeAuditTest {
                         "prototypeOutputs", List.of(fredericia, fredrikstad),
                         "sameOutput", fredericiaFredrikstadCollision,
                         "safeToAutoMatch", false,
-                        "reason", "confirmed cross-club collision remains in global mappings; must be rejected as ambiguous"))));
+                        "reason", "confirmed cross-club collision remains in global mappings; must be rejected as ambiguous")));
         report.put("differences", differences);
 
         Path out = Path.of(System.getProperty("team.scope.first.prototype.report",
