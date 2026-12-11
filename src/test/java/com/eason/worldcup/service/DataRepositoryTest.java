@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 class DataRepositoryTest {
 
-    private final DataRepository repository = new DataRepository(null, null, null, null, null, null);
+    private final DataRepository repository = new DataRepository(null, null, null, null, null, null, new EuropeanBookmakerOddsRepository());
 
     @Test
     void shouldMapClubCompetitionProgressIntoScheduleRefreshRange() {
