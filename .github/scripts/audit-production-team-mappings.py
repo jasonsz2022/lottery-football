@@ -104,19 +104,19 @@ def translate(name, comp, global_map, competition_maps):
 def legacy_comp(league):
     v = canonical(league)
     mapping = {
-        "championsleague":"CHAMPIONS_LEAGUE","uefachampionsleague":"CHAMPIONS_LEAGUE","ucl":"CHAMPIONS_LEAGUE",
-        "europaleague":"EUROPA_LEAGUE","uefaeuropaleague":"EUROPA_LEAGUE","uel":"EUROPA_LEAGUE",
-        "premierleague":"PREMIER_LEAGUE","englishpremierleague":"PREMIER_LEAGUE","epl":"PREMIER_LEAGUE",
-        "laliga":"LA_LIGA","spanishlaliga":"LA_LIGA","primera":"LA_LIGA",
-        "seriea":"SERIE_A","italianseriea":"SERIE_A",
-        "bundesliga":"BUNDESLIGA","germanbundesliga":"BUNDESLIGA",
-        "ligue1":"LIGUE_1","frenchligue1":"LIGUE_1",
-        "primeiraliga":"PRIMEIRA_LIGA","portugueseliga":"PRIMEIRA_LIGA","ligaportugal":"PRIMEIRA_LIGA",
-        "eredivisie":"EREDIVISIE","dutcheredivisie":"EREDIVISIE",
-        "allsvenskan":"SWEDISH_ALLSVENSKAN","swedishallsvenskan":"SWEDISH_ALLSVENSKAN",
-        "veikkausliiga":"FINNISH_VEIKKAUSLIIGA","finnishveikkausliiga":"FINNISH_VEIKKAUSLIIGA",
-        "kleague1":"K_LEAGUE_1","kleague":"K_LEAGUE_1",
-        "scottishfacup":"SCOTTISH_FA_CUP","scottishcup":"SCOTTISH_FA_CUP",
+        "CHAMPIONSLEAGUE":"CHAMPIONS_LEAGUE","UEFACHAMPIONSLEAGUE":"CHAMPIONS_LEAGUE","UCL":"CHAMPIONS_LEAGUE",
+        "EUROPALEAGUE":"EUROPA_LEAGUE","UEFAEUROPALEAGUE":"EUROPA_LEAGUE","UEL":"EUROPA_LEAGUE",
+        "PREMIERLEAGUE":"PREMIER_LEAGUE","ENGLISHPREMIERLEAGUE":"PREMIER_LEAGUE","EPL":"PREMIER_LEAGUE",
+        "LALIGA":"LA_LIGA","SPANISHLALIGA":"LA_LIGA","PRIMERA":"LA_LIGA",
+        "SERIEA":"SERIE_A","ITALIANSERIEA":"SERIE_A",
+        "BUNDESLIGA":"BUNDESLIGA","GERMANBUNDESLIGA":"BUNDESLIGA",
+        "LIGUE1":"LIGUE_1","FRENCHLIGUE1":"LIGUE_1",
+        "PRIMEIRALIGA":"PRIMEIRA_LIGA","PORTUGUESELIGA":"PRIMEIRA_LIGA","LIGAPORTUGAL":"PRIMEIRA_LIGA",
+        "EREDIVISIE":"EREDIVISIE","DUTCHEREDIVISIE":"EREDIVISIE",
+        "ALLSVENSKAN":"SWEDISH_ALLSVENSKAN","SWEDISHALLSVENSKAN":"SWEDISH_ALLSVENSKAN",
+        "VEIKKAUSLIIGA":"FINNISH_VEIKKAUSLIIGA","FINNISHVEIKKAUSLIIGA":"FINNISH_VEIKKAUSLIIGA",
+        "KLEAGUE1":"K_LEAGUE_1","KLEAGUE":"K_LEAGUE_1",
+        "SCOTTISHFACUP":"SCOTTISH_FA_CUP","SCOTTISHCUP":"SCOTTISH_FA_CUP",
     }
     return mapping.get(v)
 
@@ -177,8 +177,10 @@ def main():
         g_club = alias_club.get(("*", canonical_club(name)), [])
         if g_exact: global_exact_covered += 1
         if g_club: global_club_covered += 1
-        comps = sorted({legacy_comp(r.get("league_name","")) for r in source_rows
-                        if name in (r.get("home_team"), r.get("away_team")) and legacy_comp(r.get("league_name",""))})
+        comps = sorted({c for r in source_rows
+                        if name in (r.get("home_team"), r.get("away_team"))
+                        for c in (legacy_comp(r.get("league_name","")), country_comp(r.get("league_name",""), r.get("venue_country","")))
+                        if c})
         if not comps: comps = [None]
         by_comp = []
         for comp in comps:
