@@ -141,6 +141,7 @@ class EuropeanOddsGuiRefreshMatchDiagnosticTest {
         report.put("fullSourceWindowSchedules", windowSchedules.stream().map(this::scheduleRow).toList());
         report.put("fullSourceWindowScheduleCount", windowSchedules.size());
         Path scheduleSnapshot = Path.of("target", "european-odds-gui-refresh-diagnostic", "refreshed-schedules.json");
+        Files.createDirectories(scheduleSnapshot.getParent());
         mapper.writeValue(scheduleSnapshot.toFile(), localSchedules.stream().map(this::scheduleRow).toList());
         report.put("refreshedSchedulesSnapshot", scheduleSnapshot.toString());
         report.put("sourceTeamAudits", auditSourceTeams(sourceMatches, localSchedules));
