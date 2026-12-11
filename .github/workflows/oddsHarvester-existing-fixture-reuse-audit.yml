@@ -111,8 +111,8 @@ jobs:
           set -euo pipefail
           mvn -B \
             -Dtest=OddsHarvesterExistingFixtureReuseAuditTest,EuropeanOddsProductionMatcherAuditTest,EuropeanOddsProductionMatcher27FixtureReplayTest \
-            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \\
-            -Doddsharvester.schedules="$GITHUB_WORKSPACE/target/run22/pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json" \\
+            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
+            -Doddsharvester.schedules="$GITHUB_WORKSPACE/target/run22/pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json" \
             -Doddsharvester.report="$GITHUB_WORKSPACE/target/production-matcher-27-replay/report.json" \
             test
 
