@@ -96,6 +96,7 @@ class EuropeanOddsLiveScheduleMatchDiagnosticTest {
         report.put("sportteryPolicy",
                 "SportteryMarketSelectionService is mocked; no Sporttery records or odds fields are read or written.");
         report.put("kickoffToleranceMinutes", KICKOFF_TOLERANCE.toMinutes());
+        report.put("localScheduleCoverage", scheduleCoverage(localSchedules, sourceMatches));
         report.put("matchingModes", Map.of(
                 "legacyExact", summarize(rows.stream().map(MatchDiagnostic::legacyExact).toList()),
                 "translatorAliases", summarize(rows.stream().map(MatchDiagnostic::translatorAliases).toList()),
@@ -118,6 +119,78 @@ class EuropeanOddsLiveScheduleMatchDiagnosticTest {
         // The diagnostic must not manufacture local fixtures or mutate the repository's odds snapshot.
         assertEquals(sourceMatches.size(), rows.size());
         assertTrue(Files.size(output) > 0, "diagnostic report must be written");
+    }
+
+    private Map<String, Object> scheduleCoverage(
+            List<MatchSchedule> schedules,
+            List<MatchOdds> sources) {
+        Map<String, Object> coverage = new LinkedHashMap<>();
+        LocalDate minDate = schedules.stream().map(MatchSchedule::getMatchDate).min(LocalDate::compareTo).orElse(null);
+        LocalDate maxDate = schedules.stream().map(MatchSchedule::getMatchDate).max(LocalDate::compareTo).orElse(null);
+        LocalDate sourceMin = sources.stream().map(s -> parseKickoff(s.kickoff()))
+                .filter(Objects::nonNull).map(LocalDateTime::toLocalDate).min(LocalDate::compareTo).orElse(null);
+        LocalDate sourceMax = sources.stream().map(s -> parseKickoff(s.kickoff()))
+                .filter(Objects::nonNull).map(LocalDateTime::toLocalDate).max(LocalDate::compareTo).orElse(null);
+        coverage.put("minScheduleDate", minDate);
+        coverage.put("maxScheduleDate", maxDate);
+        coverage.put("sourceMinDate", sourceMin);
+        coverage.put("sourceMaxDate", sourceMax);
+        Map<String, Long> byCompetition = new TreeMap<>();
+        for (MatchSchedule schedule : schedules) {
+            byCompetition.merge(schedule.getCompetition().name(), 1L, Long::sum);
+        }
+        coverage.put("scheduleCountByCompetition", byCompetition);
+        if (sourceMin != null && sourceMax != null) {
+            LocalDate windowStart = sourceMin.minusDays(1);
+            LocalDate windowEnd = sourceMax.plusDays(1);
+            List<MatchSchedule> inWindow = schedules.stream()
+                    .filter(s -> !s.getMatchDate().isBefore(windowStart) && !s.getMatchDate().isAfter(windowEnd))
+                    .toList();
+            coverage.put("sourceDateWindowStart", windowStart);
+            coverage.put("sourceDateWindowEnd", windowEnd);
+            coverage.put("schedulesInSourceDateWindow", inWindow.size());
+            coverage.put("sourceWindowScheduleSamples", inWindow.stream().limit(20)
+                    .map(s -> Map.of(
+                            "matchId", s.getMatchId(),
+                            "competition", s.getCompetition().name(),
+                            "groupName", s.getGroupName() == null ? "" : s.getGroupName(),
+                            "date", s.getMatchDate().toString(),
+                            "kickoff", s.getKickoffTime().toString(),
+                            "homeTeamEn", s.getHomeTeamEn() == null ? "" : s.getHomeTeamEn(),
+                            "awayTeamEn", s.getAwayTeamEn() == null ? "" : s.getAwayTeamEn(),
+                            "homeTeamCn", s.getHomeTeamCn() == null ? "" : s.getHomeTeamCn(),
+                            "awayTeamCn", s.getAwayTeamCn() == null ? "" : s.getAwayTeamCn()))
+                    .toList());
+        }
+        List<Map<String, Object>> sameTeamsAcrossCompetitions = new ArrayList<>();
+        for (MatchOdds source : sources) {
+            List<Map<String, Object>> matches = schedules.stream()
+                    .filter(s -> teamsMatch(source, s, s.getCompetition(), false))
+                    .map(s -> {
+                        LocalDateTime local = LocalDateTime.of(s.getMatchDate(), s.getKickoffTime());
+                        LocalDateTime sourceTime = parseKickoff(source.kickoff());
+                        long diff = Duration.between(local, sourceTime).toMinutes();
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("matchId", s.getMatchId());
+                        item.put("competition", s.getCompetition().name());
+                        item.put("groupName", s.getGroupName());
+                        item.put("localKickoff", local.toString());
+                        item.put("differenceMinutes", diff);
+                        return item;
+                    })
+                    .toList();
+            if (!matches.isEmpty()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("sourceMatch", source.homeTeam() + " - " + source.awayTeam());
+                item.put("sourceLeague", source.league());
+                item.put("sourceCountry", source.matchLink());
+                item.put("candidatesIgnoringCompetition", matches);
+                sameTeamsAcrossCompetitions.add(item);
+            }
+        }
+        coverage.put("sameTeamPairsIgnoringCompetitionCount", sameTeamsAcrossCompetitions.size());
+        coverage.put("sameTeamPairsIgnoringCompetition", sameTeamsAcrossCompetitions);
+        return coverage;
     }
 
     private Result classify(
