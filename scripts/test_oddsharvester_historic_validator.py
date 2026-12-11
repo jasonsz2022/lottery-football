@@ -43,6 +43,21 @@ class HistoricAuditTest(unittest.TestCase):
         self.assertEqual(0, result["bookmakers_with_complete_opening_1x2"])
         self.assertTrue(any("missing_or_invalid_opening_odds" in item for item in result["issues"]))
 
+    def test_fixture_inventory_counts_history_separately(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "historic-listing").mkdir()
+            (root / "match-a").mkdir()
+            (root / "historic-listing" / "historic_listing.json").write_text("[]", encoding="utf-8")
+            (root / "match-a" / "1x2_odds_history.json").write_text("[]", encoding="utf-8")
+            (root / "match-a" / "1x2_full_time_all.json").write_text("[]", encoding="utf-8")
+            result = AUDIT.audit_fixture_inventory(root)
+        self.assertEqual(3, result["total_json_files"])
+        self.assertEqual(1, result["historic_listing_files"])
+        self.assertEqual(1, result["odds_history_files"])
+        self.assertEqual(1, result["other_market_json_files"])
+
     def test_report_never_claims_production_readiness(self):
         report = AUDIT.build_report([], [])
         self.assertFalse(report["production_ready"])
