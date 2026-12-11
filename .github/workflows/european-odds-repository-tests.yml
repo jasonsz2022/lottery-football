@@ -1,0 +1,44 @@
+name: European bookmaker odds repository tests
+
+on:
+  push:
+    branches:
+      - feature/european-odds-repository-integration-20261211
+    paths:
+      - .github/workflows/european-odds-repository-tests.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepositoryTest.java
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/european-odds-repository-tests.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepositoryTest.java
+
+permissions:
+  contents: read
+
+jobs:
+  java-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Compile and run focused integration tests
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,EuropeanBookmakerOddsRepositoryTest test
