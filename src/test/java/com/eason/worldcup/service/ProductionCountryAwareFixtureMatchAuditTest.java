@@ -32,7 +32,7 @@ class ProductionCountryAwareFixtureMatchAuditTest {
         assertTrue(sources.isArray());
         assertTrue(scheduleNodes.isArray());
         assertEquals(27, sources.size());
-        assertEquals(80, scheduleNodes.size());
+        assertTrue(scheduleNodes.size() >= 80, "full refreshed project schedule snapshot must contain the preserved window and additional schedules");
 
         List<Fixture> schedules = new ArrayList<>();
         for (JsonNode n : scheduleNodes) {
@@ -102,7 +102,8 @@ class ProductionCountryAwareFixtureMatchAuditTest {
         report.put("auditMode", "read-only diagnostic; country+league classification; existing ClubTeamNameTranslator production resource; preserved schedule snapshot");
         report.put("pr3SourceBranch", "feature/european-odds-repository-integration-20261211");
         report.put("sourceSample", "unchanged original OddsHarvester JSON; 27 matches");
-        report.put("scheduleSnapshot", "unchanged preserved GUI refresh window; 80 fixtures");
+        report.put("scheduleFixtureCount", scheduleNodes.size());
+        report.put("scheduleSnapshot", "full GUI-equivalent refreshed project schedule snapshot; " + scheduleNodes.size() + " fixtures");
         report.put("teamIdentityRule", "compare source and local English/Chinese names after applying existing ClubTeamNameTranslator; no aliases added");
         report.put("kickoffRule", "Asia/Shanghai normalization and existing 90-minute tolerance");
         report.put("summary", summary);
