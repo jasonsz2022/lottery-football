@@ -1,0 +1,94 @@
+name: European odds live schedule match diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic/real-fixture-match-20261211
+    paths:
+      - .github/workflows/european-odds-live-schedule-match-diagnostic.yml
+      - src/test/java/com/eason/worldcup/service/EuropeanOddsLiveScheduleMatchDiagnosticTest.java
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: european-odds-live-schedule-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect-and-match:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - name: Checkout diagnostic branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned OddsHarvester source
+        uses: actions/checkout@v4
+        with:
+          repository: jordantete/OddsHarvester
+          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
+          path: vendor/oddsharvester
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: vendor/oddsharvester/uv.lock
+
+      - name: Install pinned OddsHarvester dependencies
+        working-directory: vendor/oddsharvester
+        run: uv sync --locked
+
+      - name: Install Chromium
+        working-directory: vendor/oddsharvester
+        run: uv run playwright install --with-deps chromium
+
+      - name: Collect current candidate 1X2 odds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/oddsharvester-live-adapter
+          RUN_DATE="$(date -u +%Y%m%d)"
+          uv run --project vendor/oddsharvester oddsharvester upcoming \
+            --sport football --date "$RUN_DATE" --market 1x2 \
+            --headless --timezone Europe/London --request-delay 2 --concurrency 1 \
+            --format json --output target/oddsharvester-live-adapter/upcoming.json
+
+      - name: Validate source collection
+        run: |
+          python scripts/validate_oddsharvester_upcoming.py \
+            target/oddsharvester-live-adapter/upcoming.json
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Load actual DataRepository schedules and run read-only comparison
+        run: |
+          mvn -B -Dtest=EuropeanOddsLiveScheduleMatchDiagnosticTest \
+            -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json test
+
+      - name: Upload raw source and diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: european-odds-live-schedule-match-diagnostic
+          path: |
+            target/oddsharvester-live-adapter/upcoming.json
+            target/european-odds-match-diagnostic/report.json
+            target/surefire-reports/*.txt
+          if-no-files-found: warn
+          retention-days: 14
