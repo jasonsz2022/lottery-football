@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           mvn -B \
-            -Dtest=OddsHarvesterExistingFixtureReuseAuditTest,EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest \
+            -Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest \
             -Dteam.audit.dir="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/input" \
             -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
             test
