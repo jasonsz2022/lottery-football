@@ -70,10 +70,16 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                 int proven=0;
                 for(Set<String> aliases:aliasesByStandard.values()){
                     List<String> names=new ArrayList<>(aliases);
-                    for(int i=0;i<names.size();i++) for(int j=i+1;j<names.size();j++){
-                        if(!norm(names.get(i)).equals(norm(names.get(j)))
-                                && norm(ClubTeamNameTranslator.translate(league.competition(),names.get(i)))
-                                .equals(norm(ClubTeamNameTranslator.translate(league.competition(),names.get(j))))) { proven++; }
+                    for(int i=0;i<names.size();i++) {
+                        for(int j=i+1;j<names.size();j++) {
+                            String rawLeft = norm(names.get(i));
+                            String rawRight = norm(names.get(j));
+                            String translatedLeft = norm(ClubTeamNameTranslator.translate(league.competition(), names.get(i)));
+                            String translatedRight = norm(ClubTeamNameTranslator.translate(league.competition(), names.get(j)));
+                            if (!rawLeft.equals(rawRight) && translatedLeft.equals(translatedRight)) {
+                                proven++;
+                            }
+                        }
                     }
                 }
                 assertTrue(proven>0,"German production aliases must translate to the same canonical output");
