@@ -131,6 +131,298 @@ jobs:
             -Dschedule.snapshot="$FULL_SNAPSHOT" \
             test
 
+      - name: Audit production team mappings and current-season schedule sources
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv
+          import datetime as dt
+          import json
+          import re
+          import unicodedata
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from collections import Counter
+          from pathlib import Path
+
+          source_path = Path("target/oddsharvester-live-adapter/upcoming.json")
+          schedule_path = Path("pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json")
+          mapping_path = Path("pr3-source/target/classes/data/team_name_mappings.csv")
+          out_dir = Path("target/production-mapping-and-source-coverage-audit")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          for required in (source_path, schedule_path, mapping_path):
+              if not required.is_file():
+                  raise SystemExit(f"Required audit input missing: {required}")
+
+          sources = json.loads(source_path.read_text(encoding="utf-8"))
+          schedules = json.loads(schedule_path.read_text(encoding="utf-8"))
+          priorities = {
+              "HISTORICAL_MATCHES": 1, "HISTORICAL_ODDS": 2,
+              "ESPN_SCHEDULE": 3, "INFERRED_DUPLICATE": 3,
+              "VERIFIED_ALIAS": 4, "VERIFIED_SPORTTERY": 6, "MANUAL": 7
+          }
+
+          def canonical(value):
+              value = unicodedata.normalize("NFKD", value or "")
+              return "".join(ch for ch in value if not unicodedata.combining(ch)
+                             and (ch.isalpha() or ch.isdigit())).upper()
+
+          def canonical_club(value):
+              value = unicodedata.normalize("NFKD", value or "")
+              value = "".join(ch for ch in value if not unicodedata.combining(ch)).upper()
+              value = re.sub(r"[^\w]+", " ", value, flags=re.UNICODE).strip()
+              value = re.sub(r"^(AFC|AC|AS|CA|CD|CF|FC|FK|SC|SV|TSG)\s+", "", value)
+              value = re.sub(r"\s+(AFC|AC|AS|CA|CD|CF|FC|FK|SC|SV|TSG)$", "", value)
+              return value.replace(" ", "")
+
+          def register(target, alias, standard, priority):
+              exact_key = canonical(alias)
+              club_key = canonical_club(alias)
+              old = target["exact"].get(exact_key)
+              if old is None or priority > old[1]:
+                  target["exact"][exact_key] = (standard, priority)
+              old = target["club"].get(club_key)
+              if club_key and (old is None or priority > old[1]):
+                  target["club"][club_key] = (standard, priority)
+
+          def lookup(target, name):
+              if target is None:
+                  return None
+              return target["exact"].get(canonical(name)) or target["club"].get(canonical_club(name))
+
+          global_map = {"exact": {}, "club": {}}
+          competition_maps = {}
+          with mapping_path.open("r", encoding="utf-8-sig", newline="") as handle:
+              reader = csv.DictReader(handle)
+              for row in reader:
+                  comp = (row.get("competition") or "").strip()
+                  alias = (row.get("alias_team_name") or "").strip()
+                  standard = (row.get("standard_team_name") or "").strip()
+                  if not comp or not alias or not standard:
+                      continue
+                  target = global_map if comp == "*" else competition_maps.setdefault(
+                      comp, {"exact": {}, "club": {}})
+                  register(target, alias, standard, priorities.get((row.get("source") or "").strip(), 0))
+
+          def translate(comp, name):
+              current = (name or "").strip()
+              visited = set()
+              while current and canonical(current) not in visited:
+                  visited.add(canonical(current))
+                  comp_value = lookup(competition_maps.get(comp), current)
+                  global_value = lookup(global_map, current)
+                  if comp_value is None:
+                      chosen = global_value
+                  elif global_value is None or comp_value[1] >= global_value[1]:
+                      chosen = comp_value
+                  else:
+                      chosen = global_value
+                  if chosen is None or chosen[0] == current:
+                      return current
+                  current = chosen[0]
+              return current
+
+          def team_matches(comp, source_name, local_en, local_cn):
+              translated_source = translate(comp, source_name)
+              translated_en = translate(comp, local_en)
+              translated_cn = translate(comp, local_cn)
+              keys = {canonical(local_en), canonical(local_cn),
+                      canonical(translated_en), canonical(translated_cn)}
+              keys.discard("")
+              return canonical(source_name) in keys or canonical(translated_source) in keys
+
+          def kickoff_shanghai(value):
+              if not value:
+                  return None
+              text = value.strip()
+              try:
+                  if text.endswith(" UTC"):
+                      parsed = dt.datetime.strptime(text, "%Y-%m-%d %H:%M:%S UTC").replace(
+                          tzinfo=dt.timezone.utc)
+                  else:
+                      parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+                      if parsed.tzinfo is None:
+                          parsed = parsed.replace(tzinfo=dt.timezone.utc)
+                  return parsed.astimezone(dt.timezone(dt.timedelta(hours=8))).replace(tzinfo=None)
+              except Exception:
+                  return None
+
+          def country_competition(country, league):
+              c, l = canonical(country), canonical(league)
+              rules = {
+                  ("SPAIN", "LALIGA"): "LA_LIGA",
+                  ("GERMANY", "BUNDESLIGA"): "BUNDESLIGA",
+                  ("ITALY", "SERIEA"): "SERIE_A",
+                  ("FRANCE", "LIGUE1"): "LIGUE_1",
+                  ("PORTUGAL", "LIGAPORTUGAL"): "PRIMEIRA_LIGA"
+              }
+              return rules.get((c, l))
+
+          match_audits = []
+          for source in sources:
+              comp = country_competition(source.get("venue_country"), source.get("league_name"))
+              if comp is None:
+                  continue
+              home, away = source.get("home_team", ""), source.get("away_team", "")
+              home_translated, away_translated = translate(comp, home), translate(comp, away)
+              home_candidates, away_candidates, pair_candidates = [], [], []
+              source_time = kickoff_shanghai(source.get("match_date"))
+              for fixture in schedules:
+                  fixture_comp = fixture.get("competition")
+                  home_en, away_en = fixture.get("homeTeamEn", ""), fixture.get("awayTeamEn", "")
+                  home_cn, away_cn = fixture.get("homeTeamCn", ""), fixture.get("awayTeamCn", "")
+                  if team_matches(fixture_comp, home, home_en, home_cn):
+                      home_candidates.append(fixture)
+                  if team_matches(fixture_comp, away, away_en, away_cn):
+                      away_candidates.append(fixture)
+                  if fixture_comp != comp:
+                      continue
+                  direct = team_matches(comp, home, home_en, home_cn) and team_matches(
+                      comp, away, away_en, away_cn)
+                  reverse = team_matches(comp, home, away_en, away_cn) and team_matches(
+                      comp, away, home_en, home_cn)
+                  if direct or reverse:
+                      local_time = dt.datetime.combine(
+                          dt.date.fromisoformat(fixture["date"]),
+                          dt.time.fromisoformat(fixture["kickoff"]))
+                      diff = None if source_time is None else int(
+                          (source_time - local_time).total_seconds() // 60)
+                      pair_candidates.append({
+                          "matchId": fixture.get("matchId"),
+                          "date": fixture.get("date"),
+                          "kickoff": fixture.get("kickoff"),
+                          "home": home_en or home_cn,
+                          "away": away_en or away_cn,
+                          "direction": "SAME_HOME_AWAY" if direct else "REVERSED",
+                          "kickoffDifferenceMinutes": diff,
+                          "within90Minutes": diff is not None and abs(diff) <= 90
+                      })
+              match_audits.append({
+                  "fixture": f"{home} - {away}",
+                  "country": source.get("venue_country"),
+                  "sourceLeague": source.get("league_name"),
+                  "competition": comp,
+                  "productionTranslatedHome": home_translated,
+                  "productionTranslatedAway": away_translated,
+                  "homeHasProductionMapping": home_translated != home,
+                  "awayHasProductionMapping": away_translated != away,
+                  "homeCandidateCountAcrossSnapshot": len(home_candidates),
+                  "awayCandidateCountAcrossSnapshot": len(away_candidates),
+                  "sameCompetitionPairCandidates": pair_candidates,
+                  "sameCompetitionPairCandidateCount": len(pair_candidates),
+                  "within90MinuteCandidateCount": sum(x["within90Minutes"] for x in pair_candidates)
+              })
+
+          competition_coverage = {}
+          for comp in ["LA_LIGA", "BUNDESLIGA", "SERIE_A", "LIGUE_1", "PRIMEIRA_LIGA"]:
+              rows = [x for x in schedules if x.get("competition") == comp]
+              dates = [x["date"] for x in rows if x.get("date")]
+              post_june = [x for x in rows if x.get("date", "") >= "2026-06-01"]
+              competition_coverage[comp] = {
+                  "scheduleCount": len(rows),
+                  "minDate": min(dates) if dates else None,
+                  "maxDate": max(dates) if dates else None,
+                  "countFrom2026-06-01": len(post_june),
+                  "countOn2026-12-12": sum(x.get("date") == "2026-12-12" for x in rows)
+              }
+
+          def get_json(url):
+              request = urllib.request.Request(url, headers={
+                  "User-Agent": "Mozilla/5.0 (compatible; schedule-diagnostic/1.0)",
+                  "Accept": "application/json"
+              })
+              with urllib.request.urlopen(request, timeout=35) as response:
+                  return json.loads(response.read().decode("utf-8"))
+
+          fotmob_ids = {
+              "LA_LIGA": "87", "BUNDESLIGA": "54", "SERIE_A": "55",
+              "LIGUE_1": "53", "PRIMEIRA_LIGA": "61"
+          }
+          fotmob_audit = {}
+          for comp, league_id in fotmob_ids.items():
+              url = "https://www.fotmob.com/api/data/leagues?" + urllib.parse.urlencode({
+                  "id": league_id, "ccode3": "CHN", "season": "2026/2027"
+              })
+              try:
+                  payload = get_json(url)
+                  all_matches = payload.get("fixtures", {}).get("allMatches", [])
+                  near = []
+                  dates = []
+                  for item in all_matches:
+                      utc = (item.get("status") or {}).get("utcTime", "")
+                      local = kickoff_shanghai(utc)
+                      if local:
+                          dates.append(local.date().isoformat())
+                          if "2026-12-10" <= local.date().isoformat() <= "2026-12-14":
+                              near.append({
+                                  "dateShanghai": local.isoformat(),
+                                  "home": (item.get("home") or {}).get("name", ""),
+                                  "away": (item.get("away") or {}).get("name", ""),
+                                  "status": (item.get("status") or {}).get("reason", {}).get("short", "")
+                              })
+                  fotmob_audit[comp] = {
+                      "status": "OK", "fixtureCount": len(all_matches),
+                      "minDateShanghai": min(dates) if dates else None,
+                      "maxDateShanghai": max(dates) if dates else None,
+                      "fixturesNearSourceDate": near
+                  }
+              except Exception as exc:
+                  fotmob_audit[comp] = {"status": "ERROR", "error": str(exc)[:500]}
+
+          espn_slugs = {
+              "LA_LIGA": "esp.1", "BUNDESLIGA": "ger.1", "SERIE_A": "ita.1",
+              "LIGUE_1": "fra.1", "PRIMEIRA_LIGA": "por.1"
+          }
+          espn_audit = {}
+          for comp, slug in espn_slugs.items():
+              url = (f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+                     "?limit=1000&dates=20261211-20261214")
+              try:
+                  payload = get_json(url)
+                  events = payload.get("events", [])
+                  near = []
+                  for event in events:
+                      competitors = (event.get("competitions") or [{}])[0].get("competitors", [])
+                      teams = {x.get("homeAway"): (x.get("team") or {}).get("displayName", "")
+                               for x in competitors}
+                      date_text = event.get("date", "")
+                      local = kickoff_shanghai(date_text)
+                      if local:
+                          near.append({
+                              "dateShanghai": local.isoformat(),
+                              "home": teams.get("home", ""),
+                              "away": teams.get("away", ""),
+                              "name": event.get("name", "")
+                          })
+                  espn_audit[comp] = {"status": "OK", "eventCount": len(events), "events": near}
+              except Exception as exc:
+                  espn_audit[comp] = {"status": "ERROR", "error": str(exc)[:500]}
+
+          report = {
+              "auditMode": "read-only; production CSV loaded explicitly from target/classes to avoid src/test/resources shadowing",
+              "productionMappingResource": str(mapping_path),
+              "productionMappingRows": sum(1 for _ in mapping_path.open("r", encoding="utf-8-sig")) - 1,
+              "sourceMatchCount": len(sources),
+              "fullScheduleCount": len(schedules),
+              "productionMappingFixtureAudit": match_audits,
+              "localCompetitionCoverage": competition_coverage,
+              "fotMob2026_2027SourceAudit": fotmob_audit,
+              "espnSourceDateWindowAudit": espn_audit
+          }
+          output = out_dir / "report.json"
+          output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(json.dumps({
+              "productionMappingFixtureAudit": match_audits,
+              "localCompetitionCoverage": competition_coverage,
+              "fotMob2026_2027SourceAudit": fotmob_audit,
+              "espnSourceDateWindowAudit": espn_audit
+          }, ensure_ascii=False, indent=2))
+          print(f"PRODUCTION_MAPPING_SOURCE_AUDIT={output}")
+          PY
+
       - name: Upload fixed inputs and PR #3 audit output
         if: always()
         uses: actions/upload-artifact@v4
@@ -143,6 +435,7 @@ jobs:
             pr3-source/target/country-aware-fixture-match-audit/report.json
             pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
             pr3-source/target/european-odds-gui-refresh-diagnostic/report.json
+            target/production-mapping-and-source-coverage-audit/report.json
             pr3-source/target/surefire-reports/com.eason.worldcup.service.ProductionCompetitionCountryAuditTest.txt
             pr3-source/target/surefire-reports/com.eason.worldcup.service.ProductionCountryAwareFixtureMatchAuditTest.txt
             pr3-source/target/surefire-reports/com.eason.worldcup.service.EuropeanOddsGuiRefreshMatchDiagnosticTest.txt
