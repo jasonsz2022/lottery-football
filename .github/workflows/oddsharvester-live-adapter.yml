@@ -32,6 +32,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  java-repository-tests:
+    name: Compile and run repository association tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout lottery-football
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Run focused Java integration tests
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,EuropeanBookmakerOddsRepositoryTest test
+
   collect-and-integrate:
     name: Collect current candidates and pass raw 1X2 odds to Java
     runs-on: ubuntu-24.04
