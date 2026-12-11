@@ -1,6 +1,7 @@
 name: GUI-equivalent club schedule refresh diagnostic
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - diagnostic/gui-refresh-match-20261211
