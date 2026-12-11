@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/gui-equivalent-club-schedule-refresh-diagnostic.yml
       - src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java
+      - src/test/java/com/eason/worldcup/service/ProductionCountryAwareFixtureMatchAuditTest.java
 
 permissions:
   contents: read
@@ -111,6 +112,7 @@ jobs:
             target/oddsharvester-live-adapter/upcoming.json
             target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
             pr3-source/target/production-competition-country-audit/report.json
+            pr3-source/target/country-aware-fixture-match-audit/report.json
             pr3-source/target/surefire-reports/com.eason.worldcup.service.ProductionCompetitionCountryAuditTest.txt
           if-no-files-found: warn
           retention-days: 14
