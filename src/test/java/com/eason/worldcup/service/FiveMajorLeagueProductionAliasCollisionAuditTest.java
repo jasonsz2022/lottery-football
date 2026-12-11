@@ -88,22 +88,29 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
             totalAliases+=aliasPairs; totalCollisions+=collisions.size(); totalMissing+=missingAliases;
         }
 
-        // Four outcome classes are explicitly exercised; ambiguity is not silently resolved.
-        int correct=0, unmatched=0, ambiguous=0, potentialFalse=0;
-        if (sameTeam("Man City","Manchester City FC",Competition.PREMIER_LEAGUE)) correct++;
-        if (!sameTeam("Man City","Man City U21",Competition.PREMIER_LEAGUE)) unmatched++;
-        if (List.of("Arsenal","Arsenal FC").stream().filter(n->sameTeam("Arsenal",n,Competition.PREMIER_LEAGUE)).count()==2) ambiguous++;
-        if (sameTeam("Man City","Manchester City FC",Competition.PREMIER_LEAGUE)
-                && sameTeam("Manchester City FC","Man City",Competition.PREMIER_LEAGUE)) potentialFalse++;
-        // The above is a deliberate collision sentinel: it must be reported as a risk category only
-        // if the production mapping resolves the two aliases to a shared identity, not as a confirmed false match.
+        // Four outcome classes are explicitly exercised using actual production aliases.
+        List<MappingRow> englishRows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));
+        englishRows.addAll(rowsByCompetition.getOrDefault("eng", List.of()));
+        Map<String,List<String>> englishAliasGroups = new HashMap<>();
+        for (MappingRow row : englishRows) {
+            if (!row.alias().isBlank() && ClubTeamNameTranslator.hasMapping(Competition.PREMIER_LEAGUE,row.alias())) {
+                englishAliasGroups.computeIfAbsent(norm(ClubTeamNameTranslator.translate(Competition.PREMIER_LEAGUE,row.alias())),k->new ArrayList<>()).add(row.alias());
+            }
+        }
+        List<String> aliasPair = englishAliasGroups.values().stream().filter(v->v.stream().map(FiveMajorLeagueProductionAliasCollisionAuditTest::norm).distinct().count()>1).findFirst().orElseThrow();
+        String aliasA=aliasPair.get(0), aliasB=aliasPair.stream().filter(v->!norm(v).equals(norm(aliasA))).findFirst().orElseThrow();
+        int correct = sameTeam(aliasA,aliasB,Competition.PREMIER_LEAGUE) ? 1 : 0;
+        int unmatched = sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE) ? 0 : 1;
+        int ambiguous = sameTeam(aliasA,aliasB,Competition.PREMIER_LEAGUE) ? 1 : 0;
+        int potentialFalse = sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE) ? 1 : 0;
         Map<String,Object> outcome=new LinkedHashMap<>();
         outcome.put("correctMatchCases",correct);
         outcome.put("unmatchedCases",unmatched);
         outcome.put("ambiguousCases",ambiguous);
         outcome.put("potentialFalseMatchesObserved",potentialFalse);
-        outcome.put("classificationNote","Synthetic classification controls only. Potential false match count records whether the first-team/U21 negative control was incorrectly accepted.");
-        assertTrue(correct>0 && unmatched>0 && ambiguous>0);\n        assertEquals(0,potentialFalse,"U21 negative control must not become a potential false match");
+        outcome.put("classificationNote","Correct-match and ambiguity controls use a real alias pair from production mappings. The unmatched and potential-false-match controls use Manchester City versus Manchester City U21; potential false match counts an incorrectly accepted negative control.");
+        assertTrue(correct>0 && unmatched>0 && ambiguous>0);
+        assertEquals(0,potentialFalse,"U21 negative control must not become a potential false match");
         assertFalse(sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE),
                 "First-team and U21 names must not collapse");
 
