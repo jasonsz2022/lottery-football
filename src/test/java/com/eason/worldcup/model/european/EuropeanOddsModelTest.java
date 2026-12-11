@@ -77,6 +77,17 @@ class EuropeanOddsModelTest {
     }
 
     @Test
+    void collectedAndResumedStatesRequireAnActualCaptureTimestamp() {
+        Instant planned = Instant.parse("2026-12-10T10:05:00Z");
+        for (EuropeanOddsCollectionStatus.State state : new EuropeanOddsCollectionStatus.State[]{
+                EuropeanOddsCollectionStatus.State.COLLECTED,
+                EuropeanOddsCollectionStatus.State.RESUMED}) {
+            assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsCollectionStatus(
+                    "match-1", "book-1", "market-1", planned, null, 60_000, state, null));
+        }
+    }
+
+    @Test
     void europeanMatchRejectsSameHomeAndAwayTeam() {
         assertThrows(IllegalArgumentException.class, () -> new EuropeanMatch(
                 "match-1", "League", "team-1", "team-1", Instant.now(), "scheduled"));
