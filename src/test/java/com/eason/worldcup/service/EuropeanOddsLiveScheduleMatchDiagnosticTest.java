@@ -183,7 +183,7 @@ class EuropeanOddsLiveScheduleMatchDiagnosticTest {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("sourceMatch", source.homeTeam() + " - " + source.awayTeam());
                 item.put("sourceLeague", source.league());
-                item.put("sourceCountry", source.matchLink());
+                item.put("sourceMatchLink", source.matchLink());
                 item.put("candidatesIgnoringCompetition", matches);
                 sameTeamsAcrossCompetitions.add(item);
             }
