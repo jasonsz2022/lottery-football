@@ -1,0 +1,91 @@
+name: GUI-equivalent club schedule refresh diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic/gui-refresh-match-20261211
+    paths:
+      - .github/workflows/gui-equivalent-club-schedule-refresh-diagnostic.yml
+      - src/test/java/com/eason/worldcup/service/EuropeanOddsGuiRefreshMatchDiagnosticTest.java
+      - src/main/java/com/eason/worldcup/service/**
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful OddsHarvester run containing the real upcoming.json artifact
+        required: false
+        default: "48792190597"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gui-equivalent-club-schedule-refresh-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-match:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout isolated diagnostic branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download original real OddsHarvester JSON artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: european-odds-live-schedule-match-diagnostic
+          run-id: ${{ github.event.inputs.source_run_id || '48792190597' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: target
+
+      - name: Verify original source data
+        run: |
+          test -s target/oddsharvester-live-adapter/upcoming.json
+          python - <<'PY'
+          import json
+          p = "target/oddsharvester-live-adapter/upcoming.json"
+          rows = json.load(open(p, encoding="utf-8"))
+          assert isinstance(rows, list) and len(rows) == 27, f"Expected original 27 matches, got {len(rows) if isinstance(rows, list) else type(rows)}"
+          print(f"Verified original OddsHarvester source: {len(rows)} matches")
+          PY
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Execute GUI-equivalent refresh and real match diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          CACHE_DIR="$RUNNER_TEMP/lottery-football-gui-refresh-cache"
+          mkdir -p "$CACHE_DIR"
+          CACHE_FILE="$CACHE_DIR/club-competition-schedules.json"
+          case "$CACHE_FILE" in
+            "$RUNNER_TEMP"/*) ;;
+            *) echo "Cache path escaped RUNNER_TEMP"; exit 1 ;;
+          esac
+          echo "Isolated club schedule cache: $CACHE_FILE"
+          mvn -B \
+            -Dtest=EuropeanOddsGuiRefreshMatchDiagnosticTest \
+            -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json \
+            -Dclub-competitions.schedule-update.cache-path="$CACHE_FILE" \
+            test
+
+      - name: Upload refresh report and raw input
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-equivalent-club-schedule-refresh-diagnostic
+          path: |
+            target/oddsharvester-live-adapter/upcoming.json
+            target/european-odds-gui-refresh-diagnostic/report.json
+            target/surefire-reports/*.txt
+          if-no-files-found: warn
+          retention-days: 14
