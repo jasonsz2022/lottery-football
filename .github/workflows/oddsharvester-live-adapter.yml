@@ -4,11 +4,17 @@ on:
   push:
     branches:
       - feature/oddsharvester-live-adapter-20261211
+      - feature/oddsharvester-schedule-integration-20261211
     paths:
       - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java
+      - src/main/java/com/eason/worldcup/model/OddsHarvesterMatchData.java
+      - src/main/java/com/eason/worldcup/model/MatchSchedule.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/service/DataRepositoryOddsHarvesterIntegrationTest.java
   pull_request:
     branches:
       - main
