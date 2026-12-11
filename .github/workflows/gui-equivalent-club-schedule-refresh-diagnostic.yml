@@ -7,17 +7,7 @@ on:
       - diagnostic/team-mapping-coverage-20261211
     paths:
       - .github/workflows/gui-equivalent-club-schedule-refresh-diagnostic.yml
-      - src/test/java/com/eason/worldcup/service/EuropeanOddsGuiRefreshMatchDiagnosticTest.java
-      - src/test/java/com/eason/worldcup/service/ProductionMappingRuntimeAuditTest.java
-      - .github/scripts/audit-production-team-mappings.py
-      - src/main/java/com/eason/worldcup/service/**
-      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
-  workflow_dispatch:
-    inputs:
-      source_run_id:
-        description: Successful OddsHarvester run containing the real upcoming.json artifact
-        required: false
-        default: "48792190597"
+      - src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java
 
 permissions:
   contents: read
@@ -28,91 +18,99 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh-and-match:
+  pr3-production-competition-country-audit:
+    name: Audit actual PR #3 competition matcher against preserved source sample
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Checkout isolated diagnostic branch
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Download original real OddsHarvester JSON artifact
+      - name: Download the previously successful fixed diagnostic artifact
         uses: actions/download-artifact@v4
         with:
-          name: european-odds-live-schedule-match-diagnostic
-          run-id: ${{ github.event.inputs.source_run_id || '48792190597' }}
+          name: gui-equivalent-club-schedule-refresh-diagnostic
+          run-id: 48818685004
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: target
 
-      - name: Verify original source data
+      - name: Verify and reconstruct the preserved source-date-window snapshot
+        shell: bash
         run: |
-          test -s target/oddsharvester-live-adapter/upcoming.json
+          set -euo pipefail
+          SOURCE=target/oddsharvester-live-adapter/upcoming.json
+          REPORT=target/european-odds-gui-refresh-diagnostic/report.json
+          test -s "$SOURCE"
+          test -s "$REPORT"
+          echo "fd9050b2c0dcceddcd300fd5bd84f9a2c5b19f94903eaba6260bfaae12a0f3e3  $SOURCE" | sha256sum -c -
+          echo "e695c8a2bbeaec4ecf9958424bae0e59d24399f26253282448ee4fa337b749a6  $REPORT" | sha256sum -c -
           python - <<'PY'
           import json
-          p = "target/oddsharvester-live-adapter/upcoming.json"
-          rows = json.load(open(p, encoding="utf-8"))
-          assert isinstance(rows, list) and len(rows) == 27, f"Expected original 27 matches, got {len(rows) if isinstance(rows, list) else type(rows)}"
-          print(f"Verified original OddsHarvester source: {len(rows)} matches")
+          from pathlib import Path
+          source = Path("target/oddsharvester-live-adapter/upcoming.json")
+          report = Path("target/european-odds-gui-refresh-diagnostic/report.json")
+          rows = json.loads(source.read_text(encoding="utf-8"))
+          refresh = json.loads(report.read_text(encoding="utf-8"))
+          assert isinstance(rows, list) and len(rows) == 27, "fixed source must remain the original 27 matches"
+          assert refresh["sourceMatches"] == 27
+          assert refresh["localProjectSchedules"] == 29734
+          schedules = refresh["fullSourceWindowSchedules"]
+          assert len(schedules) == 80 and refresh["fullSourceWindowScheduleCount"] == 80
+          out = Path("target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps(schedules, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(f"Verified fixed sample: {len(rows)} matches; preserved schedule window: {len(schedules)} fixtures from 29,734 refreshed schedules")
           PY
 
-      - name: Set up Java
+      - name: Checkout PR #3 source into an isolated directory
+        uses: actions/checkout@v4
+        with:
+          repository: jasonsz2022/lottery-football
+          ref: feature/european-odds-repository-integration-20261211
+          path: pr3-source
+          persist-credentials: false
+
+      - name: Install the diagnostic test into the isolated PR #3 checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pr3-source/src/test/java/com/eason/worldcup/service
+          cp src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java \
+            pr3-source/src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java
+          test -s pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
+          grep -q 'matchesCompetition(String sourceLeague, Competition competition)' \
+            pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
+
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: pr3-source/pom.xml
 
-      - name: Execute GUI-equivalent refresh and real match diagnostic
+      - name: Compile PR #3 and invoke its actual matchesCompetition method
+        working-directory: pr3-source
         shell: bash
         run: |
           set -euo pipefail
-          CACHE_DIR="$RUNNER_TEMP/lottery-football-gui-refresh-cache"
-          mkdir -p "$CACHE_DIR"
-          CACHE_FILE="$CACHE_DIR/club-competition-schedules.json"
-          case "$CACHE_FILE" in
-            "$RUNNER_TEMP"/*) ;;
-            *) echo "Cache path escaped RUNNER_TEMP"; exit 1 ;;
-          esac
-          echo "Isolated club schedule cache: $CACHE_FILE"
           mvn -B \
-            -Dtest=EuropeanOddsGuiRefreshMatchDiagnosticTest \
-            -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json \
-            -Dclub-competitions.schedule-update.cache-path="$CACHE_FILE" \
+            -Dtest=ProductionCompetitionCountryAuditTest \
+            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
+            -Dschedule.snapshot="$GITHUB_WORKSPACE/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json" \
             test
 
-      - name: Audit production mapping runtime with the real refreshed schedule snapshot
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
-          mvn -B \
-            -Dtest=ProductionMappingRuntimeAuditTest \
-            -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json \
-            -Dschedule.snapshot=target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json \
-            test
-
-      - name: Audit the production mapping CSV against all refreshed schedules
-        run: |
-          python .github/scripts/audit-production-team-mappings.py \
-            --source target/oddsharvester-live-adapter/upcoming.json \
-            --refresh-report target/european-odds-gui-refresh-diagnostic/report.json \
-            --schedules target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json \
-            --mapping src/main/resources/data/team_name_mappings.csv \
-            --output target/european-odds-gui-refresh-diagnostic/third-round-report.json
-
-      - name: Upload refresh report and raw input
+      - name: Upload fixed inputs and PR #3 audit output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gui-equivalent-club-schedule-refresh-diagnostic
+          name: pr3-production-competition-country-audit
           path: |
             target/oddsharvester-live-adapter/upcoming.json
-            target/european-odds-gui-refresh-diagnostic/report.json
-            target/european-odds-gui-refresh-diagnostic/third-round-report.json
-            target/production-mapping-runtime-audit/report.json
-            target/production-mapping-runtime-audit/competition-country-audit.json
             target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
-            target/surefire-reports/*.txt
+            pr3-source/target/production-competition-country-audit/report.json
+            pr3-source/target/surefire-reports/com.eason.worldcup.service.ProductionCompetitionCountryAuditTest.txt
           if-no-files-found: warn
           retention-days: 14
