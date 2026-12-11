@@ -29,6 +29,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout PR #3 production implementation for isolated compilation
+        uses: actions/checkout@v4
+        with:
+          ref: feature/european-odds-repository-integration-20261211
+          path: pr3-source
+          persist-credentials: false
+
+      - name: Overlay only PR #3 odds source files into this disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java src/main/java/com/eason/worldcup/service/
+          cp pr3-source/src/main/java/com/eason/worldcup/integration/oddsharvester/OddsHarvesterJsonAdapter.java src/main/java/com/eason/worldcup/integration/oddsharvester/
+          cp pr3-source/src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java src/main/java/com/eason/worldcup/model/
+
       - name: Download the previously confirmed original 27-match OddsHarvester artifact
         uses: actions/download-artifact@v4
         with:
