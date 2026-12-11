@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class FiveMajorLeagueProductionAliasCollisionAuditTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<League> LEAGUES = List.of(
-            new League("Premier League", "eng", Competition.PREMIER_LEAGUE),
-            new League("La Liga", "esp", Competition.LA_LIGA),
-            new League("Bundesliga", "ger", Competition.BUNDESLIGA),
-            new League("Serie A", "ita", Competition.SERIE_A),
-            new League("Ligue 1", "fra", Competition.LIGUE_1));
+            new League("Premier League", "PREMIER_LEAGUE", "eng", Competition.PREMIER_LEAGUE),
+            new League("La Liga", "LA_LIGA", "esp", Competition.LA_LIGA),
+            new League("Bundesliga", "BUNDESLIGA", "ger", Competition.BUNDESLIGA),
+            new League("Serie A", "SERIE_A", "ita", Competition.SERIE_A),
+            new League("Ligue 1", "LIGUE_1", "fra", Competition.LIGUE_1));
 
     @Test
     void auditsProductionMappingAliasesCollisionsMissingNamesAndFourOutcomeClasses() throws Exception {
@@ -64,7 +64,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                 if (ClubTeamNameTranslator.hasMapping(league.competition(),alias)) mappedAliases++;
                 else missingAliases++;
             }
-            if (league.code().equals("ger")) {
+            if (league.code().equals("BUNDESLIGA")) {
                 totalGermanPairs=aliasPairs;
                 assertTrue(aliasPairs>0,"Production mapping CSV must supply at least one real Bundesliga alias pair");
                 int proven=0;
@@ -97,7 +97,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
 
         // Four outcome classes are explicitly exercised using actual production aliases.
         List<MappingRow> englishRows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));
-        englishRows.addAll(rowsByCompetition.getOrDefault("eng", List.of()));
+        englishRows.addAll(rowsByCompetition.getOrDefault("PREMIER_LEAGUE", List.of()));
         Map<String,List<String>> englishAliasGroups = new HashMap<>();
         for (MappingRow row : englishRows) {
             if (!row.alias().isBlank() && ClubTeamNameTranslator.hasMapping(Competition.PREMIER_LEAGUE,row.alias())) {
@@ -163,13 +163,13 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
     private static Set<String> allFeedNames(League league) throws Exception {
         Path root=Path.of(System.getProperty("team.audit.dir","target/five-major-league-team-name-audit/input"));
         Set<String> names=new TreeSet<>();
-        Path csv=root.resolve("open-matchday").resolve(league.code()+".csv");
+        Path csv=root.resolve("open-matchday").resolve(league.feedCode()+".csv");
         if(Files.isRegularFile(csv)){
             List<String> lines=Files.readAllLines(csv); List<String> h=CsvUtils.parseLine(lines.get(0));
             int home=h.indexOf("home"),away=h.indexOf("away");
             for(int i=1;i<lines.size();i++){List<String> r=CsvUtils.parseLine(lines.get(i));add(names,CsvUtils.get(r,home));add(names,CsvUtils.get(r,away));}
         }
-        Path json=root.resolve("openfootball").resolve(league.code()+".json");
+        Path json=root.resolve("openfootball").resolve(league.feedCode()+".json");
         if(Files.isRegularFile(json)){
             var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
             for(var match:mapper.readTree(json.toFile()).path("matches")){add(names,match.path("team1").asText(""));add(names,match.path("team2").asText(""));}
@@ -187,6 +187,6 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         return Normalizer.normalize(v==null?"":v.trim(),Normalizer.Form.NFKD).replaceAll("\\p{M}","")
                 .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]","");
     }
-    private record League(String name,String code,Competition competition){}
+    private record League(String name,String code,String feedCode,Competition competition){}
     private record MappingRow(String standard,String alias){}
 }
