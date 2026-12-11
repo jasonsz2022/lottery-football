@@ -52,6 +52,14 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: target
 
+      - name: Download the full 29,734-row schedule snapshot from the prior production mapping audit
+        uses: actions/download-artifact@v4
+        with:
+          name: pr3-production-competition-country-audit
+          run-id: 48842684449
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: target/run22
+
       - name: Verify the original source sample without modifying it
         shell: bash
         run: |
