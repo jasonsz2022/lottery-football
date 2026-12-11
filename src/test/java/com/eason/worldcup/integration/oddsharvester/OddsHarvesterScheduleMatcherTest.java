@@ -67,7 +67,7 @@ class OddsHarvesterScheduleMatcherTest {
     }
 
     @Test
-    void refusesAmbiguousAndDuplicateTargets() throws Exception {
+    void refusesAmbiguousScheduleCandidates() throws Exception {
         MatchSchedule first = schedule("match-1", "Manchester United", "Chelsea");
         MatchSchedule second = schedule("match-2", "Manchester United", "Chelsea");
         var source = adapter.parse(new ObjectMapper().readTree("""
@@ -102,6 +102,25 @@ class OddsHarvesterScheduleMatcherTest {
 
         assertEquals(0, result.matched());
         assertEquals(1, result.unmatched());
+    }
+
+
+    @Test
+    void refusesTwoSourceEventsCompetingForTheSameSchedule() throws Exception {
+        MatchSchedule schedule = schedule("match-1", "Manchester United", "Chelsea");
+        var source = adapter.parse(new ObjectMapper().readTree("""
+                [
+                  {"event_id":"evt-1","match_date":"2026-12-12","league_name":"Premier League",
+                   "home_team":"Manchester United","away_team":"Chelsea","1x2_market":[]},
+                  {"event_id":"evt-2","match_date":"2026-12-12","league_name":"Premier League",
+                   "home_team":"Manchester United","away_team":"Chelsea","1x2_market":[]}
+                ]
+                """));
+        var result = OddsHarvesterScheduleMatcher.integrate(source, List.of(schedule));
+
+        assertEquals(0, result.matched());
+        assertEquals(2, result.duplicateTargets());
+        assertNull(schedule.getOddsHarvesterMatchData());
     }
 
     private MatchSchedule schedule(String id, String home, String away) {
