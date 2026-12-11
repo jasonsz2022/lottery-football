@@ -90,6 +90,20 @@ jobs:
         working-directory: vendor/oddsharvester
         run: uv run pytest --cov=src/oddsharvester --cov-report=term-missing
 
+      - name: Add failure-only HAR history diagnostics to pinned upstream test
+        working-directory: vendor/oddsharvester
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("tests/integration/test_odds_history.py")
+          source = path.read_text()
+          old = "assert result.passed, str(result)"
+          new = "assert result.passed, f\"{result}\\nCollector stderr:\\n{run['stderr'][-12000:]}\""
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one golden-comparison assertion to instrument")
+          path.write_text(source.replace(old, new))
+          PY
+
       - name: Run HAR replay integration tests (no live OddsPortal access)
         working-directory: vendor/oddsharvester
         run: uv run pytest tests/integration/ -q -m integration
