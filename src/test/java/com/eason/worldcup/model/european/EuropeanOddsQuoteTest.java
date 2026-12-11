@@ -32,6 +32,19 @@ class EuropeanOddsQuoteTest {
     }
 
     @Test
+    void unknownTimezonePreservesRawTimestampWithoutInventingUtcInstant() {
+        EuropeanOddsQuote quote = new EuropeanOddsQuote(
+                "q-unknown-zone", "match-1", "book-1", "1x2",
+                EuropeanOddsOutcome.DRAW, EuropeanOddsQuote.QuoteType.HISTORY,
+                new BigDecimal("3.25"), "2026-12-10T17:13:00",
+                null, null, "event-2", "raw/unknown-zone.json");
+
+        assertEquals("2026-12-10T17:13:00", quote.sourceTimestamp());
+        assertNull(quote.sourceTimezone());
+        assertNull(quote.normalizedAt());
+    }
+
+    @Test
     void quoteRequiresPositiveOddsAndSourceTimestamp() {
         assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsQuote(
                 "q-1", "match-1", "book-1", "1x2",
