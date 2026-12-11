@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: european-odds-live-schedule-diagnostic-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   load-and-match:
