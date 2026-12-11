@@ -102,7 +102,10 @@ jobs:
       - name: Test historical data audit
         run: python -m unittest discover -s scripts -p 'test_oddsharvester_historic_validator.py' -v
 
-      - name: Test OddsHarvester history node mapping and integrity audit\n        run: python -m unittest discover -s scripts -p 'test_oddsharvester_history_nodes.py' -v\n\n      - name: Audit pinned historic listing and odds-history fixtures
+      - name: Test OddsHarvester history node mapping and integrity audit
+        run: python -m unittest discover -s scripts -p 'test_oddsharvester_history_nodes.py' -v
+
+      - name: Audit pinned historic listing and odds-history fixtures
         run: |
           python scripts/validate_oddsharvester_historic.py \
             --listing vendor/oddsharvester/tests/integration/fixtures/football/premier-league/historic-listing/historic_listing.json \
