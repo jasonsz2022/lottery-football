@@ -12,6 +12,7 @@ on:
       - src/test/java/com/eason/worldcup/service/FiveMajorLeaguesTeamNameCoverageAuditTest.java
       - src/test/java/com/eason/worldcup/service/FiveMajorLeagueCrossSourceAliasMatcherAuditTest.java
       - src/test/java/com/eason/worldcup/service/TranslationAssistedOddsMatcherPrototypeAuditTest.java
+      - src/test/java/com/eason/worldcup/service/FiveMajorLeagueProductionAliasCollisionAuditTest.java
 
 permissions:
   contents: read
@@ -122,11 +123,12 @@ jobs:
         run: |
           set -euo pipefail
           mvn -B \
-            -Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest,FiveMajorLeagueCrossSourceAliasMatcherAuditTest,TranslationAssistedOddsMatcherPrototypeAuditTest \
+            -Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest,FiveMajorLeagueCrossSourceAliasMatcherAuditTest,TranslationAssistedOddsMatcherPrototypeAuditTest,FiveMajorLeagueProductionAliasCollisionAuditTest \
             -Dteam.audit.dir="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/input" \
             -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
             -Dteam.alias.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json" \
             -Dteam.prototype.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/translation-prototype-report.json" \
+            target/five-major-league-team-name-audit/production-alias-collision-report.json
             test
 
       - name: Upload five-major-league team-name coverage report
