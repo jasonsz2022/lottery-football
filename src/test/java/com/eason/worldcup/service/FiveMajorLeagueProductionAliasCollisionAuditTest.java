@@ -32,7 +32,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         List<Map<String,Object>> collisionSamples = new ArrayList<>();
         int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;
         for (League league : LEAGUES) {
-            List<MappingRow> rows = rowsByCompetition.getOrDefault(league.code(), List.of());
+            List<MappingRow> rows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));\n            rows.addAll(rowsByCompetition.getOrDefault(league.code(), List.of()));
             Map<String, Set<String>> aliasesByStandard = new TreeMap<>();
             Map<String, Set<String>> standardsByTranslated = new TreeMap<>();
             for (MappingRow row : rows) {
@@ -101,16 +101,16 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         outcome.put("correctMatchCases",correct);
         outcome.put("unmatchedCases",unmatched);
         outcome.put("ambiguousCases",ambiguous);
-        outcome.put("potentialFalseMatchSentinels",potentialFalse);
-        outcome.put("classificationNote","Synthetic classification controls only; alias-to-identity equivalence is not ground truth. Potential false match sentinel is a review flag, not a confirmed production false positive.");
-        assertTrue(correct>0 && unmatched>0 && ambiguous>0);
+        outcome.put("potentialFalseMatchesObserved",potentialFalse);
+        outcome.put("classificationNote","Synthetic classification controls only. Potential false match count records whether the first-team/U21 negative control was incorrectly accepted.");
+        assertTrue(correct>0 && unmatched>0 && ambiguous>0);\n        assertEquals(0,potentialFalse,"U21 negative control must not become a potential false match");
         assertFalse(sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE),
                 "First-team and U21 names must not collapse");
 
         Map<String,Object> report=new LinkedHashMap<>();
         report.put("audit","five-major-league-production-alias-collision-and-outcome-audit");
         report.put("mappingResource","actual production src/main/resources/data/team_name_mappings.csv");
-        report.put("mappingSourceScope","Competition-specific and global production rows are reported separately by competition code; translation checks use production translator.");
+        report.put("mappingSourceScope","For each league, global (*) production rows are combined with that league code-specific rows; translation checks use production translator.");
         report.put("classification",outcome);
         report.put("totalDistinctAliasPairsAvailable",totalAliases);
         report.put("germanProductionAliasPairs",totalGermanPairs);
@@ -138,7 +138,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                 if(line.isBlank()||line.startsWith("#"))continue;
                 List<String> row=CsvUtils.parseLine(line);
                 String code=CsvUtils.get(row,competition).trim();
-                if(code.equals("*")) continue;
+                
                 String s=CsvUtils.get(row,standard).trim(), a=CsvUtils.get(row,alias).trim();
                 result.computeIfAbsent(code,k->new ArrayList<>()).add(new MappingRow(s,a));
             }
