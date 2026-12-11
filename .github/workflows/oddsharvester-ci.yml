@@ -54,16 +54,11 @@ jobs:
         run: ./target/node/npm --prefix frontend test
 
   test-oddsharvester:
-    name: OddsHarvester unit + HAR replay tests
+    name: OddsHarvester upstream unit + HAR replay tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
 
     steps:
-      - name: Checkout lottery-football audit code
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
       - name: Checkout pinned OddsHarvester source
         uses: actions/checkout@v4
         with:
@@ -98,6 +93,33 @@ jobs:
       - name: Run HAR replay integration tests (no live OddsPortal access)
         working-directory: vendor/oddsharvester
         run: uv run pytest tests/integration/ -q -m integration
+
+  audit-pinned-historic-data:
+    name: lottery-football historic fixture + history-node audits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout lottery-football audit code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned OddsHarvester fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: jordantete/OddsHarvester
+          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
+          path: vendor/oddsharvester
+          sparse-checkout: |
+            tests/integration/fixtures/football
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Test historical data audit
         run: python -m unittest discover -s scripts -p 'test_oddsharvester_historic_validator.py' -v
