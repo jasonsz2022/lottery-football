@@ -80,6 +80,8 @@ jobs:
           mkdir -p pr3-source/src/test/java/com/eason/worldcup/service
           cp src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java \
             pr3-source/src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java
+          cp src/test/java/com/eason/worldcup/service/ProductionCountryAwareFixtureMatchAuditTest.java \
+            pr3-source/src/test/java/com/eason/worldcup/service/ProductionCountryAwareFixtureMatchAuditTest.java
           test -s pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
           grep -q 'matchesCompetition(String sourceLeague, Competition competition)' \
             pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
@@ -98,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           mvn -B \
-            -Dtest=ProductionCompetitionCountryAuditTest \
+            -Dtest=ProductionCompetitionCountryAuditTest,ProductionCountryAwareFixtureMatchAuditTest \
             -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
             -Dschedule.snapshot="$GITHUB_WORKSPACE/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json" \
             test
