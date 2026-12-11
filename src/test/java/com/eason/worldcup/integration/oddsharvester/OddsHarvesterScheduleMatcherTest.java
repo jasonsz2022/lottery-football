@@ -41,6 +41,7 @@ class OddsHarvesterScheduleMatcherTest {
         assertEquals(0, result.unmatched());
         assertEquals(0, result.ambiguous());
         assertEquals("evt-1", schedule.getOddsHarvesterMatchData().sourceEventId());
+        assertNotNull(schedule.getOddsHarvesterMatchData().ingestedAt());
         assertEquals("2.125", schedule.getOddsHarvesterMatchData().bookmakers().get(0).home());
         assertTrue(schedule.getOddsHarvesterMatchData().rawJson().contains("evt-1"));
         assertTrue(schedule.getOddsHarvesterMatchData().bookmakers().get(0).rawJson().contains("extra"));
