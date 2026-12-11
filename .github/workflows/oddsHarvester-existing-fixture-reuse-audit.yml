@@ -129,7 +129,7 @@ jobs:
             -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
             -Dteam.alias.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json" \
             -Dteam.prototype.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/translation-prototype-report.json" \
-            -Dteam.collision.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-collision-report.json" \\
+            -Dteam.collision.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-collision-report.json" \
             -Dteam.chain.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-chain-risk-report.json" \
             test
 
