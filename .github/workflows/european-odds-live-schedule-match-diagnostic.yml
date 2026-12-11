@@ -36,7 +36,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: european-odds-live-schedule-match-diagnostic
-          run-id: ${{ github.event.inputs.source_run_id || '48777511382' }}
+          run-id: ${{ github.event.inputs.source_run_id || '48792190597' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: target
 
