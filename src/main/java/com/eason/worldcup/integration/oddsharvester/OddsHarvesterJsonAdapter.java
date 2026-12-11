@@ -36,7 +36,7 @@ public class OddsHarvesterJsonAdapter {
             }
             String home = text(match, "home_team");
             String away = text(match, "away_team");
-            String date = firstText(match, "match_date", "kickoff", "kickoff_utc");
+            String date = firstText(match, "kickoff_utc", "kickoff", "match_date");
             String league = firstText(match, "league_name", "league", "tournament");
             JsonNode market = match.has("1x2_market") ? match.get("1x2_market") : match.get("markets");
             List<BookmakerOdds> bookmakers = new ArrayList<>();
