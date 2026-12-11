@@ -1,6 +1,8 @@
 package com.eason.worldcup.service;
 
 import com.eason.worldcup.model.Competition;
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterScheduleMatcher;
 import com.eason.worldcup.model.HistoricalMatch;
 import com.eason.worldcup.model.HistoricalMatchType;
 import com.eason.worldcup.model.MatchSchedule;
@@ -188,6 +190,16 @@ public class DataRepository {
 
     public List<MatchSchedule> getSchedules() {
         return schedules;
+    }
+
+    /**
+     * Attaches uniquely matched OddsHarvester records to the existing in-memory
+     * schedule objects. Ambiguous or unmatched records are left unattached.
+     * Existing Sporttery fields and schedule identity are never modified.
+     */
+    public synchronized OddsHarvesterScheduleMatcher.IntegrationResult integrateOddsHarvesterMatches(
+            List<OddsHarvesterJsonAdapter.MatchOdds> sourceMatches) {
+        return OddsHarvesterScheduleMatcher.integrate(sourceMatches, schedules);
     }
 
     public List<MatchSchedule> getSchedules(Competition competition) {
