@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/oddsHarvester-existing-fixture-reuse-audit.yml
       - src/test/java/com/eason/worldcup/service/OddsHarvesterExistingFixtureReuseAuditTest.java
+      - src/test/java/com/eason/worldcup/service/EuropeanOddsProductionMatcherAuditTest.java
 
 permissions:
   contents: read
@@ -65,6 +66,6 @@ jobs:
         run: |
           set -euo pipefail
           mvn -B \
-            -Dtest=OddsHarvesterExistingFixtureReuseAuditTest \
+            -Dtest=OddsHarvesterExistingFixtureReuseAuditTest,EuropeanOddsProductionMatcherAuditTest \
             -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
             test
