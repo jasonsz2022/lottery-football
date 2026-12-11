@@ -1,0 +1,70 @@
+name: OddsHarvester existing fixture reuse audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - diagnostic/existing-fixture-reuse-20261212
+    paths:
+      - .github/workflows/oddsHarvester-existing-fixture-reuse-audit.yml
+      - src/test/java/com/eason/worldcup/service/OddsHarvesterExistingFixtureReuseAuditTest.java
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: oddsharvester-existing-fixture-reuse-audit
+  cancel-in-progress: false
+
+jobs:
+  existing-fixture-reuse:
+    name: Verify production team translation and MatchSchedule ID reuse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated diagnostic branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download the previously confirmed original 27-match OddsHarvester artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gui-equivalent-club-schedule-refresh-diagnostic
+          run-id: 48820159270
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: target
+
+      - name: Verify the original source sample without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=target/oddsharvester-live-adapter/upcoming.json
+          test -s "$SOURCE"
+          echo "fd9050b2c0dcceddcd300fd5bd84f9a2c5b19f94903eaba6260bfaae12a0f3e3  $SOURCE" | sha256sum -c -
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = Path("target/oddsharvester-live-adapter/upcoming.json")
+          rows = json.loads(source.read_text(encoding="utf-8"))
+          assert isinstance(rows, list) and len(rows) == 27
+          assert any(row.get("home_team") == "Hamburger SV" for row in rows)
+          print(f"Verified preserved source artifact: {len(rows)} fixtures")
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run isolated production-mechanism reuse tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn -B \
+            -Dtest=OddsHarvesterExistingFixtureReuseAuditTest \
+            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
+            test
