@@ -12,7 +12,7 @@ on:
       source_run_id:
         description: Successful OddsHarvester workflow run ID containing the raw JSON artifact
         required: false
-        default: "48777511382"
+        default: "48792190597"
 
 permissions:
   contents: read
@@ -35,10 +35,10 @@ jobs:
       - name: Download real OddsHarvester JSON from the latest successful collection
         uses: actions/download-artifact@v4
         with:
-          name: oddsharvester-live-adapter
+          name: european-odds-live-schedule-match-diagnostic
           run-id: ${{ github.event.inputs.source_run_id || '48777511382' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: target/oddsharvester-live-adapter
+          path: target
 
       - name: Verify downloaded raw source
         run: |
