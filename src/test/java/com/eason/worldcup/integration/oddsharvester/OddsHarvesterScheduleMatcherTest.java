@@ -25,7 +25,7 @@ class OddsHarvesterScheduleMatcherTest {
                 [{
                   "event_id":"evt-1",
                   "match_link":"https://example.test/match/1",
-                  "match_date":"2026-12-12 12:00:00 UTC",
+                  "match_date":"2026-12-12 06:00:00 UTC",
                   "league_name":"England - Premier League",
                   "home_team":"Manchester United",
                   "away_team":"Chelsea",
