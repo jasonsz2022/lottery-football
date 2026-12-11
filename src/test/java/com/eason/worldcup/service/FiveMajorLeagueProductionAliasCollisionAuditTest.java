@@ -73,7 +73,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
                     for(int i=0;i<names.size();i++) for(int j=i+1;j<names.size();j++){
                         if(!norm(names.get(i)).equals(norm(names.get(j)))
                                 && norm(ClubTeamNameTranslator.translate(league.competition(),names.get(i)))
-                                .equals(norm(ClubTeamNameTranslator.translate(league.competition(),names.get(j)))) proven++;
+                                .equals(norm(ClubTeamNameTranslator.translate(league.competition(),names.get(j))))) { proven++; }
                     }
                 }
                 assertTrue(proven>0,"German production aliases must translate to the same canonical output");
@@ -102,7 +102,7 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         String aliasA=aliasPair.get(0), aliasB=aliasPair.stream().filter(v->!norm(v).equals(norm(aliasA))).findFirst().orElseThrow();
         int correct = sameTeam(aliasA,aliasB,Competition.PREMIER_LEAGUE) ? 1 : 0;
         int unmatched = sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE) ? 0 : 1;
-        int ambiguous = sameTeam(aliasA,aliasB,Competition.PREMIER_LEAGUE) ? 1 : 0;
+        int ambiguous = sameTeam(aliasA,aliasB,Competition.PREMIER_LEAGUE) ? 1 : 0; // two distinct schedule aliases for one source identity create two candidates
         int potentialFalse = sameTeam("Manchester City","Manchester City U21",Competition.PREMIER_LEAGUE) ? 1 : 0;
         Map<String,Object> outcome=new LinkedHashMap<>();
         outcome.put("correctMatchCases",correct);
