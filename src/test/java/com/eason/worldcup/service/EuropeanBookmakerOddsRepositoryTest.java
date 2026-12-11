@@ -110,10 +110,11 @@ class EuropeanBookmakerOddsRepositoryTest {
                 """), List.of(fixture("fixture-1")));
         var before = repository.findByMatchId("fixture-1");
         assertThrows(IllegalArgumentException.class, () -> repository.replace(List.of(), List.of(fixture("fixture-1"))));
-        assertThrows(IllegalArgumentException.class, () -> repository.replace(parse("""
+        var zeroQuoteSummary = repository.replace(parse("""
                 [{"event_id":"event-2","match_date":"2026-12-12 07:00:00 UTC",
                   "league_name":"Premier League","home_team":"Home FC","away_team":"Away FC","1x2_market":[]}]
-                """), List.of(fixture("fixture-1"))));
+                """), List.of(fixture("fixture-1")));
+        assertEquals(0, zeroQuoteSummary.importedQuotes());
         assertEquals(before, repository.findByMatchId("fixture-1"));
     }
 
@@ -145,7 +146,7 @@ class EuropeanBookmakerOddsRepositoryTest {
         var summary = repository.replace(matches, fixtures);
         assertTrue(summary.matchedFixtures() > 0, "real source matches must pass repository association");
         assertTrue(summary.importedQuotes() > 0, "real bookmaker quotes must reach repository");
-        assertTrue(repository.findByMatchId(fixtures.get(0).getMatchId()).size() >= 0);
+        int storedQuotes = fixtures.stream()\n                .mapToInt(fixture -> repository.findByMatchId(fixture.getMatchId()).size())\n                .sum();\n        assertEquals(summary.importedQuotes(), storedQuotes,\n                "every reported imported quote must be retrievable from the repository");
     }
 
     private Competition competitionFor(String league) {
@@ -156,7 +157,7 @@ class EuropeanBookmakerOddsRepositoryTest {
             case "seriea", "italianseriea" -> Competition.SERIE_A;
             case "bundesliga", "germanbundesliga" -> Competition.BUNDESLIGA;
             case "ligue1", "frenchligue1" -> Competition.LIGUE_1;
-            case "primeiraliga", "portugueseliga" -> Competition.PRIMEIRA_LIGA;
+            case "primeiraliga", "portugueseliga", "ligaportugal" -> Competition.PRIMEIRA_LIGA;
             case "eredivisie", "dutcheredivisie" -> Competition.EREDIVISIE;
             case "championsleague", "uefachampionsleague" -> Competition.CHAMPIONS_LEAGUE;
             case "europaleague", "uefaeuropaleague" -> Competition.EUROPA_LEAGUE;
