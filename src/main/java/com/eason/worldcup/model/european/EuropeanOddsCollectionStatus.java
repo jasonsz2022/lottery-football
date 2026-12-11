@@ -33,6 +33,9 @@ public record EuropeanOddsCollectionStatus(
         if (plannedAt == null) throw new IllegalArgumentException("plannedAt is required");
         if (plannedIntervalMillis < 0) throw new IllegalArgumentException("plannedIntervalMillis cannot be negative");
         if (state == null) throw new IllegalArgumentException("state is required");
+        if ((state == State.COLLECTED || state == State.RESUMED) && collectedAt == null) {
+            throw new IllegalArgumentException("collectedAt is required for state " + state);
+        }
         if (requiresDetail(state) && (detail == null || detail.isBlank())) {
             throw new IllegalArgumentException("detail is required for state " + state);
         }
