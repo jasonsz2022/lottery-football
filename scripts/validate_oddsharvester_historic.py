@@ -186,7 +186,26 @@ def audit_match_data(rows: Any) -> dict[str, Any]:
     }
 
 
-def build_report(listing: Any, match_data: Any) -> dict[str, Any]:
+def audit_fixture_inventory(root: Path) -> dict[str, Any]:
+    """Count pinned upstream JSON fixtures without treating fixture count as coverage."""
+    if not root.is_dir():
+        return {"available": False, "error": "fixture_root_not_found"}
+    files = sorted(root.rglob("*.json"))
+    names = [path.name for path in files]
+    return {
+        "available": True,
+        "total_json_files": len(files),
+        "historic_listing_files": sum(name == "historic_listing.json" for name in names),
+        "odds_history_files": sum("odds_history" in name for name in names),
+        "other_market_json_files": sum(
+            name not in ("metadata.json", "historic_listing.json") and "odds_history" not in name
+            for name in names
+        ),
+        "scope_note": "fixture inventory only; fixture counts do not establish league, season, bookmaker, or match coverage",
+    }
+
+
+def build_report(listing: Any, match_data: Any, fixture_root: Path | None = None) -> dict[str, Any]:
     listing_report = audit_listing(listing)
     match_report = audit_match_data(match_data)
     blockers = []
@@ -204,6 +223,7 @@ def build_report(listing: Any, match_data: Any) -> dict[str, Any]:
         "source": "jordantete/OddsHarvester@9ce345646026a0c1f0fd2d71f4b2396c4b107aca",
         "listing": listing_report,
         "match_odds_history": match_report,
+        "fixture_inventory": audit_fixture_inventory(fixture_root) if fixture_root else None,
         "blockers": blockers,
         "warnings": (["history timestamps are naive local times; persist the configured browser timezone and never assume UTC"]
                      if match_report["naive_timestamp_count"] else []),
@@ -215,10 +235,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listing", required=True, type=Path)
     parser.add_argument("--match-data", required=True, type=Path)
+    parser.add_argument("--fixture-root", type=Path)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     report = build_report(json.loads(args.listing.read_text(encoding="utf-8")),
-                          json.loads(args.match_data.read_text(encoding="utf-8")))
+                          json.loads(args.match_data.read_text(encoding="utf-8")), args.fixture_root)
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
