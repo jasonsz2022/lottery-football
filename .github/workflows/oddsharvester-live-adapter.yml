@@ -1,0 +1,95 @@
+name: OddsHarvester live candidate odds integration
+
+on:
+  push:
+    branches:
+      - feature/oddsharvester-live-adapter-20261211
+    paths:
+      - .github/workflows/oddsharvester-live-adapter.yml
+      - scripts/validate_oddsharvester_upcoming.py
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/oddsharvester-live-adapter.yml
+      - scripts/validate_oddsharvester_upcoming.py
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oddsharvester-live-adapter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect-and-integrate:
+    name: Collect current candidates and pass raw 1X2 odds to Java
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout lottery-football
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned OddsHarvester source
+        uses: actions/checkout@v4
+        with:
+          repository: jordantete/OddsHarvester
+          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
+          path: vendor/oddsharvester
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: vendor/oddsharvester/uv.lock
+
+      - name: Install pinned OddsHarvester dependencies
+        working-directory: vendor/oddsharvester
+        run: uv sync --locked
+
+      - name: Install Chromium
+        working-directory: vendor/oddsharvester
+        run: uv run playwright install --with-deps chromium
+
+      - name: Collect today's upcoming football 1X2 candidate odds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/oddsharvester-live-adapter
+          RUN_DATE="$(date -u +%Y%m%d)"
+          uv run --project vendor/oddsharvester oddsharvester upcoming \
+            --sport football --date "$RUN_DATE" --market 1x2 \
+            --headless --timezone Europe/London --request-delay 2 --concurrency 1 \
+            --format json --output target/oddsharvester-live-adapter/upcoming.json
+
+      - name: Require actual candidate matches and valid bookmaker 1X2 prices
+        run: |
+          python scripts/validate_oddsharvester_upcoming.py \
+            target/oddsharvester-live-adapter/upcoming.json
+
+      - name: Run Java adapter tests against real collected JSON
+        run: |
+          mvn -B -Dtest=OddsHarvesterJsonAdapterTest \
+            -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json test
+
+      - name: Upload raw collection and validation output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oddsharvester-live-adapter
+          path: target/oddsharvester-live-adapter/
+          if-no-files-found: warn
+          retention-days: 14
