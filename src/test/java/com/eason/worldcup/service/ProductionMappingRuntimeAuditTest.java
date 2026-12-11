@@ -135,6 +135,57 @@ class ProductionMappingRuntimeAuditTest {
         }
     }
 
+
+    @Test
+    void auditProductionCompetitionAliasesAgainstOddsPortalVenueCountry() throws Exception {
+        Path sourcePath = Path.of(System.getProperty("oddsharvester.input", ""));
+        assertTrue(Files.isRegularFile(sourcePath), "OddsHarvester source JSON is required");
+        JsonNode sourceRows = mapper.readTree(sourcePath.toFile());
+        EuropeanBookmakerOddsRepository repository = new EuropeanBookmakerOddsRepository();
+        var method = EuropeanBookmakerOddsRepository.class.getDeclaredMethod(
+                "matchesCompetition", String.class, Competition.class);
+        method.setAccessible(true);
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, Long> summary = new TreeMap<>();
+        for (JsonNode row : sourceRows) {
+            String league = first(text(row, "league_name"), text(row, "league"));
+            String country = text(row, "venue_country");
+            List<String> candidates = new ArrayList<>();
+            for (Competition competition : Competition.values()) {
+                if ((Boolean) method.invoke(repository, league, competition)) {
+                    candidates.add(competition.name());
+                }
+            }
+            String status = candidates.isEmpty() ? "NO_PRODUCTION_COMPETITION_ALIAS"
+                    : candidates.size() > 1 ? "AMBIGUOUS_PRODUCTION_COMPETITION_ALIAS"
+                    : "SINGLE_PRODUCTION_COMPETITION_ALIAS";
+            summary.merge(status, 1L, Long::sum);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("fixture", text(row, "home_team") + " - " + text(row, "away_team"));
+            item.put("sourceLeague", league);
+            item.put("venueCountryFromOriginalJson", country);
+            item.put("productionCompetitionCandidates", candidates);
+            item.put("status", status);
+            item.put("adapterHasTypedCountryField", false);
+            item.put("countryStillPresentInRawJson", !country.isBlank());
+            rows.add(item);
+        }
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("auditMode", "invoke actual EuropeanBookmakerOddsRepository.matchesCompetition via reflection");
+        report.put("sourceMatchCount", sourceRows.size());
+        report.put("summary", summary);
+        report.put("matches", rows);
+        Path output = Path.of("target/production-mapping-runtime-audit/competition-country-audit.json");
+        Files.createDirectories(output.getParent());
+        mapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
+        System.out.printf(Locale.ROOT, "PRODUCTION_COMPETITION_COUNTRY_AUDIT matches=%d summary=%s report=%s%n",
+                sourceRows.size(), summary, output);
+        assertEquals(27, sourceRows.size(), "must audit the original 27 OddsHarvester matches");
+        assertTrue(Files.size(output) > 0);
+    }
+
     private String text(JsonNode node, String field) {
         JsonNode value = node.path(field);
         return value.isMissingNode() || value.isNull() ? "" : value.asText("");
