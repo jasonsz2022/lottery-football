@@ -280,18 +280,18 @@ class EuropeanOddsLiveScheduleMatchDiagnosticTest {
     private Competition countryConstrainedCompetition(String league, String country) {
         String l = canonical(league);
         String c = canonical(country);
-        if (c.equals("germany") && l.equals("bundesliga")) return Competition.BUNDESLIGA;
-        if (c.equals("italy") && l.equals("seriea")) return Competition.SERIE_A;
-        if (c.equals("portugal") && Set.of("ligaportugal", "primeiraliga").contains(l)) return Competition.PRIMEIRA_LIGA;
-        if (c.equals("england") && l.equals("premierleague")) return Competition.PREMIER_LEAGUE;
-        if (c.equals("spain") && Set.of("laliga", "primeradivision").contains(l)) return Competition.LA_LIGA;
-        if (c.equals("france") && l.equals("ligue1")) return Competition.LIGUE_1;
-        if (c.equals("netherlands") && l.equals("eredivisie")) return Competition.EREDIVISIE;
-        if (c.equals("sweden") && l.equals("allsvenskan")) return Competition.SWEDISH_ALLSVENSKAN;
-        if (c.equals("finland") && l.equals("veikkausliiga")) return Competition.FINNISH_VEIKKAUSLIIGA;
-        if (c.equals("southkorea") && Set.of("kleague1", "kleague").contains(l)) return Competition.K_LEAGUE_1;
-        if (c.equals("europe") && l.equals("uefachampionsleague")) return Competition.CHAMPIONS_LEAGUE;
-        if (c.equals("europe") && l.equals("uefaeuropaleague")) return Competition.EUROPA_LEAGUE;
+        if (c.equals("GERMANY") && l.equals("BUNDESLIGA")) return Competition.BUNDESLIGA;
+        if (c.equals("ITALY") && l.equals("SERIEA")) return Competition.SERIE_A;
+        if (c.equals("PORTUGAL") && Set.of("LIGAPORTUGAL", "PRIMEIRALIGA").contains(l)) return Competition.PRIMEIRA_LIGA;
+        if (c.equals("ENGLAND") && l.equals("PREMIERLEAGUE")) return Competition.PREMIER_LEAGUE;
+        if (c.equals("SPAIN") && Set.of("LALIGA", "PRIMERADIVISION").contains(l)) return Competition.LA_LIGA;
+        if (c.equals("FRANCE") && l.equals("LIGUE1")) return Competition.LIGUE_1;
+        if (c.equals("NETHERLANDS") && l.equals("EREDIVISIE")) return Competition.EREDIVISIE;
+        if (c.equals("SWEDEN") && l.equals("ALLSVENSKAN")) return Competition.SWEDISH_ALLSVENSKAN;
+        if (c.equals("FINLAND") && l.equals("VEIKKAUSLIIGA")) return Competition.FINNISH_VEIKKAUSLIIGA;
+        if (c.equals("SOUTHKOREA") && Set.of("KLEAGUE1", "KLEAGUE").contains(l)) return Competition.K_LEAGUE_1;
+        if (c.equals("EUROPE") && l.equals("UEFACHAMPIONSLEAGUE")) return Competition.CHAMPIONS_LEAGUE;
+        if (c.equals("EUROPE") && l.equals("UEFAEUROPALEAGUE")) return Competition.EUROPA_LEAGUE;
         return null;
     }
 
