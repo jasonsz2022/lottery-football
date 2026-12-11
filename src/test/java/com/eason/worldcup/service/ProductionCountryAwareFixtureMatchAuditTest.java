@@ -39,8 +39,8 @@ class ProductionCountryAwareFixtureMatchAuditTest {
             schedules.add(new Fixture(
                     text(n, "matchId"),
                     text(n, "competition"),
-                    LocalDate.parse(text(n, "matchDate")),
-                    LocalTime.parse(text(n, "kickoffTime")),
+                    LocalDate.parse(text(n, "date")),
+                    LocalTime.parse(text(n, "kickoff")),
                     text(n, "homeTeamEn"), text(n, "awayTeamEn"),
                     text(n, "homeTeamCn"), text(n, "awayTeamCn")));
         }
@@ -136,9 +136,9 @@ class ProductionCountryAwareFixtureMatchAuditTest {
         String translatedSource = ClubTeamNameTranslator.translate(competition, source);
         String translatedEn = ClubTeamNameTranslator.translate(competition, localEn);
         String translatedCn = ClubTeamNameTranslator.translate(competition, localCn);
-        Set<String> localKeys = Set.of(normalize(localEn), normalize(localCn),
-                normalize(translatedEn), normalize(translatedCn)).stream()
-                .filter(s -> !s.isBlank()).collect(Collectors.toSet());
+        Set<String> localKeys = new HashSet<>(Arrays.asList(normalize(localEn), normalize(localCn),
+                normalize(translatedEn), normalize(translatedCn)));
+        localKeys.removeIf(String::isBlank);
         return localKeys.contains(normalize(source)) || localKeys.contains(normalize(translatedSource));
     }
 
