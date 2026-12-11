@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/gui-equivalent-club-schedule-refresh-diagnostic.yml
       - src/test/java/com/eason/worldcup/service/EuropeanOddsGuiRefreshMatchDiagnosticTest.java
+      - src/test/java/com/eason/worldcup/service/ProductionMappingRuntimeAuditTest.java
       - .github/scripts/audit-production-team-mappings.py
       - src/main/java/com/eason/worldcup/service/**
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
@@ -80,6 +81,17 @@ jobs:
             -Dclub-competitions.schedule-update.cache-path="$CACHE_FILE" \
             test
 
+      - name: Audit production mapping runtime with the real refreshed schedule snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
+          mvn -B \
+            -Dtest=ProductionMappingRuntimeAuditTest \
+            -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json \
+            -Dschedule.snapshot=target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json \
+            test
+
       - name: Audit the production mapping CSV against all refreshed schedules
         run: |
           python .github/scripts/audit-production-team-mappings.py \
@@ -98,6 +110,7 @@ jobs:
             target/oddsharvester-live-adapter/upcoming.json
             target/european-odds-gui-refresh-diagnostic/report.json
             target/european-odds-gui-refresh-diagnostic/third-round-report.json
+            target/production-mapping-runtime-audit/report.json
             target/surefire-reports/*.txt
           if-no-files-found: warn
           retention-days: 14
