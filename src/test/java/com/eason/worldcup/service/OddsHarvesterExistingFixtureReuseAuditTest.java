@@ -174,4 +174,79 @@ class OddsHarvesterExistingFixtureReuseAuditTest {
             return super.getResource(name);
         }
     }
+
+    @Test
+    void productionScheduleDeduplicationCanCollapseSchalkeSubstringVariantWithoutAnExplicitMapping() throws Exception {
+        try (ProductionApplicationClassLoader loader = productionLoader()) {
+            Class<?> competitionType = loader.loadClass("com.eason.worldcup.model.Competition");
+            Object bundesliga = enumValue(competitionType, "BUNDESLIGA");
+            Class<?> scheduleType = loader.loadClass("com.eason.worldcup.model.MatchSchedule");
+
+            Object sourceFixture = scheduled(
+                    scheduleType, bundesliga, "ODDSHARVESTER-SAMPLE",
+                    "Hamburger SV", "Schalke", false);
+            scheduleType.getMethod("setHomeTeamEn", String.class).invoke(sourceFixture, "Hamburger SV");
+            scheduleType.getMethod("setAwayTeamEn", String.class).invoke(sourceFixture, "Schalke");
+
+            Object existingFixture = scheduled(
+                    scheduleType, bundesliga, "FOTMOB-BUNDESLIGA-EXISTING-12345",
+                    "汉堡", "沙尔克04", true);
+            scheduleType.getMethod("setHomeTeamEn", String.class).invoke(existingFixture, "Hamburger SV");
+            scheduleType.getMethod("setAwayTeamEn", String.class).invoke(existingFixture, "Schalke 04");
+
+            Class<?> translator = loader.loadClass("com.eason.worldcup.util.ClubTeamNameTranslator");
+            var translate = translator.getMethod("translate", competitionType, String.class);
+            assertEquals("Schalke", translate.invoke(null, bundesliga, "Schalke"),
+                    "the production translator does not explicitly map the source variant");
+
+            Class<?> updaterType = loader.loadClass(
+                    "com.eason.worldcup.service.ClubCompetitionScheduleUpdater");
+            Object updater = updaterType.getConstructor(ObjectMapper.class).newInstance(mapper);
+            var updaterDeduplicate = updaterType.getDeclaredMethod(
+                    "deduplicateSchedulesByFixture", List.class);
+            updaterDeduplicate.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<Object> updaterResult = (List<Object>) updaterDeduplicate.invoke(
+                    updater, new ArrayList<>(List.of(sourceFixture, existingFixture)));
+
+            Class<?> repositoryType = loader.loadClass("com.eason.worldcup.service.DataRepository");
+            var constructor = repositoryType.getConstructors()[0];
+            Object repository = constructor.newInstance(new Object[constructor.getParameterCount()]);
+            var repositoryDeduplicate = repositoryType.getDeclaredMethod(
+                    "deduplicateSchedulesByFixture", List.class);
+            repositoryDeduplicate.setAccessible(true);
+
+            Object sourceFixtureForRepository = scheduled(
+                    scheduleType, bundesliga, "ODDSHARVESTER-SAMPLE",
+                    "Hamburger SV", "Schalke", false);
+            scheduleType.getMethod("setHomeTeamEn", String.class)
+                    .invoke(sourceFixtureForRepository, "Hamburger SV");
+            scheduleType.getMethod("setAwayTeamEn", String.class)
+                    .invoke(sourceFixtureForRepository, "Schalke");
+            Object existingFixtureForRepository = scheduled(
+                    scheduleType, bundesliga, "FOTMOB-BUNDESLIGA-EXISTING-12345",
+                    "汉堡", "沙尔克04", true);
+            scheduleType.getMethod("setHomeTeamEn", String.class)
+                    .invoke(existingFixtureForRepository, "Hamburger SV");
+            scheduleType.getMethod("setAwayTeamEn", String.class)
+                    .invoke(existingFixtureForRepository, "Schalke 04");
+
+            @SuppressWarnings("unchecked")
+            List<Object> repositoryResult = (List<Object>) repositoryDeduplicate.invoke(
+                    repository,
+                    new ArrayList<>(List.of(sourceFixtureForRepository, existingFixtureForRepository)));
+
+            System.out.printf(
+                    "SCHALKE_VARIANT_DIAGNOSTIC translator=%s updaterDedupCount=%d repositoryDedupCount=%d%n",
+                    translate.invoke(null, bundesliga, "Schalke"),
+                    updaterResult.size(),
+                    repositoryResult.size());
+
+            assertEquals(1, updaterResult.size(),
+                    "ClubCompetitionScheduleUpdater's adjacent fuzzy-team dedup path currently treats Schalke as similar to Schalke 04 when the other team anchors the candidate");
+            assertEquals(1, repositoryResult.size(),
+                    "DataRepository's adjacent fuzzy-team dedup path currently treats Schalke as similar to Schalke 04 when the other team anchors the candidate");
+        }
+    }
+
 }
