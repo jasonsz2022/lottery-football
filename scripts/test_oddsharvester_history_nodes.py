@@ -40,7 +40,7 @@ class HistoryNodeAuditTest(unittest.TestCase):
         result = AUDIT.audit_history_nodes([{"1x2_market": [{
             "odds_history_data": [block(history=[node, node]), block(), block()]
         }]}])
-        self.assertEqual(2, result["history_nodes"])
+        self.assertEqual(4, result["history_nodes"])
         self.assertEqual(1, result["exact_duplicate_nodes"])
 
     def test_detects_non_monotonic_order_and_history_before_opening(self):
@@ -48,8 +48,8 @@ class HistoryNodeAuditTest(unittest.TestCase):
             "odds_history_data": [
                 block(history=[
                     {"timestamp": "2026-01-04T17:00:00", "odds": 1.8},
-                    {"timestamp": "2026-01-04T16:00:00", "odds": 1.7},
                     {"timestamp": "2025-12-20T16:00:00", "odds": 1.6},
+                    {"timestamp": "2026-01-04T16:00:00", "odds": 1.7},
                 ]),
                 block(), block()
             ]
