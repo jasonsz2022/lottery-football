@@ -128,7 +128,7 @@ jobs:
             -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
             -Dteam.alias.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json" \
             -Dteam.prototype.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/translation-prototype-report.json" \
-            target/five-major-league-team-name-audit/production-alias-collision-report.json
+            -Dteam.collision.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-collision-report.json" \
             test
 
       - name: Upload five-major-league team-name coverage report
@@ -140,5 +140,6 @@ jobs:
             target/five-major-league-team-name-audit/report.json
             target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json
             target/five-major-league-team-name-audit/translation-prototype-report.json
+            target/five-major-league-team-name-audit/production-alias-collision-report.json
           if-no-files-found: warn
           retention-days: 14
