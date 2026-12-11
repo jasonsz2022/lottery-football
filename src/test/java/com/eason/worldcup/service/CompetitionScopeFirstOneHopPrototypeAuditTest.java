@@ -76,8 +76,8 @@ class CompetitionScopeFirstOneHopPrototypeAuditTest {
         String fredericia = scopeFirst(rows, "PREMIER_LEAGUE", "FC Fredericia");
         String fredrikstad = scopeFirst(rows, "PREMIER_LEAGUE", "Fredrikstad FK");
         boolean fredericiaFredrikstadCollision = canonical(fredericia).equals(canonical(fredrikstad));
-        assertTrue(fredericiaFredrikstadCollision,
-                "Current global mappings are expected to expose this unresolved confirmed cross-club collision");
+        assertFalse(fredericiaFredrikstadCollision,
+                "One-hop prototype must not collapse FC Fredericia into Fredrikstad FK");
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("audit", "competition-scope-first-single-hop-prototype-audit");
