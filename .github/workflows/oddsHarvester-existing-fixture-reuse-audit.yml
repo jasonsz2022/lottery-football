@@ -16,6 +16,7 @@ on:
       - src/test/java/com/eason/worldcup/service/ProductionAliasChainRiskAuditTest.java
       - src/test/java/com/eason/worldcup/service/ProductionAliasCollisionProvenanceAuditTest.java
       - src/test/java/com/eason/worldcup/service/ProductionAliasScopePriorityAuditTest.java
+      - src/test/java/com/eason/worldcup/service/CompetitionScopeFirstOneHopPrototypeAuditTest.java
 
 permissions:
   contents: read
@@ -127,7 +128,7 @@ jobs:
           set -euo pipefail
           mvn_args=(
             "-B"
-            "-Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest,FiveMajorLeagueCrossSourceAliasMatcherAuditTest,TranslationAssistedOddsMatcherPrototypeAuditTest,FiveMajorLeagueProductionAliasCollisionAuditTest,ProductionAliasChainRiskAuditTest,ProductionAliasCollisionProvenanceAuditTest,ProductionAliasScopePriorityAuditTest"
+            "-Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest,FiveMajorLeagueCrossSourceAliasMatcherAuditTest,TranslationAssistedOddsMatcherPrototypeAuditTest,FiveMajorLeagueProductionAliasCollisionAuditTest,ProductionAliasChainRiskAuditTest,ProductionAliasCollisionProvenanceAuditTest,ProductionAliasScopePriorityAuditTest,CompetitionScopeFirstOneHopPrototypeAuditTest"
             "-Dteam.audit.dir=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/input"
             "-Dteam.audit.report=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json"
             "-Dteam.alias.audit.report=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json"
@@ -136,6 +137,7 @@ jobs:
             "-Dteam.chain.audit.report=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-chain-risk-report.json"
             "-Dteam.collision.provenance.report=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-collision-provenance-report.json"
             "-Dteam.scope.priority.report=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-scope-priority-report.json"
+            "-Dteam.scope.first.prototype.report=$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/production-alias-scope-first-prototype-report.json"
             "test"
           )
           mvn "${mvn_args[@]}"
@@ -153,5 +155,6 @@ jobs:
             target/five-major-league-team-name-audit/production-alias-chain-risk-report.json
             target/five-major-league-team-name-audit/production-alias-collision-provenance-report.json
             target/five-major-league-team-name-audit/production-alias-scope-priority-report.json
+            target/five-major-league-team-name-audit/production-alias-scope-first-prototype-report.json
           if-no-files-found: warn
           retention-days: 14
