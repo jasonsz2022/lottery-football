@@ -93,15 +93,21 @@ public class EuropeanBookmakerOddsRepository {
             }
         }
 
+        ImportSummary summary = new ImportSummary(input.size(), matchedFixtures, quoteCount, unmatched.size(),
+                unmatched.stream().filter(item -> item.reason().equals("AMBIGUOUS_FIXTURE_MATCH")).count(),
+                duplicateFixtures, duplicateQuotes);
+        // An empty/zero-quote scrape is not a valid replacement snapshot.
+        if (quoteCount == 0) {
+            unmatchedFixtures = List.copyOf(unmatched);
+            return summary;
+        }
         Map<String, List<EuropeanBookmakerOdds>> immutable = next.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
                         entry -> List.copyOf(entry.getValue())));
         // Publish only after the entire new snapshot has been validated and built.
         byMatchId.set(immutable);
         unmatchedFixtures = List.copyOf(unmatched);
-        return new ImportSummary(input.size(), matchedFixtures, quoteCount, unmatched.size(),
-                unmatched.stream().filter(item -> item.reason().equals("AMBIGUOUS_FIXTURE_MATCH")).count(),
-                duplicateFixtures, duplicateQuotes);
+        return summary;
     }
 
     public List<EuropeanBookmakerOdds> findByMatchId(String matchId) {
@@ -138,7 +144,7 @@ public class EuropeanBookmakerOddsRepository {
             case SERIE_A -> Set.of("seriea", "italianseriea");
             case BUNDESLIGA -> Set.of("bundesliga", "germanbundesliga");
             case LIGUE_1 -> Set.of("ligue1", "frenchligue1");
-            case PRIMEIRA_LIGA -> Set.of("primeiraliga", "portugueseliga");
+            case PRIMEIRA_LIGA -> Set.of("primeiraliga", "portugueseliga", "ligaportugal");
             case EREDIVISIE -> Set.of("eredivisie", "dutcheredivisie");
             case ARGENTINE_PRIMERA_DIVISION -> Set.of("argentineprimera", "argentineprimeradivision");
             case SWEDISH_ALLSVENSKAN -> Set.of("allsvenskan", "swedishallsvenskan");
