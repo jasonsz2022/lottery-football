@@ -168,12 +168,12 @@ public final class OddsHarvesterScheduleMatcher {
         }
         if (containsAny(value, "KOREAKLEAGUE1", "KLEAGUE1")) return Competition.K_LEAGUE_1;
         if (containsAny(value, "SCOTTISHFACUP", "SCOTLANDFACUP")) return Competition.SCOTTISH_FA_CUP;
+        if (containsAny(value, "FIFACLUBWORLDCUP", "CLUBWORLDCUP")) return Competition.CLUB_WORLD_CUP;
         if (containsAny(value, "FIFAWORLDCUP", "WORLDCUP")) return Competition.WORLD_CUP;
         if (containsAny(value, "EUROPEANCHAMPIONSHIP", "UEFAEURO")) {
             return Competition.EUROPEAN_CHAMPIONSHIP;
         }
         if (value.contains("COPAAMERICA")) return Competition.COPA_AMERICA;
-        if (containsAny(value, "FIFACLUBWORLDCUP", "CLUBWORLDCUP")) return Competition.CLUB_WORLD_CUP;
         return null;
     }
 
