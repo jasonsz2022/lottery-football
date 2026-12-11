@@ -145,19 +145,19 @@ class ProductionMappingRuntimeAuditTest {
     private Competition competitionFor(String league) {
         String value = canonical(league);
         return switch (value) {
-            case "premierleague", "englishpremierleague", "epl" -> Competition.PREMIER_LEAGUE;
-            case "laliga", "spanishlaliga", "primera" -> Competition.LA_LIGA;
-            case "seriea", "italianseriea" -> Competition.SERIE_A;
-            case "bundesliga", "germanbundesliga" -> Competition.BUNDESLIGA;
-            case "ligue1", "frenchligue1" -> Competition.LIGUE_1;
-            case "primeiraliga", "portugueseliga", "ligaportugal" -> Competition.PRIMEIRA_LIGA;
-            case "eredivisie", "dutcheredivisie" -> Competition.EREDIVISIE;
-            case "championsleague", "uefachampionsleague", "ucl" -> Competition.CHAMPIONS_LEAGUE;
-            case "europaleague", "uefaeuropaleague", "uel" -> Competition.EUROPA_LEAGUE;
-            case "allsvenskan", "swedishallsvenskan" -> Competition.SWEDISH_ALLSVENSKAN;
-            case "veikkausliiga", "finnishveikkausliiga" -> Competition.FINNISH_VEIKKAUSLIIGA;
-            case "kleague1", "kleague" -> Competition.K_LEAGUE_1;
-            case "scottishfacup", "scottishcup" -> Competition.SCOTTISH_FA_CUP;
+            case "PREMIERLEAGUE", "ENGLISHPREMIERLEAGUE", "EPL" -> Competition.PREMIER_LEAGUE;
+            case "LALIGA", "SPANISHLALIGA", "PRIMERA" -> Competition.LA_LIGA;
+            case "SERIEA", "ITALIANSERIEA" -> Competition.SERIE_A;
+            case "BUNDESLIGA", "GERMANBUNDESLIGA" -> Competition.BUNDESLIGA;
+            case "LIGUE1", "FRENCHLIGUE1" -> Competition.LIGUE_1;
+            case "PRIMEIRALIGA", "PORTUGUESELIGA", "LIGAPORTUGAL" -> Competition.PRIMEIRA_LIGA;
+            case "EREDIVISIE", "DUTCHEREDIVISIE" -> Competition.EREDIVISIE;
+            case "CHAMPIONSLEAGUE", "UEFACHAMPIONSLEAGUE", "UCL" -> Competition.CHAMPIONS_LEAGUE;
+            case "EUROPALEAGUE", "UEFAEUROPALEAGUE", "UEL" -> Competition.EUROPA_LEAGUE;
+            case "ALLSVENSKAN", "SWEDISHALLSVENSKAN" -> Competition.SWEDISH_ALLSVENSKAN;
+            case "VEIKKAUSLIIGA", "FINNISHVEIKKAUSLIIGA" -> Competition.FINNISH_VEIKKAUSLIIGA;
+            case "KLEAGUE1", "KLEAGUE" -> Competition.K_LEAGUE_1;
+            case "SCOTTISHFACUP", "SCOTTISHCUP" -> Competition.SCOTTISH_FA_CUP;
             default -> null;
         };
     }
