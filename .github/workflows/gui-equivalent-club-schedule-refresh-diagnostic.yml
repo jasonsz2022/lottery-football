@@ -32,7 +32,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: gui-equivalent-club-schedule-refresh-diagnostic
-          run-id: 48818685004
+          run-id: 48820159270
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: target
 
