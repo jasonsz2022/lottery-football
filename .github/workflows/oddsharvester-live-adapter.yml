@@ -22,7 +22,12 @@ on:
       - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/model/EuropeanBookmakerOdds.java
+      - src/main/java/com/eason/worldcup/model/OddsHarvesterMatchData.java
+      - src/main/java/com/eason/worldcup/model/MatchSchedule.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/service/DataRepositoryOddsHarvesterIntegrationTest.java
   workflow_dispatch:
 
 permissions:
@@ -88,7 +93,7 @@ jobs:
 
       - name: Run Java adapter tests against real collected JSON
         run: |
-          mvn -B -Dtest=OddsHarvesterJsonAdapterTest \
+          mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterScheduleMatcherTest,DataRepositoryOddsHarvesterIntegrationTest \
             -Doddsharvester.input=target/oddsharvester-live-adapter/upcoming.json test
 
       - name: Upload raw collection and validation output
