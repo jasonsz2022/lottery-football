@@ -18,6 +18,10 @@ class EuropeanOddsSourceEligibilityTest {
                 Instant.parse(time), similarity);
     }
 
+    private static EuropeanOddsSourceEligibility.BookmakerEvidence historicalOnly(String id, boolean similarity) {
+        return new EuropeanOddsSourceEligibility.BookmakerEvidence(id, true, null, false, null, null, similarity);
+    }
+
     private static EuropeanOddsSourceEligibility.BookmakerEvidence skipped(String id, String reason) {
         return new EuropeanOddsSourceEligibility.BookmakerEvidence(id, false, reason, false, null, null, false);
     }
@@ -80,9 +84,9 @@ class EuropeanOddsSourceEligibilityTest {
     @Test
     void principleTwoAllowsOneMissingSourceWhenOtherThreePass() {
         var result = EuropeanOddsSourceEligibility.evaluateHistoricalHeadToHead(List.of(
-                usable("a", "2026-12-10T10:00:00Z", false, HOME, true),
-                usable("b", "2026-12-10T10:01:00Z", false, HOME, true),
-                usable("c", "2026-12-10T10:02:00Z", false, HOME, true),
+                historicalOnly("a", true),
+                historicalOnly("b", true),
+                historicalOnly("c", true),
                 skipped("d", "missing_historical_opening")));
 
         assertEquals(CONTINUE, result.decision());
@@ -93,9 +97,9 @@ class EuropeanOddsSourceEligibilityTest {
     @Test
     void principleTwoRejectsWhenFewerThanThreePassSimilarity() {
         var result = EuropeanOddsSourceEligibility.evaluateHistoricalHeadToHead(List.of(
-                usable("a", "2026-12-10T10:00:00Z", false, HOME, true),
-                usable("b", "2026-12-10T10:01:00Z", false, HOME, true),
-                usable("c", "2026-12-10T10:02:00Z", false, HOME, false),
+                historicalOnly("a", true),
+                historicalOnly("b", true),
+                historicalOnly("c", false),
                 skipped("d", "missing_historical_opening")));
 
         assertEquals(NO_RECOMMENDATION_HISTORICAL_SIMILARITY_NOT_MET, result.decision());
