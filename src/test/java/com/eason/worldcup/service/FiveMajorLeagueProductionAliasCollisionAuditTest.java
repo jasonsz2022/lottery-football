@@ -32,7 +32,8 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         List<Map<String,Object>> collisionSamples = new ArrayList<>();
         int totalAliases=0, totalGermanPairs=0, totalCollisions=0, totalMissing=0;
         for (League league : LEAGUES) {
-            List<MappingRow> rows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));\n            rows.addAll(rowsByCompetition.getOrDefault(league.code(), List.of()));
+            List<MappingRow> rows = new ArrayList<>(rowsByCompetition.getOrDefault("*", List.of()));
+            rows.addAll(rowsByCompetition.getOrDefault(league.code(), List.of()));
             Map<String, Set<String>> aliasesByStandard = new TreeMap<>();
             Map<String, Set<String>> standardsByTranslated = new TreeMap<>();
             for (MappingRow row : rows) {
