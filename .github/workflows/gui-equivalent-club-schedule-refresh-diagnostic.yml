@@ -82,6 +82,8 @@ jobs:
             pr3-source/src/test/java/com/eason/worldcup/service/ProductionCompetitionCountryAuditTest.java
           cp src/test/java/com/eason/worldcup/service/ProductionCountryAwareFixtureMatchAuditTest.java \
             pr3-source/src/test/java/com/eason/worldcup/service/ProductionCountryAwareFixtureMatchAuditTest.java
+          cp src/test/java/com/eason/worldcup/service/EuropeanOddsGuiRefreshMatchDiagnosticTest.java \
+            pr3-source/src/test/java/com/eason/worldcup/service/EuropeanOddsGuiRefreshMatchDiagnosticTest.java
           test -s pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
           grep -q 'matchesCompetition(String sourceLeague, Competition competition)' \
             pr3-source/src/main/java/com/eason/worldcup/service/EuropeanBookmakerOddsRepository.java
@@ -99,10 +101,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # First preserve the earlier 80-fixture audit as a separate baseline.
           mvn -B \
-            -Dtest=ProductionCompetitionCountryAuditTest,ProductionCountryAwareFixtureMatchAuditTest \
+            -Dtest=ProductionCompetitionCountryAuditTest \
             -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
             -Dschedule.snapshot="$GITHUB_WORKSPACE/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json" \
+            test
+
+          # Then execute the real GUI-equivalent refresh in the isolated PR #3 checkout.
+          CACHE_DIR="$RUNNER_TEMP/lottery-football-full-schedule-audit-cache"
+          mkdir -p "$CACHE_DIR"
+          CACHE_FILE="$CACHE_DIR/club-competition-schedules.json"
+          case "$CACHE_FILE" in
+            "$RUNNER_TEMP"/*) ;;
+            *) echo "Cache path escaped RUNNER_TEMP"; exit 1 ;;
+          esac
+          mvn -B \
+            -Dtest=EuropeanOddsGuiRefreshMatchDiagnosticTest \
+            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
+            -Dclub-competitions.schedule-update.cache-path="$CACHE_FILE" \
+            test
+
+          # Finally match all 27 source fixtures against the full refreshed schedule list.
+          FULL_SNAPSHOT="$GITHUB_WORKSPACE/pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json"
+          test -s "$FULL_SNAPSHOT"
+          mvn -B \
+            -Dtest=ProductionCountryAwareFixtureMatchAuditTest \
+            -Doddsharvester.input="$GITHUB_WORKSPACE/target/oddsharvester-live-adapter/upcoming.json" \
+            -Dschedule.snapshot="$FULL_SNAPSHOT" \
             test
 
       - name: Upload fixed inputs and PR #3 audit output
@@ -115,6 +141,10 @@ jobs:
             target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
             pr3-source/target/production-competition-country-audit/report.json
             pr3-source/target/country-aware-fixture-match-audit/report.json
+            pr3-source/target/european-odds-gui-refresh-diagnostic/refreshed-schedules.json
+            pr3-source/target/european-odds-gui-refresh-diagnostic/report.json
             pr3-source/target/surefire-reports/com.eason.worldcup.service.ProductionCompetitionCountryAuditTest.txt
+            pr3-source/target/surefire-reports/com.eason.worldcup.service.ProductionCountryAwareFixtureMatchAuditTest.txt
+            pr3-source/target/surefire-reports/com.eason.worldcup.service.EuropeanOddsGuiRefreshMatchDiagnosticTest.txt
           if-no-files-found: warn
           retention-days: 14
