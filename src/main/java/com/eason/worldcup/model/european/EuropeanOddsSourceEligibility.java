@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -51,9 +50,6 @@ public final class EuropeanOddsSourceEligibility {
             if (!available && (unavailableReason == null || unavailableReason.isBlank())) {
                 throw new IllegalArgumentException("unavailableReason is required for skipped bookmaker");
             }
-            if (available && (direction == null || openingAt == null)) {
-                throw new IllegalArgumentException("available bookmaker requires direction and openingAt");
-            }
         }
     }
 
@@ -88,20 +84,24 @@ public final class EuropeanOddsSourceEligibility {
         List<BookmakerEvidence> usable = evidence.stream().filter(BookmakerEvidence::available).toList();
         Map<String, String> skipped = skipped(evidence);
 
+        if (usable.stream().anyMatch(item -> item.direction() == null || item.openingAt() == null)) {
+            throw new IllegalArgumentException("principle 1 requires direction and openingAt for every available bookmaker");
+        }
+
         if (usable.size() < 3) {
-            return result(Decision.NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS, usable, skipped, evidence, List.of());
+            return result(Decision.NO_RECOMMENDATION_INSUFFICIENT_BOOKMAKERS, usable, skipped, List.of());
         }
 
         int qualificationPasses = (int) usable.stream().filter(BookmakerEvidence::qualificationPassed).count();
         if (qualificationPasses < 2) {
-            return result(Decision.NO_RECOMMENDATION_QUALIFICATION_NOT_MET, usable, skipped, evidence, List.of());
+            return result(Decision.NO_RECOMMENDATION_QUALIFICATION_NOT_MET, usable, skipped, List.of());
         }
 
         Map<Direction, Long> votes = usable.stream().collect(Collectors.groupingBy(
                 BookmakerEvidence::direction, Collectors.counting()));
         int maxAgreement = votes.values().stream().mapToInt(Long::intValue).max().orElse(0);
         if (maxAgreement < 3) {
-            return result(Decision.NO_RECOMMENDATION_DIRECTION_NOT_MET, usable, skipped, evidence, List.of());
+            return result(Decision.NO_RECOMMENDATION_DIRECTION_NOT_MET, usable, skipped, List.of());
         }
 
         List<BookmakerEvidence> earliest = usable.stream()
@@ -110,10 +110,10 @@ public final class EuropeanOddsSourceEligibility {
                 .toList();
         List<String> earliestIds = earliest.stream().map(BookmakerEvidence::bookmakerId).toList();
         if (earliest.get(0).direction() != earliest.get(1).direction()) {
-            return result(Decision.NO_RECOMMENDATION_EARLIEST_TWO_DISAGREE, usable, skipped, evidence, earliestIds);
+            return result(Decision.NO_RECOMMENDATION_EARLIEST_TWO_DISAGREE, usable, skipped, earliestIds);
         }
 
-        return result(Decision.CONTINUE, usable, skipped, evidence, earliestIds);
+        return result(Decision.CONTINUE, usable, skipped, earliestIds);
     }
 
     /**
@@ -135,7 +135,7 @@ public final class EuropeanOddsSourceEligibility {
             return result(Decision.NO_RECOMMENDATION_HISTORICAL_SIMILARITY_NOT_MET,
                     usable, skipped, evidence, List.of());
         }
-        return result(Decision.CONTINUE, usable, skipped, evidence, List.of());
+        return result(Decision.CONTINUE, usable, skipped, List.of());
     }
 
     private static void validateFourConfiguredBookmakers(List<BookmakerEvidence> evidence) {
@@ -159,7 +159,6 @@ public final class EuropeanOddsSourceEligibility {
             Decision decision,
             List<BookmakerEvidence> usable,
             Map<String, String> skipped,
-            List<BookmakerEvidence> all,
             List<String> earliestIds) {
         int qualificationPasses = (int) usable.stream().filter(BookmakerEvidence::qualificationPassed).count();
         int directionAgreement = usable.stream().filter(BookmakerEvidence::available)
