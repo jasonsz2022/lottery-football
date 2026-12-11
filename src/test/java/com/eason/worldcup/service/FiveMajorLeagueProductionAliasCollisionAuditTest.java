@@ -145,8 +145,9 @@ class FiveMajorLeagueProductionAliasCollisionAuditTest {
         report.put("mappingSourceScope","For each league, global (*) production rows are combined with that league code-specific rows; translation checks use production translator.");
         report.put("classification",outcome);
         report.put("totalDistinctAliasPairsAvailable",totalAliases);
-        report.put("germanProductionAliasPairs",totalGermanPairs);
-        report.put("potentialIdentityCollisionGroups",totalCollisions);
+        report.put("germanLeagueSpecificProductionAliasPairs",totalGermanPairs);
+        report.put("potentialIdentityCollisionOccurrencesAcrossLeagueScopes",totalCollisions);
+        report.put("distinctPotentialIdentityCollisionGroupsAcrossFiveLeagues",uniqueCollisionKeys.size());
         report.put("feedNamesMissingMapping",totalMissing);
         report.put("collisionSamples",collisionSamples);
         report.put("leagues",leagueReports);
