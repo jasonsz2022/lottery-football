@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/oddsharvester-live-adapter-20261211
+      - feature/european-odds-repository-integration-20261211
     paths:
       - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
