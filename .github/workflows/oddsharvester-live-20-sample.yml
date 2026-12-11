@@ -1,0 +1,68 @@
+name: OddsHarvester live 20-match history sample
+
+on:
+  push:
+    branches:
+      - ci/oddsharvester-live-20-sample-20261211
+    paths:
+      - .github/workflows/oddsharvester-live-20-sample.yml
+      - scripts/run_oddsharvester_live_20_sample.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oddsharvester-live-20-sample
+  cancel-in-progress: false
+
+jobs:
+  collect-live-history:
+    name: Collect 20 pinned historical matches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout lottery-football test harness
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Checkout pinned OddsHarvester source
+        uses: actions/checkout@v4
+        with:
+          repository: jordantete/OddsHarvester
+          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
+          path: vendor/oddsharvester
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: vendor/oddsharvester/uv.lock
+
+      - name: Install locked OddsHarvester dependencies
+        working-directory: vendor/oddsharvester
+        run: uv sync --locked
+
+      - name: Install Chromium for live collection
+        working-directory: vendor/oddsharvester
+        run: uv run playwright install --with-deps chromium
+
+      - name: Run bounded live 20-match sample
+        run: python scripts/run_oddsharvester_live_20_sample.py
+
+      - name: Upload raw outputs, per-match logs, and summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oddsharvester-live-20-sample
+          path: target/oddsharvester-live-20-sample/
+          if-no-files-found: error
+          retention-days: 14
