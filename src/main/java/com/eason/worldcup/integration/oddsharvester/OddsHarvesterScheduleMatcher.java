@@ -159,6 +159,21 @@ public final class OddsHarvesterScheduleMatcher {
         if (containsAny(value, "LIGUE1", "FRANCELIGUE1")) return Competition.LIGUE_1;
         if (containsAny(value, "PRIMEIRALIGA", "PORTUGALPRIMEIRALIGA")) return Competition.PRIMEIRA_LIGA;
         if (containsAny(value, "EREDIVISIE", "NETHERLANDSEREDIVISIE")) return Competition.EREDIVISIE;
+        if (containsAny(value, "ARGENTINEPRIMERADIVISION", "ARGENTINAPRIMERADIVISION")) {
+            return Competition.ARGENTINE_PRIMERA_DIVISION;
+        }
+        if (containsAny(value, "SWEDISHALLSVENSKAN", "ALLSVENSKAN")) return Competition.SWEDISH_ALLSVENSKAN;
+        if (containsAny(value, "FINNISHVEIKKAUSLIIGA", "VEIKKAUSLIIGA")) {
+            return Competition.FINNISH_VEIKKAUSLIIGA;
+        }
+        if (containsAny(value, "KOREAKLEAGUE1", "KLEAGUE1")) return Competition.K_LEAGUE_1;
+        if (containsAny(value, "SCOTTISHFACUP", "SCOTLANDFACUP")) return Competition.SCOTTISH_FA_CUP;
+        if (containsAny(value, "FIFAWORLDCUP", "WORLDCUP")) return Competition.WORLD_CUP;
+        if (containsAny(value, "EUROPEANCHAMPIONSHIP", "UEFAEURO")) {
+            return Competition.EUROPEAN_CHAMPIONSHIP;
+        }
+        if (value.contains("COPAAMERICA")) return Competition.COPA_AMERICA;
+        if (containsAny(value, "FIFACLUBWORLDCUP", "CLUBWORLDCUP")) return Competition.CLUB_WORLD_CUP;
         return null;
     }
 
