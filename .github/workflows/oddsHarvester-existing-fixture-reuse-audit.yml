@@ -10,6 +10,7 @@ on:
       - src/test/java/com/eason/worldcup/service/OddsHarvesterExistingFixtureReuseAuditTest.java
       - src/test/java/com/eason/worldcup/service/EuropeanOddsProductionMatcherAuditTest.java
       - src/test/java/com/eason/worldcup/service/FiveMajorLeaguesTeamNameCoverageAuditTest.java
+      - src/test/java/com/eason/worldcup/service/FiveMajorLeagueCrossSourceAliasMatcherAuditTest.java
 
 permissions:
   contents: read
@@ -120,9 +121,10 @@ jobs:
         run: |
           set -euo pipefail
           mvn -B \
-            -Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest \
+            -Dtest=EuropeanOddsProductionMatcherAuditTest,FiveMajorLeaguesTeamNameCoverageAuditTest,FiveMajorLeagueCrossSourceAliasMatcherAuditTest \
             -Dteam.audit.dir="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/input" \
             -Dteam.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/report.json" \
+            -Dteam.alias.audit.report="$GITHUB_WORKSPACE/target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json" \
             test
 
       - name: Upload five-major-league team-name coverage report
@@ -130,6 +132,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: five-major-league-team-name-coverage-audit
-          path: target/five-major-league-team-name-audit/report.json
+          path: |
+            target/five-major-league-team-name-audit/report.json
+            target/five-major-league-team-name-audit/cross-source-alias-matcher-report.json
           if-no-files-found: warn
           retention-days: 14
