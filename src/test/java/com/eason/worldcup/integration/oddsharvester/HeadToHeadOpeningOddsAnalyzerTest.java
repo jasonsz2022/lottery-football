@@ -225,9 +225,9 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var draw = history("mid-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
                 "B", "A", 1, 1, openings());
         var win2 = history("mid-2", "LEAGUE-1", LocalDate.of(2026, 6, 1),
-                "A", "B", 2, 0, openings());
+                "B", "A", 0, 2, openings());
         var win3 = history("mid-3", "LEAGUE-1", LocalDate.of(2026, 8, 1),
-                "B", "A", 0, 1, openings());
+                "B", "A", 1, 0, openings());
         var result = analyzer.analyze(current(), List.of(baseline, draw, win2, win3));
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
