@@ -72,7 +72,7 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
-    void treatsSameTeamsAndDateAtDifferentKickoffTimesAsAmbiguous() {
+    void rejectsSameTeamsAndDateWhenAllKickoffTimesConflict() {
         MatchSchedule early = schedule("APP-EARLY", "2026-01-04",
                 "Manchester City", "Chelsea");
         early.setKickoffTime(java.time.LocalTime.of(12, 0));
