@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Summarize observed pre-match 1X2 bookmaker coverage per league.
 
-Zero observations mean "not observed in this sample", never "bookmaker unavailable".
+Raw record/odds-row counts are preserved. Fixture coverage and screening
+thresholds use unique fixtures with an identifiable match identity.
 """
 from __future__ import annotations
 
@@ -24,6 +25,17 @@ TARGETS = {
 
 def norm(value: object) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+
+def fixture_identity(match: dict) -> str:
+    """Return a stable source identity, or empty when identity is unavailable."""
+    link = str(match.get("match_link") or "").strip()
+    if link:
+        return link
+    parts = [str(match.get(k) or "").strip() for k in ("match_date", "home_team", "away_team")]
+    if all(parts):
+        return "|".join(parts)
+    return ""
 
 
 def market_rows(match: dict) -> list[dict]:
@@ -49,16 +61,17 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         leagues[league].append(match)
 
     result = {}
-    for league, fixtures in sorted(leagues.items(), key=lambda item: item[0].casefold()):
+    for league, records in sorted(leagues.items(), key=lambda item: item[0].casefold()):
+        identities = [fixture_identity(match) for match in records]
+        unique_fixture_ids = {identity for identity in identities if identity}
+        missing_identity_records = sum(not identity for identity in identities)
+        duplicate_fixture_records = len(records) - missing_identity_records - len(unique_fixture_ids)
+
         stats = {
             target: {"matched_names": [], "matches_observed": set(), "rows": 0, "complete_1x2_rows": 0}
             for target in TARGETS
         }
-        for match in fixtures:
-            fixture_id = str(match.get("match_link") or "").strip()
-            if not fixture_id:
-                identity_parts = [str(match.get(k) or "").strip() for k in ("match_date", "home_team", "away_team")]
-                fixture_id = "|".join(identity_parts) if any(identity_parts) else ""
+        for match, fixture_id in zip(records, identities):
             for row in market_rows(match):
                 raw_name = str(row.get("bookmaker_name") or row.get("name") or "").strip()
                 if not raw_name:
@@ -69,6 +82,7 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
                         item = stats[target]
                         if raw_name not in item["matched_names"]:
                             item["matched_names"].append(raw_name)
+                        # These are intentionally raw source-row counts, including duplicates.
                         item["rows"] += 1
                         if fixture_id:
                             item["matches_observed"].add(fixture_id)
@@ -90,8 +104,9 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
                 "status": status,
                 "matched_names": sorted(item["matched_names"], key=str.casefold),
                 "matches_observed": observed,
-                "match_coverage_pct": round(observed / len(fixtures) * 100, 1) if fixtures else 0.0,
-                "rows": item["rows"],
+                "match_coverage_pct": round(observed / len(unique_fixture_ids) * 100, 1)
+                if unique_fixture_ids else 0.0,
+                "raw_odds_rows": item["rows"],
                 "complete_1x2_rows": item["complete_1x2_rows"],
             }
             target_report[target] = entry
@@ -99,21 +114,36 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
                 ranked.append((observed, item["complete_1x2_rows"], target))
         ranked.sort(key=lambda x: (-x[0], -x[1], x[2].casefold()))
         result[league] = {
-            "sample_matches": len(fixtures),
-            "sample_status": "SUFFICIENT_FOR_SCREENING" if len(fixtures) >= min_matches else "SMALL_SAMPLE",
-            "minimum_matches_for_screening": min_matches,
+            "raw_match_records": len(records),
+            "unique_fixture_count": len(unique_fixture_ids),
+            "duplicate_fixture_records": duplicate_fixture_records,
+            "missing_fixture_identity_records": missing_identity_records,
+            "sample_status": "SUFFICIENT_FOR_SCREENING"
+            if len(unique_fixture_ids) >= min_matches else "SMALL_SAMPLE",
+            "minimum_unique_fixtures_for_screening": min_matches,
             "target_bookmakers": target_report,
             "observed_target_ranking": [
-                {"rank": index + 1, "bookmaker": name, "matches_observed": count, "complete_1x2_rows": rows}
+                {"rank": index + 1, "bookmaker": name, "matches_observed": count,
+                 "raw_odds_rows": stats[name]["rows"], "complete_1x2_rows": rows}
                 for index, (count, rows, name) in enumerate(ranked)
             ],
-            "ranking_is_recommendation": len(fixtures) >= min_matches and bool(ranked),
+            "ranking_is_recommendation": len(unique_fixture_ids) >= min_matches and bool(ranked),
         }
     return {
         "market": "pre-match 1X2",
-        "match_count": sum(len(v) for v in leagues.values()),
+        "raw_match_records": sum(len(v) for v in leagues.values()),
+        "unique_fixture_count": sum(len({fixture_identity(m) for m in v if fixture_identity(m)}) for v in leagues.values()),
+        "missing_fixture_identity_records": sum(
+            1 for records in leagues.values() for match in records if not fixture_identity(match)
+        ),
         "league_count": len(leagues),
-        "minimum_matches_for_screening": min_matches,
+        "minimum_unique_fixtures_for_screening": min_matches,
+        "counting_rules": {
+            "fixture_coverage": "Unique non-empty match_link; otherwise match_date + home_team + away_team.",
+            "missing_identity": "Records without either identity form are excluded from unique fixture counts and coverage denominator.",
+            "raw_odds_rows": "Counts source bookmaker rows as received, including rows from duplicate fixture records.",
+            "complete_1x2_rows": "Counts source rows with numeric 1, X and 2 prices, each greater than 1.0; includes duplicate records.",
+        },
         "interpretation": "Counts describe only this collection. NOT_OBSERVED_IN_SAMPLE does not mean unavailable.",
         "leagues": result,
     }
@@ -123,10 +153,13 @@ def render_markdown(payload: dict) -> str:
     lines = [
         "# OddsHarvester bookmaker coverage by league",
         "",
-        f"- Matches: {payload['match_count']}",
+        f"- Raw match records: {payload['raw_match_records']}",
+        f"- Unique identifiable fixtures: {payload['unique_fixture_count']}",
+        f"- Records missing fixture identity: {payload['missing_fixture_identity_records']}",
         f"- Leagues: {payload['league_count']}",
         f"- Market: {payload['market']}",
-        f"- Minimum sample for screening: {payload['minimum_matches_for_screening']} matches per league",
+        f"- Minimum sample for screening: {payload['minimum_unique_fixtures_for_screening']} unique fixtures per league",
+        "- Raw odds-row and complete 1X2-row counts include duplicate source records; fixture coverage is deduplicated.",
         "- A zero count means not observed in this collection, not that the bookmaker does not offer the league.",
         "",
     ]
@@ -134,24 +167,28 @@ def render_markdown(payload: dict) -> str:
         lines += [
             f"## {league}",
             "",
-            f"- Sample: {data['sample_matches']} matches ({data['sample_status']})",
-            "| Bookmaker | Status | Matches | Coverage | Complete 1X2 rows |",
-            "|---|---|---:|---:|---:|",
+            f"- Raw match records: {data['raw_match_records']}",
+            f"- Unique identifiable fixtures: {data['unique_fixture_count']}",
+            f"- Duplicate fixture records: {data['duplicate_fixture_records']}",
+            f"- Records missing fixture identity: {data['missing_fixture_identity_records']}",
+            f"- Sample status: {data['sample_status']}",
+            "| Bookmaker | Status | Unique matches | Coverage | Raw odds rows | Complete 1X2 rows |",
+            "|---|---|---:|---:|---:|---:|",
         ]
         for name, item in data["target_bookmakers"].items():
             lines.append(
                 f"| {name} | {item['status']} | {item['matches_observed']} | "
-                f"{item['match_coverage_pct']:.1f}% | {item['complete_1x2_rows']} |"
+                f"{item['match_coverage_pct']:.1f}% | {item['raw_odds_rows']} | {item['complete_1x2_rows']} |"
             )
         if data["ranking_is_recommendation"]:
             lines += ["", "Observed ranking (screening only):"]
             for item in data["observed_target_ranking"]:
                 lines.append(
-                    f"{item['rank']}. {item['bookmaker']} — {item['matches_observed']} matches, "
-                    f"{item['complete_1x2_rows']} complete rows"
+                    f"{item['rank']}. {item['bookmaker']} — {item['matches_observed']} unique matches, "
+                    f"{item['raw_odds_rows']} raw rows, {item['complete_1x2_rows']} complete rows"
                 )
         else:
-            lines += ["", "No bookmaker recommendation: sample is below the screening threshold or no target bookmaker was observed."]
+            lines += ["", "No bookmaker recommendation: unique-fixture sample is below the screening threshold or no target bookmaker was observed."]
         lines.append("")
     return "\n".join(lines)
 
@@ -159,7 +196,8 @@ def render_markdown(payload: dict) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("input_json")
-    parser.add_argument("--min-matches", type=int, default=5)
+    parser.add_argument("--min-matches", type=int, default=5,
+                        help="minimum unique identifiable fixtures per league")
     parser.add_argument("--output-json", required=True)
     parser.add_argument("--output-md", required=True)
     args = parser.parse_args()
