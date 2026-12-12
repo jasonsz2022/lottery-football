@@ -79,8 +79,8 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     @Test
     void requiresThreeVerifiedBookmakerOpeningSamples() {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> onlyTwo = new LinkedHashMap<>();
-        onlyTwo.put("Pinnacle", opening());
-        onlyTwo.put("bet365", opening());
+        onlyTwo.put("Betclic", opening());
+        onlyTwo.put("Bets.io", opening());
         var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
                 "A", "B", 2, 1, onlyTwo);
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS,
@@ -138,7 +138,7 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     void tiedHomeAndAwayOpeningProbabilitiesDoNotCastDirectionVote() {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> old = new LinkedHashMap<>();
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>();
-        for (String book : List.of("Pinnacle", "bet365", "William Hill")) {
+        for (String book : List.of("Betclic", "Bets.io", "bwin")) {
             old.put(book, openingFromProbabilities("0.40", "0.25", "0.35"));
             now.put(book, openingFromProbabilities("0.40", "0.25", "0.35"));
         }
@@ -292,13 +292,13 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
     private static Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openings() {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> map = new LinkedHashMap<>();
-        for (String book : List.of("Pinnacle", "bet365", "William Hill", "Unibet")) map.put(book, opening());
+        for (String book : List.of("Betclic", "Bets.io", "bwin", "Unibet")) map.put(book, opening());
         return map;
     }
     private static Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openingsWithCurrentProbabilities(
             String home, String draw, String away) {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> map = new LinkedHashMap<>();
-        for (String book : List.of("Pinnacle", "bet365", "William Hill", "Unibet")) {
+        for (String book : List.of("Betclic", "Bets.io", "bwin", "Unibet")) {
             map.put(book, openingFromProbabilities(home, draw, away));
         }
         return map;
