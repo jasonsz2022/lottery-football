@@ -236,6 +236,8 @@ def report(args: argparse.Namespace) -> None:
     if summary_path:
         with summary_path.open("a", encoding="utf-8") as handle:
             handle.write(markdown + "\n")
+    if not default["matches_returned"] or not regional["matches_returned"]:
+        raise SystemExit("One or both regional scrape outputs contain no matches; report was written for diagnosis.")
 
 
 def main() -> None:
