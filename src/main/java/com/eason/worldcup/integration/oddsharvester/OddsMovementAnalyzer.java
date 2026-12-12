@@ -133,12 +133,18 @@ public final class OddsMovementAnalyzer {
         if (validNodes.isEmpty()) return invalid(series.bookmaker(), "NO_VALID_COMPLETE_1X2_NODES");
 
         List<OutcomePersistence> persistence = new ArrayList<>();
+        Map<String, BigDecimal> maximumAbsoluteChanges = new LinkedHashMap<>();
+        for (String outcome : OUTCOMES) maximumAbsoluteChanges.put(outcome, BigDecimal.ZERO);
         int passedOutcomes = 0;
         for (String outcome : OUTCOMES) {
             int changed = 0;
             BigDecimal base = openingProbabilities.get(outcome);
             for (Map<String, BigDecimal> node : validNodes) {
-                BigDecimal relative = node.get(outcome).subtract(base).abs().divide(base, MC);
+                BigDecimal absoluteChange = node.get(outcome).subtract(base).abs();
+                if (absoluteChange.compareTo(maximumAbsoluteChanges.get(outcome)) > 0) {
+                    maximumAbsoluteChanges.put(outcome, absoluteChange);
+                }
+                BigDecimal relative = absoluteChange.divide(base, MC);
                 if (relative.compareTo(CHANGE_THRESHOLD) >= 0) changed++;
             }
             BigDecimal ratio = BigDecimal.valueOf(changed).divide(BigDecimal.valueOf(validNodes.size()), MC);
@@ -147,10 +153,8 @@ public final class OddsMovementAnalyzer {
             persistence.add(new OutcomePersistence(outcome, validNodes.size(), changed, ratio, passed));
         }
 
-        Map<String, BigDecimal> latest = validNodes.get(validNodes.size() - 1);
-        String strongest = OUTCOMES.stream().max(Comparator.comparing(
-                key -> latest.get(key).subtract(openingProbabilities.get(key)).abs())).orElseThrow();
-        BigDecimal signed = latest.get(strongest).subtract(openingProbabilities.get(strongest));
+        String strongest = OUTCOMES.stream()
+                .max(Comparator.comparing(maximumAbsoluteChanges::get)).orElseThrow();
         Direction direction = direction(strongest);
         boolean qualified = passedOutcomes >= 2;
         return new BookmakerEvaluation(series.bookmaker(), true, qualified, direction, persistence,
