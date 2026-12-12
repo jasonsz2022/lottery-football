@@ -107,7 +107,7 @@ class OddsMovementAnalyzerTest {
             List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
             for (int n = 0; n < 10; n++) {
                 Map<String, BigDecimal> odds;
-                if (n < 7) odds = Map.of("1", bd("3"), "X", bd("4"), "2", bd("1.5"));
+                if (n < 7) odds = Map.of("1", bd("3.333333333333"), "X", bd("4"), "2", bd("2.222222222222"));
                 else if (n == 7) odds = Map.of("1", bd("2"), "X", bd("1.1"), "2", bd("4"));
                 else odds = Map.of("1", bd("2"), "X", bd("4"), "2", bd("4"));
                 nodes.add(new OddsMovementAnalyzer.Observation(
