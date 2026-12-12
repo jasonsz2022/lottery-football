@@ -122,7 +122,6 @@ public final class BookmakerCoverageEvaluator {
                         for (EuropeanOddsPoint point : outcome.historyPoints()) {
                             if (point.normalizedInstant() == null) continue;
                             s.timestampedHistoryPoints++;
-                            s.freshnessComparable = true;
                             long age = Math.max(0, Duration.between(point.normalizedInstant(), evaluatedAt).toMinutes());
                             s.freshnessAgeMinutes += Math.min(age, 7L * 24 * 60);
                             s.freshnessPoints++;
