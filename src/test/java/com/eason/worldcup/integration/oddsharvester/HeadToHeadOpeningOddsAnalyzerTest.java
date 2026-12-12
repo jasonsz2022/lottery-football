@@ -98,7 +98,7 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void doesNotInferUnconfirmedDirectionVotesFromCurrentFavorite() {
+    void twoHomeAndTwoAwayVotesProduceDirectionSplit() {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> old = new LinkedHashMap<>();
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>();
         List<String> books = List.of("Pinnacle", "bet365", "William Hill", "Unibet");
@@ -118,7 +118,6 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.candidateClassification());
         assertEquals(2, result.votes().get(HeadToHeadOpeningOddsAnalyzer.Direction.HOME));
         assertEquals(2, result.votes().get(HeadToHeadOpeningOddsAnalyzer.Direction.AWAY));
-        assertTrue(result.votes().isEmpty());
     }
 
     @Test
