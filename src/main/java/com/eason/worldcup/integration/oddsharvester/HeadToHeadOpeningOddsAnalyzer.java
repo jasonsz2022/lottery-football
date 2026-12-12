@@ -67,6 +67,14 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
         LocalDate from = current.date().minusMonths(24);
+        // Missing date/team identity in the same competition may conceal a newer direct meeting.
+        for (Fixture f : history) {
+            if (f != null && current.competitionId().equals(f.competitionId())
+                    && (f.date() == null || blank(f.homeTeamId()) || blank(f.awayTeamId()))) {
+                return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                        "HISTORICAL_FIXTURE_DATE_OR_TEAM_ID_MISSING");
+            }
+        }
         List<Fixture> matchingHistory = history.stream().filter(f -> f != null
                         && f.date() != null && !f.date().isBefore(from) && f.date().isBefore(current.date())
                         && current.competitionId().equals(f.competitionId())
@@ -79,19 +87,28 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (matchingHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
                 "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_24_MONTHS");
 
-        // Deduplicate by competition + fixture identity; conflicting copies are not safe evidence.
-        Map<String, Fixture> uniqueByFixtureId = new LinkedHashMap<>();
+        // Composite match identity: competition + date + unordered team IDs.
+        // Fixture ID is a consistency check, not the sole deduplication key.
+        Map<String, Fixture> uniqueByCompositeIdentity = new LinkedHashMap<>();
+        Map<String, String> fixtureIdToComposite = new LinkedHashMap<>();
         for (Fixture fixture : matchingHistory) {
-            Fixture previous = uniqueByFixtureId.putIfAbsent(fixture.fixtureId(), fixture);
-            if (previous != null && !previous.equals(fixture)) {
+            String composite = compositeIdentity(fixture);
+            String priorComposite = fixtureIdToComposite.putIfAbsent(fixture.fixtureId(), composite);
+            if (priorComposite != null && !priorComposite.equals(composite)) {
                 return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
-                        "CONFLICTING_RECORDS_FOR_SAME_COMPETITION_FIXTURE_ID");
+                        "FIXTURE_ID_REUSED_FOR_DIFFERENT_COMPOSITE_IDENTITIES");
+            }
+            Fixture previous = uniqueByCompositeIdentity.putIfAbsent(composite, fixture);
+            if (previous != null && !sameHistoricalRecord(previous, fixture)) {
+                return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                        "CONFLICTING_RECORDS_FOR_SAME_COMPOSITE_MATCH_IDENTITY");
             }
         }
-        List<Fixture> pairHistory = uniqueByFixtureId.values().stream()
-                .sorted(Comparator.comparing(Fixture::date).thenComparing(Fixture::fixtureId)).toList();
+        List<Fixture> pairHistory = uniqueByCompositeIdentity.values().stream()
+                .sorted(Comparator.comparing(Fixture::date)
+                        .thenComparing(HeadToHeadOpeningOddsAnalyzer::compositeIdentity)).toList();
 
-        // LocalDate has no time-of-day: distinct meetings on one date cannot be ordered safely.
+        // LocalDate has no time-of-day: separate meetings on one date cannot be ordered.
         Map<LocalDate, Long> fixturesPerDate = pairHistory.stream()
                 .collect(java.util.stream.Collectors.groupingBy(Fixture::date,
                         java.util.stream.Collectors.counting()));
@@ -169,7 +186,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (baselineDraw) return Classification.H1;
         int baselineWinner = winnerRelativeToCurrent(baseline, baseline.homeTeamId(), baseline.awayTeamId());
         if (between.isEmpty()) return Classification.H2;
-        if (between.size() <= 2 && between.stream().anyMatch(f -> f.homeScore().equals(f.awayScore())
+        if (between.stream().anyMatch(f -> f.homeScore().equals(f.awayScore())
                 || winnerRelativeToCurrent(f, baseline.homeTeamId(), baseline.awayTeamId()) != baselineWinner)) {
             return Classification.H4;
         }
@@ -184,9 +201,24 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     private static boolean samePair(Fixture a, Fixture b) {
+        if (a == null || b == null || blank(a.homeTeamId()) || blank(a.awayTeamId())
+                || blank(b.homeTeamId()) || blank(b.awayTeamId())) return false;
         return (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId()))
                 || (a.homeTeamId().equals(b.awayTeamId()) && a.awayTeamId().equals(b.homeTeamId()));
     }
+
+    private static String compositeIdentity(Fixture f) {
+        String first = f.homeTeamId().compareTo(f.awayTeamId()) <= 0 ? f.homeTeamId() : f.awayTeamId();
+        String second = f.homeTeamId().compareTo(f.awayTeamId()) <= 0 ? f.awayTeamId() : f.homeTeamId();
+        return f.competitionId() + "|" + f.date() + "|" + first + "|" + second;
+    }
+
+    private static boolean sameHistoricalRecord(Fixture a, Fixture b) {
+        return a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())
+                && a.homeScore().equals(b.homeScore()) && a.awayScore().equals(b.awayScore())
+                && a.bookmakerOpenings().equals(b.bookmakerOpenings());
+    }
+
     private static boolean blank(String s) { return s == null || s.isBlank(); }
 
     private static Map<String, BigDecimal> probabilities(Map<String, BigDecimal> odds) {
