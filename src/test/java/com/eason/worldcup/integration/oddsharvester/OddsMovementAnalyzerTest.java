@@ -33,6 +33,18 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void rejectsDuplicateProviderNamesAfterCaseAndWhitespaceNormalization() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(3, 10, 10, true));
+        var first = books.get(0);
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("  betclic  ", true,
+                first.actualOpeningAt(), first.openingOdds(), first.observations()));
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.INSUFFICIENT_DATA, result.status());
+        assertTrue(result.bookmakers().stream().anyMatch(book ->
+                book.reason().equals("DUPLICATE_BOOKMAKER_IDENTITY_AFTER_NORMALIZATION")));
+    }
+
+    @Test
     void rejectsSixOfTenNodesBecausePersistenceIsBelowSeventyPercent() {
         var result = analyzer.analyze(series(4, 10, 6, true));
         assertEquals(OddsMovementAnalyzer.Status.MOVEMENT_NOT_QUALIFIED, result.status());
