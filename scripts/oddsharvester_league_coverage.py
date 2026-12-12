@@ -78,6 +78,10 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         missing_identity_records = sum(not identity for identity in identities)
         duplicate_fixture_records = len(records) - missing_identity_records - len(unique_fixture_ids)
 
+        source_quality = {
+            "source_odds_rows": 0, "complete_1x2_rows": 0,
+            "blocked_1x2_rows": 0, "available_complete_1x2_rows": 0,
+        }
         stats = {
             target: {
                 "matched_names": [], "matches_observed": set(), "rows": 0,
@@ -88,6 +92,16 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         }
         for match, fixture_id in zip(records, identities):
             for row in market_rows(match):
+                is_complete = complete_1x2(row)
+                blocked = bool(blocked_outcomes(row))
+                source_quality["source_odds_rows"] += 1
+                if is_complete:
+                    source_quality["complete_1x2_rows"] += 1
+                if blocked:
+                    source_quality["blocked_1x2_rows"] += 1
+                if is_complete and not blocked:
+                    source_quality["available_complete_1x2_rows"] += 1
+
                 raw_name = str(row.get("bookmaker_name") or row.get("name") or "").strip()
                 if not raw_name:
                     continue
@@ -101,8 +115,6 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
                         item["rows"] += 1
                         if fixture_id:
                             item["matches_observed"].add(fixture_id)
-                        is_complete = complete_1x2(row)
-                        blocked = bool(blocked_outcomes(row))
                         if is_complete:
                             item["complete_1x2_rows"] += 1
                         if blocked:
@@ -138,6 +150,7 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         ranked.sort(key=lambda x: (-x[0], -x[1], x[2].casefold()))
         result[league] = {
             "raw_match_records": len(records),
+            **source_quality,
             "unique_fixture_count": len(unique_fixture_ids),
             "duplicate_fixture_records": duplicate_fixture_records,
             "missing_fixture_identity_records": missing_identity_records,
@@ -154,8 +167,15 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
             ],
             "ranking_is_recommendation": len(unique_fixture_ids) >= min_matches and bool(ranked),
         }
+    total_source_quality = {
+        "source_odds_rows": sum(data["source_odds_rows"] for data in result.values()),
+        "complete_1x2_rows": sum(data["complete_1x2_rows"] for data in result.values()),
+        "blocked_1x2_rows": sum(data["blocked_1x2_rows"] for data in result.values()),
+        "available_complete_1x2_rows": sum(data["available_complete_1x2_rows"] for data in result.values()),
+    }
     return {
         "market": "pre-match 1X2",
+        **total_source_quality,
         "raw_match_records": sum(len(v) for v in leagues.values()),
         "unique_fixture_count": sum(len({fixture_identity(m) for m in v if fixture_identity(m)}) for v in leagues.values()),
         "missing_fixture_identity_records": sum(
@@ -170,6 +190,7 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
             "complete_1x2_rows": "Counts source rows with numeric 1, X and 2 prices, each greater than 1.0; includes duplicate records, regardless of blocked_outcomes.",
             "blocked_1x2_rows": "Counts source rows with a non-empty blocked_outcomes marker; includes partial or fully blocked rows.",
             "available_complete_1x2_rows": "Counts rows with complete numeric 1X2 prices and no blocked_outcomes marker; this is the strict fully-available 1X2 row count.",
+            "source_quality_scope": "Top-level and per-league source quality counts include every source market row, not only the seven target bookmakers.",
         },
         "interpretation": "Counts describe only this collection. NOT_OBSERVED_IN_SAMPLE does not mean unavailable.",
         "leagues": result,
@@ -184,6 +205,10 @@ def render_markdown(payload: dict) -> str:
         f"- Unique identifiable fixtures: {payload['unique_fixture_count']}",
         f"- Records missing fixture identity: {payload['missing_fixture_identity_records']}",
         f"- Leagues: {payload['league_count']}",
+        f"- Source odds rows: {payload['source_odds_rows']}",
+        f"- Price-complete 1X2 rows: {payload['complete_1x2_rows']}",
+        f"- Rows with blocked outcomes: {payload['blocked_1x2_rows']}",
+        f"- Fully available complete 1X2 rows: {payload['available_complete_1x2_rows']}",
         f"- Market: {payload['market']}",
         f"- Minimum sample for screening: {payload['minimum_unique_fixtures_for_screening']} unique fixtures per league",
         "- Raw odds-row and complete 1X2-row counts include duplicate source records; fixture coverage is deduplicated.",
@@ -199,6 +224,10 @@ def render_markdown(payload: dict) -> str:
             f"- Duplicate fixture records: {data['duplicate_fixture_records']}",
             f"- Records missing fixture identity: {data['missing_fixture_identity_records']}",
             f"- Sample status: {data['sample_status']}",
+            f"- Source odds rows: {data['source_odds_rows']}",
+            f"- Price-complete 1X2 rows: {data['complete_1x2_rows']}",
+            f"- Rows with blocked outcomes: {data['blocked_1x2_rows']}",
+            f"- Fully available complete 1X2 rows: {data['available_complete_1x2_rows']}",
             "| Bookmaker | Status | Unique matches | Coverage | Raw odds rows | Complete 1X2 rows | Blocked rows | Available complete 1X2 rows |",
             "|---|---|---:|---:|---:|---:|---:|---:|",
         ]
