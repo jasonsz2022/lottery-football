@@ -22,7 +22,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     public enum Classification { H1, H2, H4, H3 }
     public enum Status {
         QUALIFIED, INSUFFICIENT_HISTORICAL_DATA, NO_MATCHING_HEAD_TO_HEAD,
-        INSUFFICIENT_BOOKMAKER_ODDS, DIRECTION_SPLIT, DIRECTION_RULE_UNCONFIRMED
+        INSUFFICIENT_BOOKMAKER_ODDS, DIRECTION_SPLIT
     }
     public enum Direction { HOME, AWAY }
 
@@ -117,24 +117,31 @@ public final class HeadToHeadOpeningOddsAnalyzer {
             BigDecimal awayDiff = oldP.get("2").subtract(newP.get("2")).abs();
             boolean similar = homeDiff.compareTo(STRICT_FIVE_PERCENT) < 0
                     && awayDiff.compareTo(STRICT_FIVE_PERCENT) < 0;
+            Direction vote = null;
+            if (similar) {
+                int favorite = newP.get("1").compareTo(newP.get("2"));
+                if (favorite > 0) vote = Direction.HOME;
+                else if (favorite < 0) vote = Direction.AWAY;
+                if (vote != null) votes.merge(vote, 1, Integer::sum);
+            }
             comparisons.add(new BookmakerComparison(bookmaker, similar, homeDiff, awayDiff,
-                    similar ? "BOTH_HOME_AND_AWAY_DIFFERENCES_STRICTLY_BELOW_5_PERCENT"
-                            : "OPENING_PROBABILITY_DIFFERENCE_NOT_BELOW_5_PERCENT"));
+                    !similar ? "OPENING_PROBABILITY_DIFFERENCE_NOT_BELOW_5_PERCENT"
+                            : vote == null ? "HOME_AWAY_OPENING_PROBABILITIES_TIED_NO_DIRECTION_VOTE"
+                            : "BOTH_HOME_AND_AWAY_DIFFERENCES_STRICTLY_BELOW_5_PERCENT"));
             complete++;
-            // Similarity is only an eligibility check. The user-confirmed mapping
-            // from a bookmaker's opening prices to an allowed HOME/AWAY vote is not
-            // yet specified, so this analyzer must not infer a direction from odds.
         }
         if (complete < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, null, baseline,
                 null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_HAVE_VERIFIED_OPENING_ODDS");
         long similarCount = comparisons.stream().filter(BookmakerComparison::similar).count();
         if (similarCount < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, null, baseline,
                 null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_MEET_BOTH_STRICT_SIMILARITY_TESTS");
-        // Do not invent a vote mapping. Historical identity and price similarity
-        // can be evaluated, but the final H1-H4 decision remains withheld until the
-        // user confirms how each bookmaker's allowed direction is derived.
-        return new Evaluation(Status.DIRECTION_RULE_UNCONFIRMED, null, classification, baseline,
-                null, comparisons, Map.of(), "BOOKMAKER_DIRECTION_MAPPING_NOT_USER_CONFIRMED");
+        Direction direction = votes.entrySet().stream()
+                .filter(entry -> entry.getValue() >= 3)
+                .map(Map.Entry::getKey).findFirst().orElse(null);
+        if (direction == null) return new Evaluation(Status.DIRECTION_SPLIT, null, classification, baseline,
+                null, comparisons, votes, "FEWER_THAN_THREE_SIMILAR_BOOKMAKERS_AGREE_ON_HOME_AWAY_DIRECTION");
+        return new Evaluation(Status.QUALIFIED, classification, classification, baseline,
+                direction, comparisons, votes, "HISTORICAL_EVIDENCE_AND_THREE_BOOKMAKER_DIRECTION_VOTES_QUALIFIED");
     }
 
     private static Classification classify(Fixture baseline, List<Fixture> between) {
