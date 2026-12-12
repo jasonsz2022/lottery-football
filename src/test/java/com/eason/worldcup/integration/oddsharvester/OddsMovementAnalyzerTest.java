@@ -48,7 +48,7 @@ class OddsMovementAnalyzerTest {
         books.set(3, new OddsMovementAnalyzer.BookmakerSeries(fourth.bookmaker(), true,
                 Instant.parse("2026-01-01T00:00:00Z"), fourth.openingOdds(),
                 List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
-                        Map.of("1", bd("4"), "X", bd("4"), "2", bd("2"))))));
+                        Map.of("1", bd("3.2"), "X", bd("4"), "2", bd("2"))))));
         var result = analyzer.analyze(books);
         assertEquals(OddsMovementAnalyzer.Status.EARLIEST_OPENERS_CONFLICT, result.status());
     }
