@@ -1,0 +1,185 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Pure, offline implementation of the agreed 1X2 movement rule.
+ * No network, persistence, scheduling, or production wiring is performed here.
+ */
+public final class OddsMovementAnalyzer {
+    private static final MathContext MC = MathContext.DECIMAL128;
+    private static final BigDecimal ONE = BigDecimal.ONE;
+    private static final BigDecimal CHANGE_THRESHOLD = new BigDecimal("0.20");
+    private static final BigDecimal PERSISTENCE_THRESHOLD = new BigDecimal("0.70");
+    private static final List<String> OUTCOMES = List.of("1", "X", "2");
+
+    public enum Bookmaker { PINNACLE, BET365, WILLIAM_HILL, UNIBET }
+    public enum Direction { HOME, DRAW, AWAY }
+    public enum Status {
+        QUALIFIED, INSUFFICIENT_DATA, OPENING_TIME_UNVERIFIED,
+        MOVEMENT_NOT_QUALIFIED, EARLIEST_OPENERS_CONFLICT, DIRECTION_SPLIT
+    }
+
+    public record Observation(Instant capturedAt, Map<String, BigDecimal> odds) {
+        public Observation {
+            odds = odds == null ? Map.of() : Map.copyOf(odds);
+        }
+    }
+
+    public record BookmakerSeries(
+            Bookmaker bookmaker,
+            boolean openingTimeVerified,
+            Instant actualOpeningAt,
+            Map<String, BigDecimal> openingOdds,
+            List<Observation> observations) {
+        public BookmakerSeries {
+            openingOdds = openingOdds == null ? Map.of() : Map.copyOf(openingOdds);
+            observations = observations == null ? List.of() : List.copyOf(observations);
+        }
+    }
+
+    public record OutcomePersistence(String outcome, int validNodes, int changedNodes,
+                                     BigDecimal persistenceRatio, boolean passed) { }
+
+    public record BookmakerEvaluation(Bookmaker bookmaker, boolean valid,
+                                      boolean movementQualified, Direction direction,
+                                      List<OutcomePersistence> outcomes,
+                                      String reason, Instant actualOpeningAt) {
+        public BookmakerEvaluation {
+            outcomes = outcomes == null ? List.of() : List.copyOf(outcomes);
+        }
+    }
+
+    public record Evaluation(Status status, Direction direction,
+                             List<BookmakerEvaluation> bookmakers,
+                             List<Bookmaker> earliestTwo, Map<Direction, Integer> votes,
+                             String reason) {
+        public Evaluation {
+            bookmakers = List.copyOf(bookmakers);
+            earliestTwo = List.copyOf(earliestTwo);
+            votes = Map.copyOf(votes);
+        }
+    }
+
+    public Evaluation analyze(List<BookmakerSeries> input) {
+        if (input == null) throw new IllegalArgumentException("input must not be null");
+        Map<Bookmaker, BookmakerSeries> byBook = new EnumMap<>(Bookmaker.class);
+        for (BookmakerSeries series : input) {
+            if (series != null && series.bookmaker() != null) byBook.putIfAbsent(series.bookmaker(), series);
+        }
+        List<BookmakerEvaluation> evaluated = new ArrayList<>();
+        for (Bookmaker bookmaker : Bookmaker.values()) {
+            BookmakerSeries series = byBook.get(bookmaker);
+            evaluated.add(series == null ? invalid(bookmaker, "BOOKMAKER_MISSING")
+                    : evaluateBookmaker(series));
+        }
+
+        List<BookmakerEvaluation> valid = evaluated.stream().filter(BookmakerEvaluation::valid).toList();
+        if (valid.size() < 3) return result(Status.INSUFFICIENT_DATA, null, evaluated, List.of(), Map.of(),
+                "FEWER_THAN_THREE_VALID_BOOKMAKERS");
+        if (valid.stream().anyMatch(v -> "OPENING_TIME_UNVERIFIED".equals(v.reason()))) {
+            return result(Status.OPENING_TIME_UNVERIFIED, null, evaluated, List.of(), Map.of(),
+                    "REAL_OPENING_TIME_NOT_VERIFIED");
+        }
+
+        List<BookmakerEvaluation> openers = valid.stream()
+                .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
+                .limit(2).toList();
+        List<Bookmaker> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
+        if (openers.size() < 2 || openers.get(0).direction() != openers.get(1).direction()) {
+            return result(Status.EARLIEST_OPENERS_CONFLICT, null, evaluated, earliest, Map.of(),
+                    "EARLIEST_TWO_OPENERS_DISAGREE");
+        }
+
+        long qualified = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
+        if (qualified < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, earliest, Map.of(),
+                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
+
+        Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
+        for (BookmakerEvaluation book : valid) votes.merge(book.direction(), 1, Integer::sum);
+        Direction winner = votes.entrySet().stream().max(Map.Entry.comparingByValue())
+                .filter(e -> e.getValue() >= 3).map(Map.Entry::getKey).orElse(null);
+        if (winner == null) return result(Status.DIRECTION_SPLIT, null, evaluated, earliest, votes,
+                "NO_DIRECTION_HAS_AT_LEAST_THREE_OF_FOUR_VOTES");
+        return result(Status.QUALIFIED, winner, evaluated, earliest, votes, "RULES_SATISFIED");
+    }
+
+    private BookmakerEvaluation evaluateBookmaker(BookmakerSeries series) {
+        if (!series.openingTimeVerified() || series.actualOpeningAt() == null) {
+            return new BookmakerEvaluation(series.bookmaker(), false, false, null, List.of(),
+                    "OPENING_TIME_UNVERIFIED", series.actualOpeningAt());
+        }
+        Map<String, BigDecimal> openingProbabilities = probabilities(series.openingOdds());
+        if (openingProbabilities.isEmpty()) return invalid(series.bookmaker(), "INVALID_OPENING_1X2_ODDS");
+        List<Observation> ordered = series.observations().stream().filter(Objects::nonNull)
+                .sorted(Comparator.comparing(Observation::capturedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+        List<Map<String, BigDecimal>> validNodes = new ArrayList<>();
+        for (Observation observation : ordered) {
+            Map<String, BigDecimal> p = probabilities(observation.odds());
+            if (!p.isEmpty()) validNodes.add(p);
+        }
+        if (validNodes.isEmpty()) return invalid(series.bookmaker(), "NO_VALID_COMPLETE_1X2_NODES");
+
+        List<OutcomePersistence> persistence = new ArrayList<>();
+        int passedOutcomes = 0;
+        for (String outcome : OUTCOMES) {
+            int changed = 0;
+            BigDecimal base = openingProbabilities.get(outcome);
+            for (Map<String, BigDecimal> node : validNodes) {
+                BigDecimal relative = node.get(outcome).subtract(base).abs().divide(base, MC);
+                if (relative.compareTo(CHANGE_THRESHOLD) >= 0) changed++;
+            }
+            BigDecimal ratio = BigDecimal.valueOf(changed).divide(BigDecimal.valueOf(validNodes.size()), MC);
+            boolean passed = ratio.compareTo(PERSISTENCE_THRESHOLD) >= 0;
+            if (passed) passedOutcomes++;
+            persistence.add(new OutcomePersistence(outcome, validNodes.size(), changed, ratio, passed));
+        }
+
+        Map<String, BigDecimal> latest = validNodes.get(validNodes.size() - 1);
+        String strongest = OUTCOMES.stream().max(Comparator.comparing(
+                key -> latest.get(key).subtract(openingProbabilities.get(key)).abs())).orElseThrow();
+        BigDecimal signed = latest.get(strongest).subtract(openingProbabilities.get(strongest));
+        Direction direction = signed.signum() > 0 ? direction(strongest) : oppositeDirection(strongest);
+        boolean qualified = passedOutcomes >= 2;
+        return new BookmakerEvaluation(series.bookmaker(), true, qualified, direction, persistence,
+                qualified ? "QUALIFIED" : "FEWER_THAN_TWO_OUTCOMES_MEET_70_PERCENT", series.actualOpeningAt());
+    }
+
+    private static Map<String, BigDecimal> probabilities(Map<String, BigDecimal> odds) {
+        if (odds == null || !odds.keySet().containsAll(OUTCOMES)) return Map.of();
+        BigDecimal sum = BigDecimal.ZERO;
+        for (String key : OUTCOMES) {
+            BigDecimal odd = odds.get(key);
+            if (odd == null || odd.compareTo(ONE) <= 0) return Map.of();
+            sum = sum.add(ONE.divide(odd, MC));
+        }
+        if (sum.signum() <= 0) return Map.of();
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
+        for (String key : OUTCOMES) result.put(key, ONE.divide(odds.get(key), MC).divide(sum, MC));
+        return Map.copyOf(result);
+    }
+
+    private static Direction direction(String outcome) {
+        return switch (outcome) { case "1" -> Direction.HOME; case "X" -> Direction.DRAW; default -> Direction.AWAY; };
+    }
+    private static Direction oppositeDirection(String outcome) {
+        return switch (outcome) { case "1" -> Direction.AWAY; case "2" -> Direction.HOME; default -> Direction.DRAW; };
+    }
+    private static BookmakerEvaluation invalid(Bookmaker b, String reason) {
+        return new BookmakerEvaluation(b, false, false, null, List.of(), reason, null);
+    }
+    private static Evaluation result(Status status, Direction direction, List<BookmakerEvaluation> books,
+                                     List<Bookmaker> earliest, Map<Direction,Integer> votes, String reason) {
+        return new Evaluation(status, direction, books, earliest, votes, reason);
+    }
+}
