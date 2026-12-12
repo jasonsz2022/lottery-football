@@ -41,7 +41,9 @@ class BookmakerCoverageEvaluatorTest {
         assertTrue(oneXTwo.stream().allMatch(r -> r.marketCoverage() == 1.0));
         assertTrue(oneXTwo.stream().allMatch(r -> r.currentOddsCoverage() == 1.0));
         assertTrue(result.rankedRows().stream().noneMatch(r -> r.marketType() == OddsMarketType.ASIAN_HANDICAP));
-        assertTrue(result.warnings().contains("TIMEZONE_NAIVE_HISTORY_NOT_USED_FOR_FRESHNESS_RANKING"));
+        assertTrue(result.warnings().contains("TIMEZONE_NAIVE_OR_INCOMPLETE_HISTORY_NOT_USED_FOR_FRESHNESS_RANKING"));
+        assertEquals("PER_LEAGUE_MARKET_LINE_PERIOD", result.rankingScope());
+        assertFalse(oneXTwo.get(0).freshnessComparable());
     }
 
     @Test
@@ -69,6 +71,9 @@ class BookmakerCoverageEvaluatorTest {
         assertTrue(row.freshnessComparable());
         assertEquals(1.0, row.freshnessCoverage());
         assertTrue(row.freshnessScore() > 0.99);
+        assertEquals(1.0, row.score(), 0.000001);
+        assertEquals("PER_LEAGUE_MARKET_LINE_PERIOD",
+                evaluator.evaluate(List.of(match), now).rankingScope());
     }
 
     @Test
@@ -83,6 +88,9 @@ class BookmakerCoverageEvaluatorTest {
         assertEquals(5, result.rankedRows().stream().filter(r -> r.marketLine().equals("1.5")).count());
         assertEquals(5, result.rankedRows().stream().filter(r -> r.marketLine().equals("2.5")).count());
         assertTrue(result.warnings().contains("DUPLICATE_SOURCE_MATCH_SKIPPED"));
+        assertEquals(2, result.rawMatchRecords());
+        assertEquals(1, result.uniqueIdentifiableMatches());
+        assertEquals(1, result.duplicateMatchRecords());
     }
 
     @Test
@@ -102,6 +110,27 @@ class BookmakerCoverageEvaluatorTest {
         assertTrue(unibet.stream().allMatch(r -> r.marketCoverage() == 0.5));
         assertTrue(betclic.stream().allMatch(r -> r.marketCoverage() == 1.0));
         assertTrue(betclic.stream().allMatch(r -> r.score() > unibet.get(0).score()));
+    }
+
+    @Test
+    void excludesMissingMatchIdentitiesWithoutCollapsingTheirOddsRows() throws Exception {
+        var identifiable = fixture("oddsharvester/valid/leicester-brentford-over-under.json").get(0);
+        var missingOne = new EuropeanOddsMatch("", "", identifiable.leagueName(),
+                identifiable.season(), "", "", "", identifiable.scrapedAtRaw(),
+                identifiable.markets(), identifiable.rawJson());
+        var missingTwo = new EuropeanOddsMatch("", "", identifiable.leagueName(),
+                identifiable.season(), "", "", "", identifiable.scrapedAtRaw(),
+                identifiable.markets(), identifiable.rawJson());
+
+        var result = evaluator.evaluate(List.of(identifiable, missingOne, missingTwo), now);
+
+        assertEquals(3, result.rawMatchRecords());
+        assertEquals(1, result.uniqueIdentifiableMatches());
+        assertEquals(2, result.missingIdentityRecords());
+        assertEquals(0, result.duplicateMatchRecords());
+        assertTrue(result.warnings().contains("MATCH_WITHOUT_IDENTITY_EXCLUDED_FROM_COVERAGE"));
+        assertTrue(result.rankedRows().stream().allMatch(r -> r.observedMatches() == 1));
+        assertTrue(result.rankedRows().stream().allMatch(r -> r.marketCoverage() == 1.0));
     }
 
     @Test
