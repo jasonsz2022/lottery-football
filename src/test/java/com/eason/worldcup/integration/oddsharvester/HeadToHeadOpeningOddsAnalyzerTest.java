@@ -1,0 +1,138 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class HeadToHeadOpeningOddsAnalyzerTest {
+    private final HeadToHeadOpeningOddsAnalyzer analyzer = new HeadToHeadOpeningOddsAnalyzer();
+    private static final LocalDate CURRENT_DATE = LocalDate.of(2026, 12, 10);
+
+    @Test
+    void classifiesSameCompetitionSameOrientationLatestDrawAsH1() {
+        var result = analyzer.analyze(current(), List.of(history("old-1", "LEAGUE-1",
+                LocalDate.of(2026, 5, 1), "A", "B", 1, 1, openings())));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H1, result.classification());
+    }
+
+    @Test
+    void classifiesDecisiveLatestSameOrderMeetingWithoutInterveningMatchesAsH2() {
+        var result = analyzer.analyze(current(), List.of(history("old-1", "LEAGUE-1",
+                LocalDate.of(2026, 5, 1), "A", "B", 2, 1, openings())));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+    }
+
+    @Test
+    void classifiesOneInterveningDrawAsH4EvenWhenVenueIsReversed() {
+        var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
+                "A", "B", 2, 1, openings());
+        var middle = history("middle-1", "LEAGUE-1", LocalDate.of(2026, 8, 1),
+                "B", "A", 1, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline, middle));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
+    }
+
+    @Test
+    void classifiesH3WhenOriginalWinnerAlsoWinsMostRecentInterveningMeeting() {
+        var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
+                "A", "B", 2, 1, openings());
+        var middle = history("middle-1", "LEAGUE-1", LocalDate.of(2026, 8, 1),
+                "B", "A", 0, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline, middle));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H3, result.classification());
+    }
+
+    @Test
+    void doesNotCrossCompetitionIdsOrGuessMissingCompetitionIdentity() {
+        var otherCompetition = history("old-1", "CUP-9", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var result = analyzer.analyze(current(), List.of(otherCompetition));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD, result.status());
+        var noCompetition = fixture("current-1", "", CURRENT_DATE, "A", "B", null, null, openings());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                analyzer.analyze(noCompetition, List.of(otherCompetition)).status());
+    }
+
+    @Test
+    void missingHistoricalFixtureIdentityProducesInsufficientData() {
+        var missingId = history("", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                analyzer.analyze(current(), List.of(missingId)).status());
+    }
+
+    @Test
+    void requiresThreeVerifiedBookmakerOpeningSamples() {
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> onlyTwo = new LinkedHashMap<>();
+        onlyTwo.put("Pinnacle", opening());
+        onlyTwo.put("bet365", opening());
+        var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, onlyTwo);
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS,
+                analyzer.analyze(current(), List.of(baseline)).status());
+    }
+
+    @Test
+    void strictFivePercentBoundaryDoesNotPass() {
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, openingsWithCurrentProbabilities("0.45", "0.25", "0.30"));
+        var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS,
+                analyzer.analyze(current, List.of(baseline)).status());
+    }
+
+    private static HeadToHeadOpeningOddsAnalyzer.Fixture current() {
+        return fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, openings());
+    }
+    private static HeadToHeadOpeningOddsAnalyzer.Fixture history(
+            String id, String competition, LocalDate date, String home, String away,
+            Integer homeScore, Integer awayScore,
+            Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> odds) {
+        return fixture(id, competition, date, home, away, homeScore, awayScore, odds);
+    }
+    private static HeadToHeadOpeningOddsAnalyzer.Fixture fixture(
+            String id, String competition, LocalDate date, String home, String away,
+            Integer homeScore, Integer awayScore,
+            Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> odds) {
+        return new HeadToHeadOpeningOddsAnalyzer.Fixture(id, competition, date, home, away,
+                homeScore, awayScore, odds);
+    }
+    private static Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openings() {
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> map = new LinkedHashMap<>();
+        for (String book : List.of("Pinnacle", "bet365", "William Hill", "Unibet")) map.put(book, opening());
+        return map;
+    }
+    private static Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openingsWithCurrentProbabilities(
+            String home, String draw, String away) {
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> map = new LinkedHashMap<>();
+        for (String book : List.of("Pinnacle", "bet365", "William Hill", "Unibet")) {
+            map.put(book, openingFromProbabilities(home, draw, away));
+        }
+        return map;
+    }
+    private static HeadToHeadOpeningOddsAnalyzer.OpeningOdds opening() {
+        return openingFromProbabilities("0.50", "0.25", "0.25");
+    }
+    private static HeadToHeadOpeningOddsAnalyzer.OpeningOdds openingFromProbabilities(
+            String home, String draw, String away) {
+        MathContext mc = MathContext.DECIMAL128;
+        Map<String, BigDecimal> odds = Map.of(
+                "1", BigDecimal.ONE.divide(new BigDecimal(home), mc),
+                "X", BigDecimal.ONE.divide(new BigDecimal(draw), mc),
+                "2", BigDecimal.ONE.divide(new BigDecimal(away), mc));
+        return new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(odds, true);
+    }
+}
