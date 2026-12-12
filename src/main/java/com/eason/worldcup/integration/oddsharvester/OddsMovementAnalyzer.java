@@ -97,6 +97,10 @@ public final class OddsMovementAnalyzer {
                 .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
                 .limit(2).toList();
         List<Bookmaker> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
+        long qualified = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
+        if (qualified < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, earliest, Map.of(),
+                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
+
         if (openers.size() < 2 || openers.get(0).direction() == null || openers.get(1).direction() == null) {
             return result(Status.DIRECTION_UNRESOLVED, null, evaluated, earliest, Map.of(),
                     "EARLIEST_TWO_OPENERS_HAVE_NO_UNIQUE_DIRECTION");
@@ -105,10 +109,6 @@ public final class OddsMovementAnalyzer {
             return result(Status.EARLIEST_OPENERS_CONFLICT, null, evaluated, earliest, Map.of(),
                     "EARLIEST_TWO_OPENERS_DISAGREE");
         }
-
-        long qualified = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
-        if (qualified < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, earliest, Map.of(),
-                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
 
         Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
         for (BookmakerEvaluation book : valid) {
