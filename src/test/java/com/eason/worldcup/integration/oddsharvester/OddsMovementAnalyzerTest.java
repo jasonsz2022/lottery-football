@@ -24,6 +24,15 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void discoversThreeQualifiedTargetBookmakersWithoutFixedProviderAllowlist() {
+        var result = analyzer.analyze(series(3, 10, 10, true));
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        assertEquals(List.of("Betclic", "Bets.io", "bwin"),
+                result.bookmakers().stream().map(OddsMovementAnalyzer.BookmakerEvaluation::bookmaker).toList());
+    }
+
+    @Test
     void rejectsSixOfTenNodesBecausePersistenceIsBelowSeventyPercent() {
         var result = analyzer.analyze(series(4, 10, 6, true));
         assertEquals(OddsMovementAnalyzer.Status.MOVEMENT_NOT_QUALIFIED, result.status());
@@ -67,7 +76,7 @@ class OddsMovementAnalyzerTest {
     @Test
     void refusesToInventDirectionWhenTwoOutcomesShareTheLargestRelativeMovement() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
-        var names = OddsMovementAnalyzer.Bookmaker.values();
+        var names = List.of("Betclic", "Bets.io", "bwin", "Unibet");
         for (int b = 0; b < 4; b++) {
             books.add(new OddsMovementAnalyzer.BookmakerSeries(names[b], true,
                     Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
@@ -81,7 +90,7 @@ class OddsMovementAnalyzerTest {
     @Test
     void choosesDirectionByMaximumRelativeChangeRatherThanAbsoluteProbabilityPoints() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
-        for (var bookmaker : OddsMovementAnalyzer.Bookmaker.values()) {
+        for (var bookmaker : List.of("Betclic", "Bets.io", "bwin", "Unibet")) {
             List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
             for (int n = 0; n < 10; n++) {
                 nodes.add(new OddsMovementAnalyzer.Observation(
@@ -141,7 +150,7 @@ class OddsMovementAnalyzerTest {
     @Test
     void directionUsesOnlyOutcomesThatPassTheSeventyPercentPersistenceGate() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
-        for (var bookmaker : OddsMovementAnalyzer.Bookmaker.values()) {
+        for (var bookmaker : List.of("Betclic", "Bets.io", "bwin", "Unibet")) {
             List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
             for (int n = 0; n < 10; n++) {
                 Map<String, BigDecimal> odds;
@@ -187,7 +196,7 @@ class OddsMovementAnalyzerTest {
     private static List<OddsMovementAnalyzer.BookmakerSeries> series(
             int count, int nodes, int changedNodes, boolean verified) {
         List<OddsMovementAnalyzer.BookmakerSeries> result = new ArrayList<>();
-        var names = OddsMovementAnalyzer.Bookmaker.values();
+        var names = List.of("Betclic", "Bets.io", "bwin", "Unibet");
         for (int b = 0; b < count; b++) {
             List<OddsMovementAnalyzer.Observation> observations = new ArrayList<>();
             for (int n = 0; n < nodes; n++) {
