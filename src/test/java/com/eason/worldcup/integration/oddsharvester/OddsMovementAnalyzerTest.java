@@ -79,6 +79,44 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void choosesDirectionByMaximumRelativeChangeRatherThanAbsoluteProbabilityPoints() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
+        for (var bookmaker : OddsMovementAnalyzer.Bookmaker.values()) {
+            List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
+            for (int n = 0; n < 10; n++) {
+                nodes.add(new OddsMovementAnalyzer.Observation(
+                        Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L),
+                        oddsFromProbabilities("0.13", "0.51", "0.36")));
+            }
+            books.add(new OddsMovementAnalyzer.BookmakerSeries(bookmaker, true,
+                    Instant.parse("2026-01-01T00:00:00Z"),
+                    oddsFromProbabilities("0.10", "0.45", "0.45"), nodes));
+        }
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(OddsMovementAnalyzer.Direction.HOME, result.direction());
+    }
+
+    @Test
+    void rejectsAmbiguousTieAtSecondQualifiedOpeningTime() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        for (int i = 0; i < books.size(); i++) {
+            var book = books.get(i);
+            Instant opening = switch (i) {
+                case 0 -> Instant.parse("2026-01-01T00:00:00Z");
+                case 1, 2 -> Instant.parse("2026-01-01T00:01:00Z");
+                default -> Instant.parse("2026-01-01T00:02:00Z");
+            };
+            books.set(i, new OddsMovementAnalyzer.BookmakerSeries(book.bookmaker(), true,
+                    opening, book.openingOdds(), book.observations()));
+        }
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, result.status());
+        assertEquals("TIED_OPENING_TIME_AT_SECOND_QUALIFIED_OPENER", result.reason());
+        assertTrue(result.earliestTwo().isEmpty());
+    }
+
+    @Test
     void deduplicatesCaptureTimesAndExcludesPreOpeningAndUntimestampedNodes() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 7, true));
         for (int i = 0; i < books.size(); i++) {
@@ -165,6 +203,12 @@ class OddsMovementAnalyzerTest {
                     Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")), observations));
         }
         return result;
+    }
+
+    private static Map<String, BigDecimal> oddsFromProbabilities(String home, String draw, String away) {
+        return Map.of("1", BigDecimal.ONE.divide(bd(home), java.math.MathContext.DECIMAL128),
+                "X", BigDecimal.ONE.divide(bd(draw), java.math.MathContext.DECIMAL128),
+                "2", BigDecimal.ONE.divide(bd(away), java.math.MathContext.DECIMAL128));
     }
 
     private static BigDecimal bd(String value) { return new BigDecimal(value); }
