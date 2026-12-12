@@ -1,0 +1,180 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Conservative, offline H2H opening-price comparison. The caller must supply
+ * explicit competition/fixture identities; team-name similarity is never used
+ * to invent missing IDs. No production integration is provided.
+ */
+public final class HeadToHeadOpeningOddsAnalyzer {
+    private static final MathContext MC = MathContext.DECIMAL128;
+    private static final BigDecimal STRICT_FIVE_PERCENT = new BigDecimal("0.05");
+    private static final List<String> OUTCOMES = List.of("1", "X", "2");
+
+    public enum Classification { H1, H2, H4, H3 }
+    public enum Status {
+        QUALIFIED, INSUFFICIENT_HISTORICAL_DATA, NO_MATCHING_HEAD_TO_HEAD,
+        INSUFFICIENT_BOOKMAKER_ODDS, DIRECTION_SPLIT
+    }
+    public enum Direction { HOME, AWAY }
+
+    public record OpeningOdds(Map<String, BigDecimal> odds, boolean openingTimeVerified) {
+        public OpeningOdds { odds = odds == null ? Map.of() : Map.copyOf(odds); }
+    }
+
+    public record Fixture(
+            String fixtureId, String competitionId, LocalDate date,
+            String homeTeamId, String awayTeamId, Integer homeScore, Integer awayScore,
+            Map<String, OpeningOdds> bookmakerOpenings) {
+        public Fixture {
+            bookmakerOpenings = bookmakerOpenings == null ? Map.of() : Map.copyOf(bookmakerOpenings);
+        }
+    }
+
+    public record BookmakerComparison(String bookmaker, boolean similar,
+                                      BigDecimal homeProbabilityDifference,
+                                      BigDecimal awayProbabilityDifference,
+                                      String reason) { }
+
+    public record Evaluation(Status status, Classification classification,
+                             Fixture historicalBaseline, Direction direction,
+                             List<BookmakerComparison> comparisons,
+                             Map<Direction, Integer> votes, String reason) {
+        public Evaluation {
+            comparisons = List.copyOf(comparisons);
+            votes = Map.copyOf(votes);
+        }
+    }
+
+    /**
+     * history must contain all known prior direct meetings in the 24-month
+     * window, in either venue orientation, so H4's intervening count is auditable.
+     */
+    public Evaluation analyze(Fixture current, List<Fixture> history) {
+        if (current == null || current.fixtureId() == null || current.fixtureId().isBlank()
+                || current.competitionId() == null || current.competitionId().isBlank()
+                || current.date() == null || blank(current.homeTeamId()) || blank(current.awayTeamId())) {
+            return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "CURRENT_FIXTURE_IDENTITY_INCOMPLETE");
+        }
+        if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
+
+        LocalDate from = current.date().minusMonths(24);
+        List<Fixture> pairHistory = history.stream().filter(f -> f != null
+                        && f.date() != null && !f.date().isBefore(from) && f.date().isBefore(current.date())
+                        && current.competitionId().equals(f.competitionId())
+                        && samePair(current, f))
+                .sorted(Comparator.comparing(Fixture::date)).toList();
+        if (pairHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
+                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_24_MONTHS");
+
+        List<Fixture> sameOrientation = pairHistory.stream()
+                .filter(f -> current.homeTeamId().equals(f.homeTeamId())
+                        && current.awayTeamId().equals(f.awayTeamId())).toList();
+        if (sameOrientation.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
+                "NO_SAME_HOME_AWAY_ORDER_HISTORY");
+        Fixture baseline = sameOrientation.get(sameOrientation.size() - 1);
+        if (blank(baseline.fixtureId()) || baseline.homeScore() == null || baseline.awayScore() == null) {
+            return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "LATEST_SAME_ORDER_FIXTURE_ID_OR_RESULT_MISSING");
+        }
+
+        List<Fixture> between = pairHistory.stream().filter(f -> f.date().isAfter(baseline.date())).toList();
+        Classification classification = classify(baseline, between);
+        if (classification == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                "HISTORICAL_SEQUENCE_DOES_NOT_SUPPORT_A_CONFIRMED_CLASSIFICATION");
+
+        List<BookmakerComparison> comparisons = new ArrayList<>();
+        Map<Direction, Integer> votes = new LinkedHashMap<>();
+        int complete = 0;
+        for (String bookmaker : List.of("Pinnacle", "bet365", "William Hill", "Unibet")) {
+            OpeningOdds oldOdds = baseline.bookmakerOpenings().get(bookmaker);
+            OpeningOdds newOdds = current.bookmakerOpenings().get(bookmaker);
+            if (oldOdds == null || newOdds == null || !oldOdds.openingTimeVerified()
+                    || !newOdds.openingTimeVerified()) {
+                comparisons.add(new BookmakerComparison(bookmaker, false, null, null,
+                        "OPENING_ODDS_OR_VERIFIED_OPENING_TIME_MISSING"));
+                continue;
+            }
+            Map<String, BigDecimal> oldP = probabilities(oldOdds.odds());
+            Map<String, BigDecimal> newP = probabilities(newOdds.odds());
+            if (oldP.isEmpty() || newP.isEmpty()) {
+                comparisons.add(new BookmakerComparison(bookmaker, false, null, null, "INVALID_1X2_OPENING_ODDS"));
+                continue;
+            }
+            BigDecimal homeDiff = oldP.get("1").subtract(newP.get("1")).abs();
+            BigDecimal awayDiff = oldP.get("2").subtract(newP.get("2")).abs();
+            boolean similar = homeDiff.compareTo(STRICT_FIVE_PERCENT) < 0
+                    && awayDiff.compareTo(STRICT_FIVE_PERCENT) < 0;
+            comparisons.add(new BookmakerComparison(bookmaker, similar, homeDiff, awayDiff,
+                    similar ? "BOTH_HOME_AND_AWAY_DIFFERENCES_STRICTLY_BELOW_5_PERCENT"
+                            : "OPENING_PROBABILITY_DIFFERENCE_NOT_BELOW_5_PERCENT"));
+            complete++;
+            if (similar) {
+                // A qualifying bookmaker supports the shared historical price profile;
+                // direction is assigned only when one side's match probability is
+                // strictly larger in both fixtures. Ties remain non-votes.
+                int oldSide = oldP.get("1").compareTo(oldP.get("2"));
+                int newSide = newP.get("1").compareTo(newP.get("2"));
+                if (oldSide > 0 && newSide > 0) votes.merge(Direction.HOME, 1, Integer::sum);
+                else if (oldSide < 0 && newSide < 0) votes.merge(Direction.AWAY, 1, Integer::sum);
+            }
+        }
+        if (complete < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
+                null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_HAVE_VERIFIED_OPENING_ODDS");
+        Direction direction = votes.entrySet().stream().filter(e -> e.getValue() >= 3)
+                .map(Map.Entry::getKey).findFirst().orElse(null);
+        if (direction == null) return new Evaluation(Status.DIRECTION_SPLIT, null, baseline,
+                null, comparisons, votes, "NO_SINGLE_DIRECTION_HAS_AT_LEAST_THREE_BOOKMAKER_VOTES");
+        long similarCount = comparisons.stream().filter(BookmakerComparison::similar).count();
+        if (similarCount < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
+                direction, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_MEET_BOTH_STRICT_SIMILARITY_TESTS");
+        return new Evaluation(Status.QUALIFIED, classification, baseline, direction,
+                comparisons, votes, "HISTORICAL_IDENTITY_ODDS_AND_DIRECTION_THRESHOLDS_SATISFIED");
+    }
+
+    private static Classification classify(Fixture baseline, List<Fixture> between) {
+        boolean baselineDraw = baseline.homeScore().equals(baseline.awayScore());
+        if (baselineDraw) return Classification.H1;
+        if (between.isEmpty()) return Classification.H2;
+        if (between.size() <= 2 && between.stream().anyMatch(f -> f.homeScore() != null
+                && f.awayScore() != null && (f.homeScore().equals(f.awayScore())
+                || winner(f) != winner(baseline)))) return Classification.H4;
+        Fixture latest = between.get(between.size() - 1);
+        return latest.homeScore() != null && latest.awayScore() != null
+                && winner(latest) == winner(baseline) ? Classification.H3 : null;
+    }
+
+    private static int winner(Fixture f) {
+        return Integer.compare(f.homeScore(), f.awayScore());
+    }
+    private static boolean samePair(Fixture a, Fixture b) {
+        return (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId()))
+                || (a.homeTeamId().equals(b.awayTeamId()) && a.awayTeamId().equals(b.homeTeamId()));
+    }
+    private static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    private static Map<String, BigDecimal> probabilities(Map<String, BigDecimal> odds) {
+        if (odds == null || !odds.keySet().containsAll(OUTCOMES)) return Map.of();
+        BigDecimal sum = BigDecimal.ZERO;
+        for (String key : OUTCOMES) {
+            BigDecimal odd = odds.get(key);
+            if (odd == null || odd.compareTo(BigDecimal.ONE) <= 0) return Map.of();
+            sum = sum.add(BigDecimal.ONE.divide(odd, MC));
+        }
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
+        for (String key : OUTCOMES) result.put(key,
+                BigDecimal.ONE.divide(odds.get(key), MC).divide(sum, MC));
+        return Map.copyOf(result);
+    }
+
+    private static Evaluation empty(Status status, String reason) {
+        return new Evaluation(status, null, null, null, List.of(), Map.of(), reason);
+    }
+}
