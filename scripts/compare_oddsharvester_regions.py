@@ -94,14 +94,18 @@ def prepare(args: argparse.Namespace) -> None:
     }, ensure_ascii=False, indent=2))
 
 
-def summarize(path: Path) -> dict:
+def summarize(path: Path, include_match_keys: set[str] | None = None) -> dict:
     matches = load_array(path)
     bookies = defaultdict(lambda: {"rows": 0, "complete_1x2_rows": 0, "matches": set()})
     valid_match_keys = set()
+    included_matches = 0
     for match in matches:
         if not isinstance(match, dict):
             continue
         key = match_key(match)
+        if include_match_keys is not None and key not in include_match_keys:
+            continue
+        included_matches += 1
         if key:
             valid_match_keys.add(key)
         market = match.get("1x2_market")
@@ -145,6 +149,7 @@ def summarize(path: Path) -> dict:
         }
     return {
         "matches_returned": len(matches),
+        "matches_in_comparison": included_matches,
         "matches_with_identity": len(valid_match_keys),
         "bookmaker_rows": sum(b["rows"] for b in serialized),
         "complete_1x2_rows": sum(b["complete_1x2_rows"] for b in serialized),
@@ -155,9 +160,14 @@ def summarize(path: Path) -> dict:
 
 
 def report(args: argparse.Namespace) -> None:
-    default = summarize(Path(args.default_json))
-    regional = summarize(Path(args.regional_json))
-    common = sorted(set(default["match_keys"]) & set(regional["match_keys"]))
+    default_raw = summarize(Path(args.default_json))
+    regional_raw = summarize(Path(args.regional_json))
+    common = sorted(set(default_raw["match_keys"]) & set(regional_raw["match_keys"]))
+    common_set = set(common)
+    # Compare bookmaker rows only on fixtures that succeeded on BOTH hosts.
+    default = summarize(Path(args.default_json), common_set)
+    regional = summarize(Path(args.regional_json), common_set)
+    comparison_status = "COMPARABLE" if common else "INCONCLUSIVE_NO_COMMON_FIXTURES"
     all_names = sorted(
         {b["bookmaker"] for b in default["bookmakers"]}
         | {b["bookmaker"] for b in regional["bookmakers"]},
@@ -171,6 +181,8 @@ def report(args: argparse.Namespace) -> None:
         f"- Fixture date: {args.date}",
         f"- Identical match URLs selected: {args.selected_matches}",
         f"- Same fixtures present in both result sets: {len(common)}",
+        f"- Comparison status: {comparison_status}",
+        "- All bookmaker coverage counts below are restricted to common fixtures only.",
         "- Default: www.oddsportal.com (en-US / Europe-London)",
         "- Regional: www.centroquote.it (it-IT / Europe-Rome)",
         "- Market: pre-match 1X2 only; bookmaker filter: all",
@@ -182,8 +194,9 @@ def report(args: argparse.Namespace) -> None:
         "",
         "| Metric | Default | Regional mirror |",
         "|---|---:|---:|",
-        f"| Matches returned | {default['matches_returned']} | {regional['matches_returned']} |",
-        f"| Matches with identity | {default['matches_with_identity']} | {regional['matches_with_identity']} |",
+        f"| Matches returned (raw) | {default_raw['matches_returned']} | {regional_raw['matches_returned']} |",
+        f"| Matches in common-fixture comparison | {default['matches_in_comparison']} | {regional['matches_in_comparison']} |",
+        f"| Matches with identity in comparison | {default['matches_with_identity']} | {regional['matches_with_identity']} |",
         f"| Bookmaker rows | {default['bookmaker_rows']} | {regional['bookmaker_rows']} |",
         f"| Complete valid 1X2 rows | {default['complete_1x2_rows']} | {regional['complete_1x2_rows']} |",
         f"| Unique bookmakers | {len(default['bookmakers'])} | {len(regional['bookmakers'])} |",
@@ -217,6 +230,7 @@ def report(args: argparse.Namespace) -> None:
         "",
         "- Counts are descriptive for this small fixture sample, not season-level bookmaker rankings.",
         "- A complete 1X2 row requires valid decimal prices for 1, X and 2, each greater than 1.00.",
+        "- If common-fixture count is zero, no regional coverage conclusion is possible; all comparison counts are intentionally zeroed.",
         "- No bookmaker is treated as absent from a market beyond this sample.",
         "- If the two runs return different fixtures, compare only the common-fixture count before attributing coverage differences to the mirror.",
         "",
@@ -226,7 +240,10 @@ def report(args: argparse.Namespace) -> None:
     payload = {
         "date": args.date,
         "selected_matches": args.selected_matches,
+        "comparison_status": comparison_status,
         "common_matches": len(common),
+        "default_raw_matches": default_raw["matches_returned"],
+        "regional_raw_matches": regional_raw["matches_returned"],
         "default": {k: v for k, v in default.items() if k != "match_keys"},
         "regional": {k: v for k, v in regional.items() if k != "match_keys"},
     }
