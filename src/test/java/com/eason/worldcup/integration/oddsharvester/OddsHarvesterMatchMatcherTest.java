@@ -3,6 +3,7 @@ package com.eason.worldcup.integration.oddsharvester;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch;
 import com.eason.worldcup.model.Competition;
 import com.eason.worldcup.model.MatchSchedule;
+import com.eason.worldcup.util.ClubTeamNameTranslator;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -89,6 +90,9 @@ class OddsHarvesterMatchMatcherTest {
 
     @Test
     void matchesKnownTeamAliasThroughExistingTranslationMapping() {
+        assertEquals(ClubTeamNameTranslator.translate("Manchester City"),
+                ClubTeamNameTranslator.translate("Man City"),
+                "Man City and Manchester City must resolve to the same standard team name");
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Man City", "Chelsea"),
                 List.of(schedule("APP-ALIAS", "2026-01-04",
