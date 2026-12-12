@@ -26,7 +26,7 @@ public final class OddsMovementAnalyzer {
     public enum Direction { HOME, DRAW, AWAY }
     public enum Status {
         QUALIFIED, INSUFFICIENT_DATA, OPENING_TIME_UNVERIFIED,
-        MOVEMENT_NOT_QUALIFIED, EARLIEST_OPENERS_CONFLICT, DIRECTION_SPLIT
+        MOVEMENT_NOT_QUALIFIED, EARLIEST_OPENERS_CONFLICT, DIRECTION_SPLIT, DIRECTION_UNRESOLVED
     }
 
     public record Observation(Instant capturedAt, Map<String, BigDecimal> odds) {
@@ -97,7 +97,11 @@ public final class OddsMovementAnalyzer {
                 .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
                 .limit(2).toList();
         List<Bookmaker> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
-        if (openers.size() < 2 || openers.get(0).direction() != openers.get(1).direction()) {
+        if (openers.size() < 2 || openers.get(0).direction() == null || openers.get(1).direction() == null) {
+            return result(Status.DIRECTION_UNRESOLVED, null, evaluated, earliest, Map.of(),
+                    "EARLIEST_TWO_OPENERS_HAVE_NO_UNIQUE_DIRECTION");
+        }
+        if (openers.get(0).direction() != openers.get(1).direction()) {
             return result(Status.EARLIEST_OPENERS_CONFLICT, null, evaluated, earliest, Map.of(),
                     "EARLIEST_TWO_OPENERS_DISAGREE");
         }
@@ -107,7 +111,9 @@ public final class OddsMovementAnalyzer {
                 "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
 
         Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
-        for (BookmakerEvaluation book : valid) votes.merge(book.direction(), 1, Integer::sum);
+        for (BookmakerEvaluation book : valid) {
+            if (book.direction() != null) votes.merge(book.direction(), 1, Integer::sum);
+        }
         Direction winner = votes.entrySet().stream().max(Map.Entry.comparingByValue())
                 .filter(e -> e.getValue() >= 3).map(Map.Entry::getKey).orElse(null);
         if (winner == null) return result(Status.DIRECTION_SPLIT, null, evaluated, earliest, votes,
@@ -153,12 +159,15 @@ public final class OddsMovementAnalyzer {
             persistence.add(new OutcomePersistence(outcome, validNodes.size(), changed, ratio, passed));
         }
 
-        String strongest = OUTCOMES.stream()
-                .max(Comparator.comparing(maximumAbsoluteChanges::get)).orElseThrow();
-        Direction direction = direction(strongest);
+        BigDecimal maximum = maximumAbsoluteChanges.values().stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+        List<String> strongest = OUTCOMES.stream()
+                .filter(outcome -> maximumAbsoluteChanges.get(outcome).compareTo(maximum) == 0).toList();
+        Direction direction = strongest.size() == 1 ? direction(strongest.get(0)) : null;
         boolean qualified = passedOutcomes >= 2;
+        String reason = !qualified ? "FEWER_THAN_TWO_OUTCOMES_MEET_70_PERCENT"
+                : direction == null ? "NO_UNIQUE_MAXIMUM_PROBABILITY_MOVEMENT" : "QUALIFIED";
         return new BookmakerEvaluation(series.bookmaker(), true, qualified, direction, persistence,
-                qualified ? "QUALIFIED" : "FEWER_THAN_TWO_OUTCOMES_MEET_70_PERCENT", series.actualOpeningAt());
+                reason, series.actualOpeningAt());
     }
 
     private static Map<String, BigDecimal> probabilities(Map<String, BigDecimal> odds) {
