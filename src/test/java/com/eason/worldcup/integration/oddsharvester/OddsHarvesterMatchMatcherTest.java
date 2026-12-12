@@ -83,8 +83,20 @@ class OddsHarvesterMatchMatcherTest {
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Manchester City", "Chelsea"), List.of(early, late));
 
-        assertEquals(OddsHarvesterMatchMatcher.Status.AMBIGUOUS, result.status());
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
         assertNull(result.applicationMatchId());
+    }
+
+    @Test
+    void rejectsSingleCandidateWhenKickoffTimeConflicts() {
+        MatchSchedule schedule = schedule("APP-TIME-MISMATCH", "2026-01-04",
+                "Manchester City", "Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(12, 0));
+        var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"), List.of(schedule));
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+        assertNull(result.applicationMatchId());
+        assertEquals("KICKOFF_TIME_MISMATCH_FOR_DATE_AND_HOME_AWAY_TEAMS", result.reason());
     }
 
     @Test
