@@ -177,7 +177,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
             Map<String, BigDecimal> oldP = probabilities(oldOdds.odds());
             Map<String, BigDecimal> newP = probabilities(newOdds.odds());
             if (oldP.isEmpty() || newP.isEmpty()) {
-                comparisons.add(new BookmakerComparison(bookmaker, false, null, null, "INVALID_1X2_OPENING_ODDS"));
+                comparisons.add(new BookmakerComparison(displayName, false, null, null, "INVALID_1X2_OPENING_ODDS"));
                 continue;
             }
             BigDecimal homeDiff = oldP.get("1").subtract(newP.get("1")).abs();
@@ -191,7 +191,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                 else if (favorite < 0) vote = Direction.AWAY;
                 if (vote != null) votes.merge(vote, 1, Integer::sum);
             }
-            comparisons.add(new BookmakerComparison(bookmaker, similar, homeDiff, awayDiff,
+            comparisons.add(new BookmakerComparison(displayName, similar, homeDiff, awayDiff,
                     !similar ? "OPENING_PROBABILITY_DIFFERENCE_NOT_BELOW_5_PERCENT"
                             : vote == null ? "HOME_AWAY_OPENING_PROBABILITIES_TIED_NO_DIRECTION_VOTE"
                             : "BOTH_HOME_AND_AWAY_DIFFERENCES_STRICTLY_BELOW_5_PERCENT"));
