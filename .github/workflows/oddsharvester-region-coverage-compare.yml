@@ -7,15 +7,11 @@ on:
     paths:
       - .github/workflows/oddsharvester-region-coverage-compare.yml
       - scripts/compare_oddsharvester_regions.py
+      - tests/fixtures/oddsharvester-region-comparison-historical-20261211.json
   workflow_dispatch:
     inputs:
-      date:
-        description: UTC listing date (YYYYMMDD); leave blank for today
-        required: false
-        type: string
-        default: ""
       max_matches:
-        description: Maximum identical fixtures to compare
+        description: Maximum identical historical fixtures to compare
         required: false
         type: number
         default: 5
@@ -29,11 +25,10 @@ concurrency:
 
 jobs:
   compare-regional-coverage:
-    name: Compare default and Italy regional mirror on identical fixtures
+    name: Compare default and Italy mirror on identical historical fixtures
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      RUN_DATE_INPUT: ${{ github.event.inputs.date || '' }}
       MAX_MATCHES: ${{ github.event.inputs.max_matches || 5 }}
     steps:
       - name: Checkout lottery-football
@@ -68,66 +63,23 @@ jobs:
         working-directory: vendor/oddsharvester
         run: uv run playwright install --with-deps chromium
 
-      - name: Resolve date and collect a small fixture list
+      - name: Load previously verified historical fixtures
         id: fixtures
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p target/oddsharvester-region-comparison
-          if [[ -n "$RUN_DATE_INPUT" ]]; then
-            if [[ ! "$RUN_DATE_INPUT" =~ ^[0-9]{8}$ ]]; then
-              echo "date must use YYYYMMDD" >&2
-              exit 2
-            fi
-            START_DATE="$RUN_DATE_INPUT"
-            MAX_DAY_OFFSET=0
-          else
-            START_DATE="$(date -u +%Y%m%d)"
-            MAX_DAY_OFFSET=2
-          fi
-
-          FOUND_FIXTURES=false
-          for OFFSET in $(seq 0 "$MAX_DAY_OFFSET"); do
-            RUN_DATE="$(date -u -d "${START_DATE} +${OFFSET} day" +%Y%m%d)"
-            CANDIDATE_FILE="target/oddsharvester-region-comparison/fixture-list-${RUN_DATE}.json"
-            echo "Checking upcoming fixture date: $RUN_DATE"
-            set +e
-            uv run --project vendor/oddsharvester oddsharvester upcoming \
-              --sport football --date "$RUN_DATE" --links-only \
-              --headless --timezone Europe/London --request-delay 1 --concurrency 1 \
-              --format json --output "$CANDIDATE_FILE"
-            SCRAPE_STATUS=$?
-            set -e
-
-            if [[ "$SCRAPE_STATUS" -eq 0 ]] && python - "$CANDIDATE_FILE" <<'PY'
-          import json, pathlib, sys
-          path = pathlib.Path(sys.argv[1])
-          try:
-              value = json.loads(path.read_text(encoding="utf-8-sig"))
-              ok = isinstance(value, list) and len(value) > 0
-          except (OSError, json.JSONDecodeError):
-              ok = False
-          raise SystemExit(0 if ok else 1)
-          PY
-            then
-              cp "$CANDIDATE_FILE" target/oddsharvester-region-comparison/fixture-list.json
-              echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
-              FOUND_FIXTURES=true
-              break
-            fi
-          done
-
-          if [[ "$FOUND_FIXTURES" != "true" ]]; then
-            echo "No upcoming football fixtures found in the selected date window." >&2
-            exit 1
-          fi
+          cp tests/fixtures/oddsharvester-region-comparison-historical-20261211.json target/oddsharvester-region-comparison/fixture-list.json
+          echo "run_date=Historical sample from successful 2026-12-11 UTC collection" >> "$GITHUB_OUTPUT"
+          echo "Loaded five fixture URLs recovered from the successful live-collection job logs."
+          cat target/oddsharvester-region-comparison/fixture-list.json
 
       - name: Prepare identical default and regional match URL lists
         id: prepare
         run: |
           set -euo pipefail
-          if [[ "$MAX_MATCHES" -lt 1 || "$MAX_MATCHES" -gt 10 ]]; then
-            echo "max_matches must be between 1 and 10" >&2
+          if [[ "$MAX_MATCHES" -lt 1 || "$MAX_MATCHES" -gt 5 ]]; then
+            echo "max_matches must be between 1 and 5 for this fixed historical sample" >&2
             exit 2
           fi
           python scripts/compare_oddsharvester_regions.py prepare \
