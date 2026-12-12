@@ -57,23 +57,23 @@ class OddsMovementAnalyzerTest {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
         var fourth = books.get(3);
         books.set(3, new OddsMovementAnalyzer.BookmakerSeries(fourth.bookmaker(), true,
-                Instant.parse("2026-01-01T00:00:00Z"), fourth.openingOdds(),
+                Instant.parse("2026-01-01T00:00:30Z"), fourth.openingOdds(),
                 List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
-                        Map.of("1", bd("3.5"), "X", bd("3.5"), "2", bd("2.5"))))));
+                        oddsFromProbabilities("0.30", "0.50", "0.20")))));
         var result = analyzer.analyze(books);
         assertEquals(OddsMovementAnalyzer.Status.EARLIEST_OPENERS_CONFLICT, result.status());
     }
 
     @Test
-    void refusesToInventDirectionWhenTwoOutcomesShareTheLargestAbsoluteMovement() {
+    void refusesToInventDirectionWhenTwoOutcomesShareTheLargestRelativeMovement() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
         var names = OddsMovementAnalyzer.Bookmaker.values();
         for (int b = 0; b < 4; b++) {
             books.add(new OddsMovementAnalyzer.BookmakerSeries(names[b], true,
                     Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
-                    Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")),
+                    oddsFromProbabilities("0.40", "0.25", "0.35"),
                     List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
-                            Map.of("1", bd("4"), "X", bd("4"), "2", bd("2"))))));
+                            oddsFromProbabilities("0.52", "0.235", "0.245")))));
         }
         assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, analyzer.analyze(books).status());
     }
@@ -152,7 +152,7 @@ class OddsMovementAnalyzerTest {
                         Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L), odds));
             }
             books.add(new OddsMovementAnalyzer.BookmakerSeries(bookmaker, true,
-                    Instant.parse("2026-01-01T00:00:00Z"), 
+                    Instant.parse("2026-01-01T00:00:00Z").plusSeconds(books.size() * 60L),
                     Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")), nodes));
         }
         var result = analyzer.analyze(books);
