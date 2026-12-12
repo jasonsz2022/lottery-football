@@ -3,12 +3,14 @@ name: OddsHarvester live candidate odds integration
 on:
   push:
     branches:
-      - feature/oddsharvester-live-adapter-20261211
+      - review/oddsharvester-adapter-v1-20261212
     paths:
       - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
+      - scripts/oddsharvester_league_coverage.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - tests/test_oddsharvester_league_coverage.py
   pull_request:
     branches:
       - main
@@ -79,6 +81,14 @@ jobs:
         run: |
           python scripts/validate_oddsharvester_upcoming.py \
             target/oddsharvester-live-adapter/upcoming.json
+
+      - name: Generate league-level bookmaker coverage report
+        run: |
+          python scripts/oddsharvester_league_coverage.py \\
+            target/oddsharvester-live-adapter/upcoming.json \\
+            --output-json target/oddsharvester-live-adapter/league-coverage.json \\
+            --output-md target/oddsharvester-live-adapter/league-coverage.md \\
+            --github-summary "$GITHUB_STEP_SUMMARY"
 
       - name: Run Java adapter tests against real collected JSON
         run: |
