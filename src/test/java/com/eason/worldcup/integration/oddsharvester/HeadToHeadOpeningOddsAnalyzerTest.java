@@ -207,6 +207,26 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
+    void reusedFixtureIdAcrossDifferentTeamPairsIsRejectedBeforePairFiltering() {
+        var matching = history("reused-id", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var unrelated = history("reused-id", "LEAGUE-1", LocalDate.of(2026, 6, 1),
+                "C", "D", 1, 0, openings());
+        var result = analyzer.analyze(current(), List.of(matching, unrelated));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("FIXTURE_ID_REUSED_FOR_DIFFERENT_COMPOSITE_IDENTITIES", result.reason());
+    }
+
+    @Test
+    void missingHistoricalCompetitionIdIsRejectedRatherThanSilentlySkipped() {
+        var missingCompetition = history("old-x", "", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var result = analyzer.analyze(current(), List.of(missingCompetition));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("HISTORICAL_COMPETITION_ID_MISSING", result.reason());
+    }
+
+    @Test
     void missingHistoricalTeamIdOrDateReturnsInsufficientData() {
         var missingTeam = history("old-x", "LEAGUE-1", LocalDate.of(2026, 5, 1),
                 null, "B", 2, 1, openings());
