@@ -6,6 +6,7 @@ import com.eason.worldcup.util.ClubTeamNameTranslator;
 
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +48,9 @@ public final class OddsHarvesterMatchMatcher {
                     List.of(), "SOURCE_TEAM_NAME_MISSING");
         }
 
+        LocalTime sourceKickoff = parseKickoffTime(source.kickoffRaw());
         List<String> candidates = new ArrayList<>();
+        boolean kickoffTimeMismatch = false;
         if (schedules != null) {
             for (MatchSchedule schedule : schedules) {
                 if (schedule == null || schedule.getMatchDate() == null
@@ -56,6 +59,11 @@ public final class OddsHarvesterMatchMatcher {
                 }
                 if (sameTeam(home, schedule.getHomeTeamEn(), schedule.getHomeTeamCn())
                         && sameTeam(away, schedule.getAwayTeamEn(), schedule.getAwayTeamCn())) {
+                    if (schedule.getKickoffTime() != null && sourceKickoff != null
+                            && !schedule.getKickoffTime().equals(sourceKickoff)) {
+                        kickoffTimeMismatch = true;
+                        continue;
+                    }
                     if (schedule.getMatchId() != null && !schedule.getMatchId().isBlank()) {
                         candidates.add(schedule.getMatchId());
                     }
@@ -71,7 +79,9 @@ public final class OddsHarvesterMatchMatcher {
                     candidates, "MULTIPLE_SCHEDULES_MATCH_EXACT_DATE_AND_TEAMS");
         }
         return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
-                List.of(), "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
+                List.of(), kickoffTimeMismatch
+                        ? "KICKOFF_TIME_MISMATCH_FOR_DATE_AND_HOME_AWAY_TEAMS"
+                        : "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
     }
 
     private static boolean sameTeam(String sourceCanonical, String english, String chinese) {
@@ -98,6 +108,15 @@ public final class OddsHarvesterMatchMatcher {
                 .replaceAll("\\p{M}", "")
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private static LocalTime parseKickoffTime(String raw) {
+        if (raw == null || raw.length() < 16) return null;
+        try {
+            return LocalTime.parse(raw.trim().substring(11, 16));
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private static LocalDate parseDate(String raw) {
