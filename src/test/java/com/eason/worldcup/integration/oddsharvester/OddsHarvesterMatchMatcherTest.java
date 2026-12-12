@@ -1,0 +1,76 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch;
+import com.eason.worldcup.model.MatchSchedule;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class OddsHarvesterMatchMatcherTest {
+    private final OddsHarvesterMatchMatcher matcher = new OddsHarvesterMatchMatcher();
+
+    @Test
+    void matchesFixtureToApplicationIdWithoutReusingSourceId() {
+        EuropeanOddsMatch source = source("lMp9YMye", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea");
+        MatchSchedule schedule = schedule("APP-2026-001", "2026-01-04",
+                "Manchester City", "Chelsea");
+
+        var result = matcher.match(source, List.of(schedule));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
+        assertEquals("APP-2026-001", result.applicationMatchId());
+        assertNotEquals(source.sourceMatchId(), result.applicationMatchId());
+    }
+
+    @Test
+    void doesNotMatchReversedHomeAwayTeams() {
+        var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"),
+                List.of(schedule("APP-1", "2026-01-04", "Chelsea", "Manchester City")));
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+    }
+
+    @Test
+    void doesNotMatchDifferentDate() {
+        var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"),
+                List.of(schedule("APP-1", "2026-01-05", "Manchester City", "Chelsea")));
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+    }
+
+    @Test
+    void reportsAmbiguousWhenMoreThanOneScheduleMatches() {
+        var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"),
+                List.of(schedule("APP-1", "2026-01-04", "Manchester City", "Chelsea"),
+                        schedule("APP-2", "2026-01-04", "Manchester City", "Chelsea")));
+        assertEquals(OddsHarvesterMatchMatcher.Status.AMBIGUOUS, result.status());
+        assertNull(result.applicationMatchId());
+        assertEquals(2, result.candidateMatchIds().size());
+    }
+
+    @Test
+    void reportsInvalidSourceDateInsteadOfGuessing() {
+        var result = matcher.match(source("src", "not-a-date", "Manchester City", "Chelsea"),
+                List.of());
+        assertEquals(OddsHarvesterMatchMatcher.Status.INVALID_SOURCE_DATE, result.status());
+    }
+
+    private static EuropeanOddsMatch source(String id, String kickoff, String home, String away) {
+        return new EuropeanOddsMatch(id, "", "Premier League", "2025-2026",
+                home, away, kickoff, "", List.of(), "{}");
+    }
+
+    private static MatchSchedule schedule(String id, String date, String home, String away) {
+        MatchSchedule schedule = new MatchSchedule();
+        schedule.setMatchId(id);
+        schedule.setMatchDate(LocalDate.parse(date));
+        schedule.setHomeTeamEn(home);
+        schedule.setAwayTeamEn(away);
+        return schedule;
+    }
+}

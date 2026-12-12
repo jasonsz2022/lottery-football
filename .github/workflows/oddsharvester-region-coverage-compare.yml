@@ -1,0 +1,137 @@
+name: OddsHarvester regional bookmaker coverage comparison
+
+on:
+  push:
+    branches:
+      - review/oddsharvester-adapter-v1-20261212
+    paths:
+      - .github/workflows/oddsharvester-region-coverage-compare.yml
+      - scripts/compare_oddsharvester_regions.py
+      - tests/fixtures/oddsharvester-region-comparison-historical-20261211.json
+  workflow_dispatch:
+    inputs:
+      max_matches:
+        description: Maximum identical historical fixtures to compare
+        required: false
+        type: number
+        default: 5
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oddsharvester-region-coverage-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compare-regional-coverage:
+    name: Compare default and Italy mirror on identical historical fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MAX_MATCHES: ${{ github.event.inputs.max_matches || 5 }}
+    steps:
+      - name: Checkout lottery-football
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned OddsHarvester source
+        uses: actions/checkout@v4
+        with:
+          repository: jordantete/OddsHarvester
+          ref: 9ce345646026a0c1f0fd2d71f4b2396c4b107aca
+          path: vendor/oddsharvester
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: vendor/oddsharvester/uv.lock
+
+      - name: Install pinned OddsHarvester dependencies
+        working-directory: vendor/oddsharvester
+        run: uv sync --locked
+
+      - name: Install Chromium
+        working-directory: vendor/oddsharvester
+        run: uv run playwright install --with-deps chromium
+
+      - name: Load previously verified historical fixtures
+        id: fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/oddsharvester-region-comparison
+          cp tests/fixtures/oddsharvester-region-comparison-historical-20261211.json target/oddsharvester-region-comparison/fixture-list.json
+          echo "run_date=Historical sample from successful 2026-12-11 UTC collection" >> "$GITHUB_OUTPUT"
+          echo "Loaded five fixture URLs recovered from the successful live-collection job logs."
+          cat target/oddsharvester-region-comparison/fixture-list.json
+
+      - name: Prepare identical default and regional match URL lists
+        id: prepare
+        run: |
+          set -euo pipefail
+          if [[ "$MAX_MATCHES" -lt 1 || "$MAX_MATCHES" -gt 5 ]]; then
+            echo "max_matches must be between 1 and 5 for this fixed historical sample" >&2
+            exit 2
+          fi
+          python scripts/compare_oddsharvester_regions.py prepare \
+            --links target/oddsharvester-region-comparison/fixture-list.json \
+            --default-links target/oddsharvester-region-comparison/default-links.txt \
+            --regional-links target/oddsharvester-region-comparison/regional-links.txt \
+            --max-matches "$MAX_MATCHES"
+          COUNT="$(wc -l < target/oddsharvester-region-comparison/default-links.txt | tr -d ' ')"
+          echo "selected_matches=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Scrape identical fixtures on default OddsPortal domain
+        id: default_scrape
+        continue-on-error: true
+        run: |
+          uv run --project vendor/oddsharvester oddsharvester upcoming \
+            --sport football \
+            --match-links-file target/oddsharvester-region-comparison/default-links.txt \
+            --market 1x2 --bookies-filter all --headless \
+            --locale en-US --timezone Europe/London \
+            --request-delay 1 --concurrency 1 \
+            --format json --output target/oddsharvester-region-comparison/default.json
+
+      - name: Scrape identical fixtures on Italy regional mirror
+        id: regional_scrape
+        continue-on-error: true
+        run: |
+          uv run --project vendor/oddsharvester oddsharvester upcoming \
+            --sport football \
+            --match-links-file target/oddsharvester-region-comparison/regional-links.txt \
+            --market 1x2 --bookies-filter all --headless \
+            --base-url https://www.centroquote.it \
+            --locale it-IT --timezone Europe/Rome \
+            --request-delay 1 --concurrency 1 \
+            --format json --output target/oddsharvester-region-comparison/regional.json
+
+      - name: Generate bookmaker coverage comparison
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          python scripts/compare_oddsharvester_regions.py report \
+            --default-json target/oddsharvester-region-comparison/default.json \
+            --regional-json target/oddsharvester-region-comparison/regional.json \
+            --date "${{ steps.fixtures.outputs.run_date }}" \
+            --selected-matches "${{ steps.prepare.outputs.selected_matches }}" \
+            --output-md target/oddsharvester-region-comparison/report.md \
+            --output-json target/oddsharvester-region-comparison/report.json \
+            --github-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload raw inputs and comparison report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oddsharvester-region-coverage-comparison
+          path: target/oddsharvester-region-comparison/
+          if-no-files-found: warn
+          retention-days: 14

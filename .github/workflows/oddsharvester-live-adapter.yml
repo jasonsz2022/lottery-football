@@ -3,20 +3,11 @@ name: OddsHarvester live candidate odds integration
 on:
   push:
     branches:
-      - feature/oddsharvester-live-adapter-20261211
+      - review/oddsharvester-adapter-v1-20261212
     paths:
-      - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
+      - scripts/oddsharvester_league_coverage.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
-      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
-  pull_request:
-    branches:
-      - main
-    paths:
-      - .github/workflows/oddsharvester-live-adapter.yml
-      - scripts/validate_oddsharvester_upcoming.py
-      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
-      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
   workflow_dispatch:
 
 permissions:
@@ -70,15 +61,34 @@ jobs:
           set -euo pipefail
           mkdir -p target/oddsharvester-live-adapter
           RUN_DATE="$(date -u +%Y%m%d)"
+          set +e
           uv run --project vendor/oddsharvester oddsharvester upcoming \
             --sport football --date "$RUN_DATE" --market 1x2 \
             --headless --timezone Europe/London --request-delay 2 --concurrency 1 \
-            --format json --output target/oddsharvester-live-adapter/upcoming.json
+            --format json --output target/oddsharvester-live-adapter/upcoming.json \
+            > target/oddsharvester-live-adapter/collector.log 2>&1
+          collector_exit=$?
+          set -e
+          cat target/oddsharvester-live-adapter/collector.log
+          if [[ ! -s target/oddsharvester-live-adapter/upcoming.json ]]; then
+            printf '{"status":"COLLECTOR_FAILED_WITHOUT_JSON","collector_exit_code":%s,"run_date_utc":"%s"}\n' \
+              "$collector_exit" "$RUN_DATE" \
+              > target/oddsharvester-live-adapter/collection-status.json
+          fi
+          exit "$collector_exit"
 
       - name: Require actual candidate matches and valid bookmaker 1X2 prices
         run: |
           python scripts/validate_oddsharvester_upcoming.py \
             target/oddsharvester-live-adapter/upcoming.json
+
+      - name: Generate league-level bookmaker coverage report
+        run: |
+          python scripts/oddsharvester_league_coverage.py \
+            target/oddsharvester-live-adapter/upcoming.json \
+            --output-json target/oddsharvester-live-adapter/league-coverage.json \
+            --output-md target/oddsharvester-live-adapter/league-coverage.md
+          cat target/oddsharvester-live-adapter/league-coverage.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Java adapter tests against real collected JSON
         run: |
