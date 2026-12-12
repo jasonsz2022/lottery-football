@@ -92,7 +92,7 @@ class OddsHarvesterMatchMatcherTest {
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Man City", "Chelsea"),
                 List.of(schedule("APP-ALIAS", "2026-01-04",
-                        "Manchester City", "Chelsea")));
+                        "曼彻斯特城", "Chelsea")));
 
         assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
         assertEquals("APP-ALIAS", result.applicationMatchId());
