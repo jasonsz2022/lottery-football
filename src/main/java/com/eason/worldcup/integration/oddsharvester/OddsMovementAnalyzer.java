@@ -5,6 +5,7 @@ import java.math.MathContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,7 +131,7 @@ public final class OddsMovementAnalyzer {
         Direction winner = votes.entrySet().stream().max(Map.Entry.comparingByValue())
                 .filter(e -> e.getValue() >= 3).map(Map.Entry::getKey).orElse(null);
         if (winner == null) return result(Status.DIRECTION_SPLIT, null, evaluated, earliest, votes,
-                "NO_DIRECTION_HAS_AT_LEAST_THREE_OF_FOUR_VOTES");
+                "NO_DIRECTION_HAS_AT_LEAST_THREE_VOTES");
         return result(Status.QUALIFIED, winner, evaluated, earliest, votes, "RULES_SATISFIED");
     }
 
