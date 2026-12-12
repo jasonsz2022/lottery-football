@@ -164,6 +164,37 @@ class HeadToHeadOpeningOddsAnalyzerTest {
                 analyzer.analyze(current(), List.of(old)).status());
     }
 
+    @Test
+    void identicalDuplicateFixtureIdentityIsCountedOnlyOnce() {
+        var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline, baseline));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+    }
+
+    @Test
+    void conflictingRecordsWithSameFixtureIdentityAreRejected() {
+        var first = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var conflicting = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 0, 1, openings());
+        var result = analyzer.analyze(current(), List.of(first, conflicting));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("CONFLICTING_RECORDS_FOR_SAME_COMPETITION_FIXTURE_ID", result.reason());
+    }
+
+    @Test
+    void rejectsDistinctDirectMeetingsOnTheSameDateAsChronologicallyAmbiguous() {
+        var first = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var second = history("old-2", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 0, 1, openings());
+        var result = analyzer.analyze(current(), List.of(first, second));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("MULTIPLE_DIRECT_MEETINGS_ON_SAME_DATE_CANNOT_BE_ORDERED", result.reason());
+    }
+
     private static HeadToHeadOpeningOddsAnalyzer.Fixture current() {
         return fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
                 null, null, openings());
