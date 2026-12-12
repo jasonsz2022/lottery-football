@@ -128,15 +128,23 @@ public final class OddsMovementAnalyzer {
         }
         Map<String, BigDecimal> openingProbabilities = probabilities(series.openingOdds());
         if (openingProbabilities.isEmpty()) return invalid(series.bookmaker(), "INVALID_OPENING_1X2_ODDS");
-        List<Observation> ordered = series.observations().stream().filter(Objects::nonNull)
-                .sorted(Comparator.comparing(Observation::capturedAt,
-                        Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+        Map<Instant, Observation> uniqueByCaptureTime = new LinkedHashMap<>();
+        for (Observation observation : series.observations()) {
+            if (observation == null || observation.capturedAt() == null
+                    || observation.capturedAt().isBefore(series.actualOpeningAt())) continue;
+            Observation previous = uniqueByCaptureTime.putIfAbsent(observation.capturedAt(), observation);
+            if (previous != null && !previous.odds().equals(observation.odds())) {
+                return invalid(series.bookmaker(), "CONFLICTING_NODES_AT_SAME_CAPTURE_TIME");
+            }
+        }
+        List<Observation> ordered = uniqueByCaptureTime.values().stream()
+                .sorted(Comparator.comparing(Observation::capturedAt)).toList();
         List<Map<String, BigDecimal>> validNodes = new ArrayList<>();
         for (Observation observation : ordered) {
             Map<String, BigDecimal> p = probabilities(observation.odds());
             if (!p.isEmpty()) validNodes.add(p);
         }
-        if (validNodes.isEmpty()) return invalid(series.bookmaker(), "NO_VALID_COMPLETE_1X2_NODES");
+        if (validNodes.isEmpty()) return invalid(series.bookmaker(), "NO_VALID_TIMESTAMPED_POST_OPENING_1X2_NODES");
 
         List<OutcomePersistence> persistence = new ArrayList<>();
         Map<String, BigDecimal> maximumAbsoluteChanges = new LinkedHashMap<>();
@@ -159,8 +167,12 @@ public final class OddsMovementAnalyzer {
             persistence.add(new OutcomePersistence(outcome, validNodes.size(), changed, ratio, passed));
         }
 
-        BigDecimal maximum = maximumAbsoluteChanges.values().stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+        // Direction is selected only among outcomes that passed the 70% persistence gate.
+        BigDecimal maximum = OUTCOMES.stream()
+                .filter(outcome -> persistence.stream().anyMatch(p -> p.outcome().equals(outcome) && p.passed()))
+                .map(maximumAbsoluteChanges::get).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
         List<String> strongest = OUTCOMES.stream()
+                .filter(outcome -> persistence.stream().anyMatch(p -> p.outcome().equals(outcome) && p.passed()))
                 .filter(outcome -> maximumAbsoluteChanges.get(outcome).compareTo(maximum) == 0).toList();
         Direction direction = strongest.size() == 1 ? direction(strongest.get(0)) : null;
         boolean qualified = passedOutcomes >= 2;
