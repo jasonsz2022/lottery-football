@@ -37,4 +37,4 @@ jobs:
           cache: maven
 
       - name: Run adapter unit tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest test
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest test
