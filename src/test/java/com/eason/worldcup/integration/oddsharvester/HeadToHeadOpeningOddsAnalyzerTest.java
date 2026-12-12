@@ -195,6 +195,44 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         assertEquals("MULTIPLE_DIRECT_MEETINGS_ON_SAME_DATE_CANNOT_BE_ORDERED", result.reason());
     }
 
+    @Test
+    void deduplicatesSameCompositeMatchIdentityEvenWhenFixtureIdsDiffer() {
+        var first = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var duplicate = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var result = analyzer.analyze(current(), List.of(first, duplicate));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+    }
+
+    @Test
+    void missingHistoricalTeamIdOrDateReturnsInsufficientData() {
+        var missingTeam = history("old-x", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                null, "B", 2, 1, openings());
+        var missingDate = history("old-y", "LEAGUE-1", null,
+                "A", "B", 2, 1, openings());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                analyzer.analyze(current(), List.of(missingTeam)).status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                analyzer.analyze(current(), List.of(missingDate)).status());
+    }
+
+    @Test
+    void threeOrMoreInterveningMeetingsStillApplyH4BeforeH3() {
+        var baseline = history("base", "LEAGUE-1", LocalDate.of(2026, 2, 1),
+                "A", "B", 2, 1, openings());
+        var draw = history("mid-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
+                "B", "A", 1, 1, openings());
+        var win2 = history("mid-2", "LEAGUE-1", LocalDate.of(2026, 6, 1),
+                "A", "B", 2, 0, openings());
+        var win3 = history("mid-3", "LEAGUE-1", LocalDate.of(2026, 8, 1),
+                "B", "A", 0, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline, draw, win2, win3));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
+    }
+
     private static HeadToHeadOpeningOddsAnalyzer.Fixture current() {
         return fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
                 null, null, openings());
