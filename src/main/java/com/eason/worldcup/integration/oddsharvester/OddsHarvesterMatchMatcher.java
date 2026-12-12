@@ -17,6 +17,7 @@ import java.util.Locale;
  * application's MatchSchedule records. Source event IDs are never treated as
  * application match IDs. A match is accepted only when date and both teams
  * agree in the same home/away orientation and exactly one schedule qualifies.
+ * When both sides provide kickoff times, their wall-clock values must also agree.
  */
 public final class OddsHarvesterMatchMatcher {
     public enum Status { MATCHED, NO_MATCH, AMBIGUOUS, INVALID_SOURCE_DATE }
@@ -111,9 +112,11 @@ public final class OddsHarvesterMatchMatcher {
     }
 
     private static LocalTime parseKickoffTime(String raw) {
-        if (raw == null || raw.length() < 16) return null;
+        if (raw == null) return null;
+        String value = raw.trim();
+        if (value.length() < 16) return null;
         try {
-            return LocalTime.parse(raw.trim().substring(11, 16));
+            return LocalTime.parse(value.substring(11, 16));
         } catch (DateTimeParseException ignored) {
             return null;
         }
