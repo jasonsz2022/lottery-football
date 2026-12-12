@@ -78,6 +78,53 @@ class OddsMovementAnalyzerTest {
         assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, analyzer.analyze(books).status());
     }
 
+    @Test
+    void deduplicatesCaptureTimesAndExcludesPreOpeningAndUntimestampedNodes() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 7, true));
+        for (int i = 0; i < books.size(); i++) {
+            var book = books.get(i);
+            List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
+            nodes.add(new OddsMovementAnalyzer.Observation(
+                    Instant.parse("2025-12-31T23:59:00Z"),
+                    Map.of("1", bd("1.2"), "X", bd("8"), "2", bd("8"))));
+            nodes.addAll(book.observations());
+            nodes.add(book.observations().get(0)); // identical timestamp and odds: count once
+            nodes.add(new OddsMovementAnalyzer.Observation(null,
+                    Map.of("1", bd("1.2"), "X", bd("8"), "2", bd("8"))));
+            books.set(i, new OddsMovementAnalyzer.BookmakerSeries(book.bookmaker(), true,
+                    book.actualOpeningAt(), book.openingOdds(), nodes));
+        }
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertTrue(result.bookmakers().stream().filter(OddsMovementAnalyzer.BookmakerEvaluation::valid)
+                .allMatch(book -> book.outcomes().stream().allMatch(outcome -> outcome.validNodes() == 10)));
+    }
+
+    @Test
+    void directionUsesOnlyOutcomesThatPassTheSeventyPercentPersistenceGate() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
+        for (var bookmaker : OddsMovementAnalyzer.Bookmaker.values()) {
+            List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
+            for (int n = 0; n < 10; n++) {
+                Map<String, BigDecimal> odds;
+                if (n < 7) odds = Map.of("1", bd("3"), "X", bd("4"), "2", bd("1.5"));
+                else if (n == 7) odds = Map.of("1", bd("2"), "X", bd("1.1"), "2", bd("4"));
+                else odds = Map.of("1", bd("2"), "X", bd("4"), "2", bd("4"));
+                nodes.add(new OddsMovementAnalyzer.Observation(
+                        Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L), odds));
+            }
+            books.add(new OddsMovementAnalyzer.BookmakerSeries(bookmaker, true,
+                    Instant.parse("2026-01-01T00:00:00Z"), 
+                    Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")), nodes));
+        }
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
+        assertTrue(result.bookmakers().stream().allMatch(book -> book.outcomes().stream()
+                .filter(outcome -> outcome.outcome().equals("X"))
+                .noneMatch(OddsMovementAnalyzer.OutcomePersistence::passed)));
+    }
+
     private static List<OddsMovementAnalyzer.BookmakerSeries> series(
             int count, int nodes, int changedNodes, boolean verified) {
         List<OddsMovementAnalyzer.BookmakerSeries> result = new ArrayList<>();
