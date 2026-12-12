@@ -207,7 +207,7 @@ class OddsMovementAnalyzerTest {
                 observations.add(new OddsMovementAnalyzer.Observation(
                         Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L), odds));
             }
-            result.add(new OddsMovementAnalyzer.BookmakerSeries(names[b], verified,
+            result.add(new OddsMovementAnalyzer.BookmakerSeries(names.get(b), verified,
                     Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
                     Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")), observations));
         }
