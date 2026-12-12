@@ -19,8 +19,8 @@ class OddsMovementAnalyzerTest {
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
         assertEquals(4, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
-        assertEquals(List.of(OddsMovementAnalyzer.Bookmaker.PINNACLE,
-                OddsMovementAnalyzer.Bookmaker.BET365), result.earliestTwo());
+        assertEquals(List.of("Betclic",
+                "Bets.io"), result.earliestTwo());
     }
 
     @Test
@@ -179,8 +179,8 @@ class OddsMovementAnalyzerTest {
                 Instant.parse("2025-12-31T00:00:00Z"), unqualified.openingOdds(), weak));
         var result = analyzer.analyze(books);
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(List.of(OddsMovementAnalyzer.Bookmaker.PINNACLE,
-                OddsMovementAnalyzer.Bookmaker.BET365), result.earliestTwo());
+        assertEquals(List.of("Betclic",
+                "Bets.io"), result.earliestTwo());
         assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
     }
 
