@@ -81,11 +81,10 @@ def prepare(args: argparse.Namespace) -> None:
     default_path.parent.mkdir(parents=True, exist_ok=True)
     regional_path.parent.mkdir(parents=True, exist_ok=True)
     default_path.write_text("\n".join(urls) + "\n", encoding="utf-8")
-    regional_urls = []
-    for link in urls:
-        parsed = urlsplit(link)
-        regional_urls.append(urlunsplit((parsed.scheme, REGIONAL_HOST, parsed.path, parsed.query, parsed.fragment)))
-    regional_path.write_text("\n".join(regional_urls) + "\n", encoding="utf-8")
+    # Keep canonical OddsPortal URLs in both files. The pinned CLI validates
+    # --match-links-file against www.oddsportal.com, then --base-url rebases
+    # the host to the regional mirror inside OddsHarvester.
+    regional_path.write_text("\n".join(urls) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
         "selected_matches": len(urls),
