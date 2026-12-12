@@ -94,27 +94,15 @@ public final class OddsHarvesterMatchMatcher {
     private static LocalDate parseDate(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String value = raw.trim();
-        try {
-            return OffsetDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.ROOT))
-                    .toLocalDate();
-        } catch (DateTimeParseException ignored) {
-            // Try the ISO offset form next.
+        // OddsHarvester's documented export uses "yyyy-MM-dd HH:mm:ss UTC";
+        // its date component is explicit and must not be shifted by a host timezone.
+        if (value.length() >= 10) {
+            try {
+                return LocalDate.parse(value.substring(0, 10));
+            } catch (DateTimeParseException ignored) {
+                return null;
+            }
         }
-        try {
-            return OffsetDateTime.parse(value).toLocalDate();
-        } catch (DateTimeParseException ignored) {
-            // OddsHarvester may emit a local timestamp without an offset.
-        }
-        try {
-            return LocalDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT))
-                    .toLocalDate();
-        } catch (DateTimeParseException ignored) {
-            // Finally accept a date-only value.
-        }
-        try {
-            return LocalDate.parse(value);
-        } catch (DateTimeParseException ignored) {
-            return null;
-        }
+        return null;
     }
 }
