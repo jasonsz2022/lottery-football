@@ -132,13 +132,13 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         }
         if (complete < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
                 null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_HAVE_VERIFIED_OPENING_ODDS");
+        long similarCount = comparisons.stream().filter(BookmakerComparison::similar).count();
+        if (similarCount < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
+                null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_MEET_BOTH_STRICT_SIMILARITY_TESTS");
         Direction direction = votes.entrySet().stream().filter(e -> e.getValue() >= 3)
                 .map(Map.Entry::getKey).findFirst().orElse(null);
         if (direction == null) return new Evaluation(Status.DIRECTION_SPLIT, null, baseline,
                 null, comparisons, votes, "NO_SINGLE_DIRECTION_HAS_AT_LEAST_THREE_BOOKMAKER_VOTES");
-        long similarCount = comparisons.stream().filter(BookmakerComparison::similar).count();
-        if (similarCount < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
-                direction, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_MEET_BOTH_STRICT_SIMILARITY_TESTS");
         return new Evaluation(Status.QUALIFIED, classification, baseline, direction,
                 comparisons, votes, "HISTORICAL_IDENTITY_ODDS_AND_DIRECTION_THRESHOLDS_SATISFIED");
     }
