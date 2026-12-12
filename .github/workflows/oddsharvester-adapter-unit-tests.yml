@@ -11,6 +11,16 @@ on:
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
       - tests/test_oddsharvester_league_coverage.py
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/oddsharvester-adapter-unit-tests.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/resources/oddsharvester/**
+      - scripts/oddsharvester_league_coverage.py
+      - tests/test_oddsharvester_league_coverage.py
   workflow_dispatch:
 
 permissions:
