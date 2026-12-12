@@ -102,10 +102,20 @@ public final class OddsMovementAnalyzer {
         List<BookmakerEvaluation> qualifiedBooks = valid.stream()
                 .filter(BookmakerEvaluation::movementQualified)
                 .toList();
-        List<BookmakerEvaluation> openers = qualifiedBooks.stream()
-                .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
-                .limit(2).toList();
+        List<BookmakerEvaluation> orderedQualifiedBooks = qualifiedBooks.stream()
+                .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt)
+                        .thenComparing(BookmakerEvaluation::bookmaker))
+                .toList();
+        List<BookmakerEvaluation> openers = orderedQualifiedBooks.stream().limit(2).toList();
         List<Bookmaker> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
+        Instant secondOpeningAt = openers.size() == 2 ? openers.get(1).actualOpeningAt() : null;
+        long booksAtOrBeforeSecondOpening = secondOpeningAt == null ? 0
+                : orderedQualifiedBooks.stream()
+                        .filter(book -> !book.actualOpeningAt().isAfter(secondOpeningAt)).count();
+        if (booksAtOrBeforeSecondOpening > 2) {
+            return result(Status.DIRECTION_UNRESOLVED, null, evaluated, List.of(), Map.of(),
+                    "TIED_OPENING_TIME_AT_SECOND_QUALIFIED_OPENER");
+        }
 
         if (openers.size() < 2 || openers.get(0).direction() == null || openers.get(1).direction() == null) {
             return result(Status.DIRECTION_UNRESOLVED, null, evaluated, earliest, Map.of(),
@@ -153,18 +163,18 @@ public final class OddsMovementAnalyzer {
         if (validNodes.isEmpty()) return invalid(series.bookmaker(), "NO_VALID_TIMESTAMPED_POST_OPENING_1X2_NODES");
 
         List<OutcomePersistence> persistence = new ArrayList<>();
-        Map<String, BigDecimal> maximumAbsoluteChanges = new LinkedHashMap<>();
-        for (String outcome : OUTCOMES) maximumAbsoluteChanges.put(outcome, BigDecimal.ZERO);
+        Map<String, BigDecimal> maximumRelativeChanges = new LinkedHashMap<>();
+        for (String outcome : OUTCOMES) maximumRelativeChanges.put(outcome, BigDecimal.ZERO);
         int passedOutcomes = 0;
         for (String outcome : OUTCOMES) {
             int changed = 0;
             BigDecimal base = openingProbabilities.get(outcome);
             for (Map<String, BigDecimal> node : validNodes) {
                 BigDecimal absoluteChange = node.get(outcome).subtract(base).abs();
-                if (absoluteChange.compareTo(maximumAbsoluteChanges.get(outcome)) > 0) {
-                    maximumAbsoluteChanges.put(outcome, absoluteChange);
-                }
                 BigDecimal relative = absoluteChange.divide(base, MC);
+                if (relative.compareTo(maximumRelativeChanges.get(outcome)) > 0) {
+                    maximumRelativeChanges.put(outcome, relative);
+                }
                 if (relative.compareTo(CHANGE_THRESHOLD) >= 0) changed++;
             }
             BigDecimal ratio = BigDecimal.valueOf(changed).divide(BigDecimal.valueOf(validNodes.size()), MC);
@@ -176,10 +186,10 @@ public final class OddsMovementAnalyzer {
         // Direction is selected only among outcomes that passed the 70% persistence gate.
         BigDecimal maximum = OUTCOMES.stream()
                 .filter(outcome -> persistence.stream().anyMatch(p -> p.outcome().equals(outcome) && p.passed()))
-                .map(maximumAbsoluteChanges::get).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+                .map(maximumRelativeChanges::get).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
         List<String> strongest = OUTCOMES.stream()
                 .filter(outcome -> persistence.stream().anyMatch(p -> p.outcome().equals(outcome) && p.passed()))
-                .filter(outcome -> maximumAbsoluteChanges.get(outcome).compareTo(maximum) == 0).toList();
+                .filter(outcome -> maximumRelativeChanges.get(outcome).compareTo(maximum) == 0).toList();
         Direction direction = strongest.size() == 1 ? direction(strongest.get(0)) : null;
         boolean qualified = passedOutcomes >= 2;
         String reason = !qualified ? "FEWER_THAN_TWO_OUTCOMES_MEET_70_PERCENT"
