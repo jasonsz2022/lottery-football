@@ -64,6 +64,20 @@ class OddsMovementAnalyzerTest {
         assertEquals(OddsMovementAnalyzer.Status.EARLIEST_OPENERS_CONFLICT, result.status());
     }
 
+    @Test
+    void refusesToInventDirectionWhenTwoOutcomesShareTheLargestAbsoluteMovement() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
+        var names = OddsMovementAnalyzer.Bookmaker.values();
+        for (int b = 0; b < 4; b++) {
+            books.add(new OddsMovementAnalyzer.BookmakerSeries(names[b], true,
+                    Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
+                    Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")),
+                    List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
+                            Map.of("1", bd("4"), "X", bd("4"), "2", bd("2"))))));
+        }
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, analyzer.analyze(books).status());
+    }
+
     private static List<OddsMovementAnalyzer.BookmakerSeries> series(
             int count, int nodes, int changedNodes, boolean verified) {
         List<OddsMovementAnalyzer.BookmakerSeries> result = new ArrayList<>();
