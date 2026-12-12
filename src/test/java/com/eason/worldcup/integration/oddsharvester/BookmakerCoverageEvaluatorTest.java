@@ -72,6 +72,34 @@ class BookmakerCoverageEvaluatorTest {
     }
 
     @Test
+    void evaluatesEachOverUnderLineSeparatelyAndSkipsDuplicateSourceMatches() throws Exception {
+        var original = fixture("oddsharvester/valid/leicester-brentford-over-under.json").get(0);
+        var duplicate = new EuropeanOddsMatch(original.sourceMatchId(), original.sourceMatchLink(),
+                original.leagueName(), original.season(), original.homeTeam(), original.awayTeam(),
+                original.kickoffRaw(), original.scrapedAtRaw(), original.markets(), original.rawJson());
+        var result = evaluator.evaluate(List.of(original, duplicate), now);
+        assertEquals(10, result.rankedRows().size());
+        assertTrue(result.rankedRows().stream().allMatch(r -> r.observedMatches() == 1));
+        assertEquals(5, result.rankedRows().stream().filter(r -> r.marketLine().equals("1.5")).count());
+        assertEquals(5, result.rankedRows().stream().filter(r -> r.marketLine().equals("2.5")).count());
+        assertTrue(result.warnings().contains("DUPLICATE_SOURCE_MATCH_SKIPPED"));
+    }
+
+    @Test
+    void detectsDuplicateBookmakerMarketRowsInsteadOfInflatingCoverage() throws Exception {
+        var original = fixture("oddsharvester/valid/manchester-city-chelsea-history.json").get(0);
+        var duplicatedMarkets = new java.util.ArrayList<>(original.markets());
+        duplicatedMarkets.add(original.markets().get(0));
+        var duplicatedMatch = new EuropeanOddsMatch(original.sourceMatchId(), original.sourceMatchLink(),
+                original.leagueName(), original.season(), original.homeTeam(), original.awayTeam(),
+                original.kickoffRaw(), original.scrapedAtRaw(), duplicatedMarkets, original.rawJson());
+        var result = evaluator.evaluate(List.of(duplicatedMatch), now);
+        assertEquals(7, result.rankedRows().size());
+        assertTrue(result.warnings().contains("DUPLICATE_BOOKMAKER_MARKET_SKIPPED"));
+        assertTrue(result.rankedRows().stream().allMatch(r -> r.marketCoverage() == 1.0));
+    }
+
+    @Test
     void rejectsNullInputAndDoesNotCreateRowsForMissingLeague() {
         assertThrows(IllegalArgumentException.class, () -> evaluator.evaluate(null, now));
         var match = new EuropeanOddsMatch("src", "", "", "", "A", "B", "", "",
