@@ -6,7 +6,7 @@ from scripts.oddsharvester_league_coverage import analyze
 def fixture(league, match_id, rows):
     return {
         "league_name": league,
-        "match_link": f"https://example.test/{match_id}",
+        "match_link": f"https://example.test/{match_id}" if match_id else "",
         "1x2_market": rows,
     }
 
@@ -30,12 +30,16 @@ class LeagueCoverageTests(unittest.TestCase):
         self.assertEqual([x["bookmaker"] for x in ranking], ["Betclic", "Unibet"])
         self.assertEqual(ranking[0]["matches_observed"], 2)
         self.assertEqual(result["target_bookmakers"]["bwin"]["status"], "NOT_OBSERVED_IN_SAMPLE")
-        self.assertFalse(result["ranking_is_recommendation"] is False)
+        self.assertTrue(result["ranking_is_recommendation"])
 
-    def test_small_sample_never_emits_recommendation(self):
-        result = analyze([fixture("League B", "1", [
+    def test_small_sample_uses_unique_fixtures_and_never_emits_recommendation(self):
+        one = fixture("League B", "1", [
             {"bookmaker_name": "Winamax", "1": "2", "X": "3", "2": "4"}
-        ])], min_matches=5)["leagues"]["League B"]
+        ])
+        result = analyze([one, one.copy()], min_matches=2)["leagues"]["League B"]
+        self.assertEqual(result["raw_match_records"], 2)
+        self.assertEqual(result["unique_fixture_count"], 1)
+        self.assertEqual(result["duplicate_fixture_records"], 1)
         self.assertEqual(result["sample_status"], "SMALL_SAMPLE")
         self.assertFalse(result["ranking_is_recommendation"])
 
@@ -45,6 +49,7 @@ class LeagueCoverageTests(unittest.TestCase):
         ])], min_matches=1)["leagues"]["League C"]
         stake = result["target_bookmakers"]["Stake"]
         self.assertEqual(stake["matches_observed"], 1)
+        self.assertEqual(stake["raw_odds_rows"], 1)
         self.assertEqual(stake["complete_1x2_rows"], 0)
 
     def test_no_match_identity_does_not_inflate_fixture_count(self):
@@ -58,10 +63,55 @@ class LeagueCoverageTests(unittest.TestCase):
         ]
         result = analyze(matches, min_matches=1)["leagues"]["League D"]
         bwin = result["target_bookmakers"]["bwin"]
+        self.assertEqual(result["raw_match_records"], 2)
+        self.assertEqual(result["unique_fixture_count"], 0)
+        self.assertEqual(result["missing_fixture_identity_records"], 2)
         self.assertEqual(bwin["matches_observed"], 0)
-        self.assertEqual(bwin["rows"], 2)
+        self.assertEqual(bwin["raw_odds_rows"], 2)
+        self.assertEqual(bwin["complete_1x2_rows"], 2)
         self.assertEqual(bwin["status"], "ROWS_OBSERVED_FIXTURE_ID_MISSING")
         self.assertFalse(result["ranking_is_recommendation"])
+
+    def test_duplicate_fixture_does_not_inflate_coverage_but_raw_rows_remain_visible(self):
+        first = fixture("League E", "same-match", [
+            {"bookmaker_name": "Betclic", "1": "2.0", "X": "3.0", "2": "4.0"},
+            {"bookmaker_name": "Betclic", "1": "2.1", "X": "3.1", "2": "4.1"},
+        ])
+        duplicate = fixture("League E", "same-match", [
+            {"bookmaker_name": "Betclic", "1": "2.2", "X": "3.2", "2": "4.2"},
+            {"bookmaker_name": "Betclic", "1": "2.2", "X": None, "2": "4.2"},
+        ])
+        other = fixture("League E", "other-match", [
+            {"bookmaker_name": "Unibet", "1": "2.0", "X": "3.0", "2": "4.0"}
+        ])
+        result = analyze([first, duplicate, other], min_matches=2)
+        league = result["leagues"]["League E"]
+        betclic = league["target_bookmakers"]["Betclic"]
+
+        self.assertEqual(league["raw_match_records"], 3)
+        self.assertEqual(league["unique_fixture_count"], 2)
+        self.assertEqual(league["duplicate_fixture_records"], 1)
+        self.assertEqual(league["missing_fixture_identity_records"], 0)
+        self.assertEqual(betclic["matches_observed"], 1)
+        self.assertEqual(betclic["match_coverage_pct"], 50.0)
+        self.assertEqual(betclic["raw_odds_rows"], 4)
+        self.assertEqual(betclic["complete_1x2_rows"], 3)
+        self.assertEqual(result["raw_match_records"], 3)
+        self.assertEqual(result["unique_fixture_count"], 2)
+
+    def test_fallback_identity_requires_date_home_and_away(self):
+        matches = [
+            {"league_name": "League F", "match_date": "2026-12-12",
+             "home_team": "Home", "away_team": "Away", "1x2_market": []},
+            {"league_name": "League F", "match_date": "2026-12-12",
+             "home_team": "Home", "away_team": "Away", "1x2_market": []},
+            {"league_name": "League F", "match_date": "2026-12-12",
+             "home_team": "Home", "1x2_market": []},
+        ]
+        result = analyze(matches, min_matches=1)["leagues"]["League F"]
+        self.assertEqual(result["unique_fixture_count"], 1)
+        self.assertEqual(result["duplicate_fixture_records"], 1)
+        self.assertEqual(result["missing_fixture_identity_records"], 1)
 
 
 if __name__ == "__main__":
