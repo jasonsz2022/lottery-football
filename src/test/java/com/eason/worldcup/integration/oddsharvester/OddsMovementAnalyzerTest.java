@@ -78,7 +78,7 @@ class OddsMovementAnalyzerTest {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
         var names = List.of("Betclic", "Bets.io", "bwin", "Unibet");
         for (int b = 0; b < 4; b++) {
-            books.add(new OddsMovementAnalyzer.BookmakerSeries(names[b], true,
+            books.add(new OddsMovementAnalyzer.BookmakerSeries(names.get(b), true,
                     Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
                     oddsFromProbabilities("0.40", "0.25", "0.35"),
                     List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
