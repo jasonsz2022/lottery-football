@@ -137,10 +137,16 @@ class HeadToHeadOpeningOddsAnalyzerTest {
 
     @Test
     void tiedHomeAndAwayOpeningProbabilitiesDoNotCastDirectionVote() {
-        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>(openings());
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> old = new LinkedHashMap<>();
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>();
+        for (String book : List.of("Pinnacle", "bet365", "William Hill")) {
+            old.put(book, openingFromProbabilities("0.40", "0.25", "0.35"));
+            now.put(book, openingFromProbabilities("0.40", "0.25", "0.35"));
+        }
+        old.put("Unibet", openingFromProbabilities("0.40", "0.25", "0.35"));
         now.put("Unibet", openingFromProbabilities("0.375", "0.25", "0.375"));
         var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 5, 1),
-                "A", "B", 2, 1, openings());
+                "A", "B", 2, 1, old);
         var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
                 null, null, now);
         var result = analyzer.analyze(current, List.of(baseline));
