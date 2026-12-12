@@ -89,7 +89,7 @@ class OddsMovementAnalyzerTest {
                         oddsFromProbabilities("0.13", "0.51", "0.36")));
             }
             books.add(new OddsMovementAnalyzer.BookmakerSeries(bookmaker, true,
-                    Instant.parse("2026-01-01T00:00:00Z"),
+                    Instant.parse("2026-01-01T00:00:00Z").plusSeconds(books.size() * 60L),
                     oddsFromProbabilities("0.10", "0.45", "0.45"), nodes));
         }
         var result = analyzer.analyze(books);
