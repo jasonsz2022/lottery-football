@@ -26,6 +26,9 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
     public enum Direction { HOME, AWAY }
 
+    private record CompositeIdentity(String competitionId, LocalDate date,
+                                     String firstTeamId, String secondTeamId) { }
+
     public record OpeningOdds(Map<String, BigDecimal> odds, boolean openingTimeVerified) {
         public OpeningOdds { odds = odds == null ? Map.of() : Map.copyOf(odds); }
     }
@@ -67,12 +70,26 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
         LocalDate from = current.date().minusMonths(24);
-        // Missing date/team identity in the same competition may conceal a newer direct meeting.
+        // Unknown competition identity cannot safely be assumed unrelated to the current competition.
+        if (history.stream().anyMatch(f -> f != null && blank(f.competitionId()))) {
+            return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                    "HISTORICAL_COMPETITION_ID_MISSING");
+        }
+        // Validate fixture-ID consistency across the entire supplied current-competition history
+        // before filtering to the current team pair or the 24-month analysis window.
+        Map<String, CompositeIdentity> identityByFixtureId = new LinkedHashMap<>();
         for (Fixture f : history) {
-            if (f != null && current.competitionId().equals(f.competitionId())
-                    && (f.date() == null || blank(f.homeTeamId()) || blank(f.awayTeamId()))) {
+            if (f == null || !current.competitionId().equals(f.competitionId())) continue;
+            if (f.date() == null || blank(f.homeTeamId()) || blank(f.awayTeamId())) {
                 return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
                         "HISTORICAL_FIXTURE_DATE_OR_TEAM_ID_MISSING");
+            }
+            if (blank(f.fixtureId())) continue;
+            CompositeIdentity identity = compositeIdentity(f);
+            CompositeIdentity prior = identityByFixtureId.putIfAbsent(f.fixtureId(), identity);
+            if (prior != null && !prior.equals(identity)) {
+                return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                        "FIXTURE_ID_REUSED_FOR_DIFFERENT_COMPOSITE_IDENTITIES");
             }
         }
         List<Fixture> matchingHistory = history.stream().filter(f -> f != null
@@ -89,15 +106,9 @@ public final class HeadToHeadOpeningOddsAnalyzer {
 
         // Composite match identity: competition + date + unordered team IDs.
         // Fixture ID is a consistency check, not the sole deduplication key.
-        Map<String, Fixture> uniqueByCompositeIdentity = new LinkedHashMap<>();
-        Map<String, String> fixtureIdToComposite = new LinkedHashMap<>();
+        Map<CompositeIdentity, Fixture> uniqueByCompositeIdentity = new LinkedHashMap<>();
         for (Fixture fixture : matchingHistory) {
-            String composite = compositeIdentity(fixture);
-            String priorComposite = fixtureIdToComposite.putIfAbsent(fixture.fixtureId(), composite);
-            if (priorComposite != null && !priorComposite.equals(composite)) {
-                return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
-                        "FIXTURE_ID_REUSED_FOR_DIFFERENT_COMPOSITE_IDENTITIES");
-            }
+            CompositeIdentity composite = compositeIdentity(fixture);
             Fixture previous = uniqueByCompositeIdentity.putIfAbsent(composite, fixture);
             if (previous != null && !sameHistoricalRecord(previous, fixture)) {
                 if (previous.fixtureId().equals(fixture.fixtureId())) {
@@ -213,10 +224,10 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                 || (a.homeTeamId().equals(b.awayTeamId()) && a.awayTeamId().equals(b.homeTeamId()));
     }
 
-    private static String compositeIdentity(Fixture f) {
+    private static CompositeIdentity compositeIdentity(Fixture f) {
         String first = f.homeTeamId().compareTo(f.awayTeamId()) <= 0 ? f.homeTeamId() : f.awayTeamId();
         String second = f.homeTeamId().compareTo(f.awayTeamId()) <= 0 ? f.awayTeamId() : f.homeTeamId();
-        return f.competitionId() + "|" + f.date() + "|" + first + "|" + second;
+        return new CompositeIdentity(f.competitionId(), f.date(), first, second);
     }
 
     private static boolean sameHistoricalRecord(Fixture a, Fixture b) {
