@@ -5,11 +5,9 @@ import java.math.MathContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Pure, offline implementation of the agreed 1X2 movement rule.
@@ -22,7 +20,6 @@ public final class OddsMovementAnalyzer {
     private static final BigDecimal PERSISTENCE_THRESHOLD = new BigDecimal("0.70");
     private static final List<String> OUTCOMES = List.of("1", "X", "2");
 
-    public enum Bookmaker { PINNACLE, BET365, WILLIAM_HILL, UNIBET }
     public enum Direction { HOME, DRAW, AWAY }
     public enum Status {
         QUALIFIED, INSUFFICIENT_DATA, OPENING_TIME_UNVERIFIED,
@@ -36,7 +33,7 @@ public final class OddsMovementAnalyzer {
     }
 
     public record BookmakerSeries(
-            Bookmaker bookmaker,
+            String bookmaker,
             boolean openingTimeVerified,
             Instant actualOpeningAt,
             Map<String, BigDecimal> openingOdds,
@@ -50,7 +47,7 @@ public final class OddsMovementAnalyzer {
     public record OutcomePersistence(String outcome, int validNodes, int changedNodes,
                                      BigDecimal persistenceRatio, boolean passed) { }
 
-    public record BookmakerEvaluation(Bookmaker bookmaker, boolean valid,
+    public record BookmakerEvaluation(String bookmaker, boolean valid,
                                       boolean movementQualified, Direction direction,
                                       List<OutcomePersistence> outcomes,
                                       String reason, Instant actualOpeningAt) {
@@ -61,7 +58,7 @@ public final class OddsMovementAnalyzer {
 
     public record Evaluation(Status status, Direction direction,
                              List<BookmakerEvaluation> bookmakers,
-                             List<Bookmaker> earliestTwo, Map<Direction, Integer> votes,
+                             List<String> earliestTwo, Map<Direction, Integer> votes,
                              String reason) {
         public Evaluation {
             bookmakers = List.copyOf(bookmakers);
@@ -72,16 +69,16 @@ public final class OddsMovementAnalyzer {
 
     public Evaluation analyze(List<BookmakerSeries> input) {
         if (input == null) throw new IllegalArgumentException("input must not be null");
-        Map<Bookmaker, BookmakerSeries> byBook = new EnumMap<>(Bookmaker.class);
+        // Discover providers from supplied records; no fixed bookmaker allowlist.
+        Map<String, BookmakerSeries> byBook = new LinkedHashMap<>();
         for (BookmakerSeries series : input) {
-            if (series != null && series.bookmaker() != null) byBook.putIfAbsent(series.bookmaker(), series);
+            if (series == null || series.bookmaker() == null || series.bookmaker().isBlank()) continue;
+            byBook.putIfAbsent(normalizeBookmakerKey(series.bookmaker()), series);
         }
-        List<BookmakerEvaluation> evaluated = new ArrayList<>();
-        for (Bookmaker bookmaker : Bookmaker.values()) {
-            BookmakerSeries series = byBook.get(bookmaker);
-            evaluated.add(series == null ? invalid(bookmaker, "BOOKMAKER_MISSING")
-                    : evaluateBookmaker(series));
-        }
+        List<BookmakerEvaluation> evaluated = byBook.values().stream()
+                .map(this::evaluateBookmaker)
+                .sorted(Comparator.comparing(BookmakerEvaluation::bookmaker, String.CASE_INSENSITIVE_ORDER))
+                .toList();
 
         List<BookmakerEvaluation> valid = evaluated.stream().filter(BookmakerEvaluation::valid).toList();
         if (valid.size() < 3) {
@@ -107,7 +104,7 @@ public final class OddsMovementAnalyzer {
                         .thenComparing(BookmakerEvaluation::bookmaker))
                 .toList();
         List<BookmakerEvaluation> openers = orderedQualifiedBooks.stream().limit(2).toList();
-        List<Bookmaker> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
+        List<String> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
         Instant secondOpeningAt = openers.size() == 2 ? openers.get(1).actualOpeningAt() : null;
         long booksAtOrBeforeSecondOpening = secondOpeningAt == null ? 0
                 : orderedQualifiedBooks.stream()
@@ -212,14 +209,18 @@ public final class OddsMovementAnalyzer {
         return Map.copyOf(result);
     }
 
+    private static String normalizeBookmakerKey(String bookmaker) {
+        return bookmaker.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+    }
+
     private static Direction direction(String outcome) {
         return switch (outcome) { case "1" -> Direction.HOME; case "X" -> Direction.DRAW; default -> Direction.AWAY; };
     }
-    private static BookmakerEvaluation invalid(Bookmaker b, String reason) {
+    private static BookmakerEvaluation invalid(String b, String reason) {
         return new BookmakerEvaluation(b, false, false, null, List.of(), reason, null);
     }
     private static Evaluation result(Status status, Direction direction, List<BookmakerEvaluation> books,
-                                     List<Bookmaker> earliest, Map<Direction,Integer> votes, String reason) {
+                                     List<String> earliest, Map<Direction,Integer> votes, String reason) {
         return new Evaluation(status, direction, books, earliest, votes, reason);
     }
 }
