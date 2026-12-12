@@ -60,7 +60,7 @@ class BookmakerCoverageEvaluatorTest {
     void scoresOnlyTimezoneNormalizedTimestampsAsFreshnessEvidence() {
         var point = new EuropeanOddsPoint(new BigDecimal("2.0"), "2026-12-11T23:00:00Z",
                 "UTC", Instant.parse("2026-12-11T23:00:00Z"), false, false);
-        var outcome = new EuropeanOddsOutcome("1", "1", new BigDecimal("2.1"), null,
+        var outcome = new EuropeanOddsOutcome("1", "1", new BigDecimal("2.1"), point,
                 List.of(point), false);
         var market = new EuropeanBookmakerMarket("1x2_market", "Betclic.fr", "betclic",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1X2", null,
