@@ -19,16 +19,18 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     void classifiesSameCompetitionSameOrientationLatestDrawAsH1() {
         var result = analyzer.analyze(current(), List.of(history("old-1", "LEAGUE-1",
                 LocalDate.of(2026, 5, 1), "A", "B", 1, 1, openings())));
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H1, result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.DIRECTION_RULE_UNCONFIRMED, result.status());
+        assertNull(result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H1, result.candidateClassification());
     }
 
     @Test
     void classifiesDecisiveLatestSameOrderMeetingWithoutInterveningMatchesAsH2() {
         var result = analyzer.analyze(current(), List.of(history("old-1", "LEAGUE-1",
                 LocalDate.of(2026, 5, 1), "A", "B", 2, 1, openings())));
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.DIRECTION_RULE_UNCONFIRMED, result.status());
+        assertNull(result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.candidateClassification());
     }
 
     @Test
@@ -38,8 +40,9 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var middle = history("middle-1", "LEAGUE-1", LocalDate.of(2026, 8, 1),
                 "B", "A", 1, 1, openings());
         var result = analyzer.analyze(current(), List.of(baseline, middle));
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.DIRECTION_RULE_UNCONFIRMED, result.status());
+        assertNull(result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.candidateClassification());
     }
 
     @Test
@@ -49,8 +52,9 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var middle = history("middle-1", "LEAGUE-1", LocalDate.of(2026, 8, 1),
                 "B", "A", 0, 1, openings());
         var result = analyzer.analyze(current(), List.of(baseline, middle));
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H3, result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.DIRECTION_RULE_UNCONFIRMED, result.status());
+        assertNull(result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H3, result.candidateClassification());
     }
 
     @Test
@@ -94,7 +98,7 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void refusesToMergeOpposingBookmakerDirectionsIntoOneVote() {
+    void doesNotInferUnconfirmedDirectionVotesFromCurrentFavorite() {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> old = new LinkedHashMap<>();
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>();
         List<String> books = List.of("Pinnacle", "bet365", "William Hill", "Unibet");
@@ -109,10 +113,10 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
                 null, null, now);
         var result = analyzer.analyze(current, List.of(baseline));
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.DIRECTION_SPLIT, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.DIRECTION_RULE_UNCONFIRMED, result.status());
         assertNull(result.classification());
-        assertEquals(2, result.votes().get(HeadToHeadOpeningOddsAnalyzer.Direction.HOME));
-        assertEquals(2, result.votes().get(HeadToHeadOpeningOddsAnalyzer.Direction.AWAY));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.candidateClassification());
+        assertTrue(result.votes().isEmpty());
     }
 
     @Test
