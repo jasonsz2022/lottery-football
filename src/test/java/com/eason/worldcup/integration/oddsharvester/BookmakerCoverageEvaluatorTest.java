@@ -134,6 +134,46 @@ class BookmakerCoverageEvaluatorTest {
     }
 
     @Test
+    void countsIdentifiableMatchesWithoutLeagueUnderUnknownLeague() {
+        var withLeague = new EuropeanOddsMatch("known", "", "Premier League", "", "A", "B",
+                "2026-12-12 12:00:00 UTC", "", List.of(), "{}");
+        var withoutLeague = new EuropeanOddsMatch("missing-league", "", "", "", "C", "D",
+                "2026-12-12 13:00:00 UTC", "", List.of(), "{}");
+        var result = evaluator.evaluate(List.of(withLeague, withoutLeague), now);
+        assertEquals(2, result.rawMatchRecords());
+        assertEquals(2, result.uniqueIdentifiableMatches());
+        assertEquals(0, result.missingIdentityRecords());
+        assertEquals(0, result.duplicateMatchRecords());
+        assertEquals(1, result.missingLeagueRecords());
+        assertTrue(result.warnings().contains("MATCH_WITHOUT_LEAGUE_ASSIGNED_TO_UNKNOWN_LEAGUE"));
+    }
+
+    @Test
+    void excludesDuplicateBookmakerMarketsFromFreshnessDenominator() {
+        var normalized = new EuropeanOddsPoint(new BigDecimal("2.0"),
+                "2026-12-11T23:00:00Z", "UTC",
+                Instant.parse("2026-12-11T23:00:00Z"), false, false);
+        var naive = new EuropeanOddsPoint(new BigDecimal("2.2"),
+                "2026-12-11 22:00:00", "", null, false, false);
+        var firstOutcome = new EuropeanOddsOutcome("1", "1", new BigDecimal("2.1"),
+                normalized, List.of(normalized), false);
+        var duplicateOutcome = new EuropeanOddsOutcome("1", "1", new BigDecimal("2.2"),
+                naive, List.of(naive, naive), false);
+        var firstMarket = new EuropeanBookmakerMarket("1x2_market", "Betclic", "betclic",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", null,
+                Map.of("1", firstOutcome), List.of(), "{}");
+        var duplicateMarket = new EuropeanBookmakerMarket("1x2_market", "Betclic.fr", "betclic",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", null,
+                Map.of("1", duplicateOutcome), List.of(), "{}");
+        var match = new EuropeanOddsMatch("src", "", "Premier League", "", "A", "B",
+                "2026-12-12 12:00:00 UTC", "", List.of(firstMarket, duplicateMarket), "{}");
+        var row = evaluator.evaluate(List.of(match), now).rankedRows().get(0);
+        assertTrue(row.freshnessComparable());
+        assertEquals(1.0, row.freshnessCoverage());
+        assertEquals(1, row.timestampedHistoryPoints());
+    }
+
+    @Test
     void detectsDuplicateBookmakerMarketRowsInsteadOfInflatingCoverage() throws Exception {
         var original = fixture("oddsharvester/valid/manchester-city-chelsea-history.json").get(0);
         var duplicatedMarkets = new java.util.ArrayList<>(original.markets());
@@ -154,7 +194,9 @@ class BookmakerCoverageEvaluatorTest {
         assertThrows(IllegalArgumentException.class, () -> evaluator.evaluate(null, now));
         var match = new EuropeanOddsMatch("src", "", "", "", "A", "B", "", "",
                 List.of(), "{}");
-        assertTrue(evaluator.evaluate(List.of(match), now).rankedRows().isEmpty());
+        var result = evaluator.evaluate(List.of(match), now);
+        assertTrue(result.rankedRows().isEmpty());
+        assertEquals(1, result.missingLeagueRecords());
     }
 
     private List<EuropeanOddsMatch> fixture(String resource) throws Exception {
