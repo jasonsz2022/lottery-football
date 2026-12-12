@@ -8,13 +8,6 @@ on:
       - scripts/validate_oddsharvester_upcoming.py
       - scripts/oddsharvester_league_coverage.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
-  pull_request:
-    branches:
-      - main
-    paths:
-      - scripts/validate_oddsharvester_upcoming.py
-      - scripts/oddsharvester_league_coverage.py
-      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
   workflow_dispatch:
 
 permissions:
