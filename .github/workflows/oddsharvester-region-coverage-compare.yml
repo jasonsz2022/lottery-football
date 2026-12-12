@@ -73,20 +73,54 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RUN_DATE="$RUN_DATE_INPUT"
-          if [[ -z "$RUN_DATE" ]]; then
-            RUN_DATE="$(date -u +%Y%m%d)"
-          fi
-          if [[ ! "$RUN_DATE" =~ ^[0-9]{8}$ ]]; then
-            echo "date must use YYYYMMDD" >&2
-            exit 2
-          fi
           mkdir -p target/oddsharvester-region-comparison
-          echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
-          uv run --project vendor/oddsharvester oddsharvester upcoming \
-            --sport football --date "$RUN_DATE" --links-only \
-            --headless --timezone Europe/London --request-delay 1 --concurrency 1 \
-            --format json --output target/oddsharvester-region-comparison/fixture-list.json
+          if [[ -n "$RUN_DATE_INPUT" ]]; then
+            if [[ ! "$RUN_DATE_INPUT" =~ ^[0-9]{8}$ ]]; then
+              echo "date must use YYYYMMDD" >&2
+              exit 2
+            fi
+            START_DATE="$RUN_DATE_INPUT"
+            MAX_DAY_OFFSET=0
+          else
+            START_DATE="$(date -u +%Y%m%d)"
+            MAX_DAY_OFFSET=2
+          fi
+
+          FOUND_FIXTURES=false
+          for OFFSET in $(seq 0 "$MAX_DAY_OFFSET"); do
+            RUN_DATE="$(date -u -d "${START_DATE} +${OFFSET} day" +%Y%m%d)"
+            CANDIDATE_FILE="target/oddsharvester-region-comparison/fixture-list-${RUN_DATE}.json"
+            echo "Checking upcoming fixture date: $RUN_DATE"
+            set +e
+            uv run --project vendor/oddsharvester oddsharvester upcoming \
+              --sport football --date "$RUN_DATE" --links-only \
+              --headless --timezone Europe/London --request-delay 1 --concurrency 1 \
+              --format json --output "$CANDIDATE_FILE"
+            SCRAPE_STATUS=$?
+            set -e
+
+            if [[ "$SCRAPE_STATUS" -eq 0 ]] && python - "$CANDIDATE_FILE" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          try:
+              value = json.loads(path.read_text(encoding="utf-8-sig"))
+              ok = isinstance(value, list) and len(value) > 0
+          except (OSError, json.JSONDecodeError):
+              ok = False
+          raise SystemExit(0 if ok else 1)
+          PY
+            then
+              cp "$CANDIDATE_FILE" target/oddsharvester-region-comparison/fixture-list.json
+              echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
+              FOUND_FIXTURES=true
+              break
+            fi
+          done
+
+          if [[ "$FOUND_FIXTURES" != "true" ]]; then
+            echo "No upcoming football fixtures found in the selected date window." >&2
+            exit 1
+          fi
 
       - name: Prepare identical default and regional match URL lists
         id: prepare
