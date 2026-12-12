@@ -122,8 +122,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
             }
         }
         List<Fixture> pairHistory = uniqueByCompositeIdentity.values().stream()
-                .sorted(Comparator.comparing(Fixture::date)
-                        .thenComparing(HeadToHeadOpeningOddsAnalyzer::compositeIdentity)).toList();
+                .sorted(Comparator.comparing(Fixture::date)).toList();
 
         // LocalDate has no time-of-day: separate meetings on one date cannot be ordered.
         Map<LocalDate, Long> fixturesPerDate = pairHistory.stream()
