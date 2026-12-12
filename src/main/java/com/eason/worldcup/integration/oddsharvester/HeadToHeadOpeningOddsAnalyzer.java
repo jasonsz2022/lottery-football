@@ -151,12 +151,26 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         List<BookmakerComparison> comparisons = new ArrayList<>();
         Map<Direction, Integer> votes = new LinkedHashMap<>();
         int complete = 0;
-        for (String bookmaker : List.of("Pinnacle", "bet365", "William Hill", "Unibet")) {
-            OpeningOdds oldOdds = baseline.bookmakerOpenings().get(bookmaker);
-            OpeningOdds newOdds = current.bookmakerOpenings().get(bookmaker);
+        Map<String, OpeningOdds> oldOpenings = normalizeOpenings(baseline.bookmakerOpenings());
+        Map<String, OpeningOdds> newOpenings = normalizeOpenings(current.bookmakerOpenings());
+        if (oldOpenings == null || newOpenings == null) {
+            return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, classification, baseline,
+                    null, comparisons, votes, "DUPLICATE_BOOKMAKER_IDENTITY_AFTER_NORMALIZATION");
+        }
+        java.util.Set<String> bookmakerKeys = new java.util.TreeSet<>();
+        bookmakerKeys.addAll(oldOpenings.keySet());
+        bookmakerKeys.addAll(newOpenings.keySet());
+        for (String bookmaker : bookmakerKeys) {
+            OpeningOdds oldOdds = oldOpenings.get(bookmaker);
+            OpeningOdds newOdds = newOpenings.get(bookmaker);
+            String displayName = current.bookmakerOpenings().keySet().stream()
+                    .filter(name -> normalizeBookmakerKey(name).equals(bookmaker)).findFirst()
+                    .orElseGet(() -> baseline.bookmakerOpenings().keySet().stream()
+                            .filter(name -> normalizeBookmakerKey(name).equals(bookmaker)).findFirst()
+                            .orElse(bookmaker));
             if (oldOdds == null || newOdds == null || !oldOdds.openingTimeVerified()
                     || !newOdds.openingTimeVerified()) {
-                comparisons.add(new BookmakerComparison(bookmaker, false, null, null,
+                comparisons.add(new BookmakerComparison(displayName, false, null, null,
                         "OPENING_ODDS_OR_VERIFIED_OPENING_TIME_MISSING"));
                 continue;
             }
@@ -221,6 +235,21 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                 || blank(b.homeTeamId()) || blank(b.awayTeamId())) return false;
         return (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId()))
                 || (a.homeTeamId().equals(b.awayTeamId()) && a.awayTeamId().equals(b.homeTeamId()));
+    }
+
+    private static String normalizeBookmakerKey(String bookmaker) {
+        return bookmaker == null ? "" : bookmaker.trim().replaceAll("\\s+", " ")
+                .toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static Map<String, OpeningOdds> normalizeOpenings(Map<String, OpeningOdds> source) {
+        Map<String, OpeningOdds> normalized = new LinkedHashMap<>();
+        for (Map.Entry<String, OpeningOdds> entry : source.entrySet()) {
+            if (blank(entry.getKey())) continue;
+            String key = normalizeBookmakerKey(entry.getKey());
+            if (normalized.putIfAbsent(key, entry.getValue()) != null) return null;
+        }
+        return normalized;
     }
 
     private static CompositeIdentity compositeIdentity(Fixture f) {
