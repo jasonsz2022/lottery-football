@@ -5,22 +5,16 @@ on:
     branches:
       - review/oddsharvester-adapter-v1-20261212
     paths:
-      - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
       - scripts/oddsharvester_league_coverage.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
-      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
-      - tests/test_oddsharvester_league_coverage.py
   pull_request:
     branches:
       - main
     paths:
-      - .github/workflows/oddsharvester-live-adapter.yml
       - scripts/validate_oddsharvester_upcoming.py
       - scripts/oddsharvester_league_coverage.py
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
-      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
-      - tests/test_oddsharvester_league_coverage.py
   workflow_dispatch:
 
 permissions:

@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -152,6 +154,30 @@ class OddsHarvesterJsonAdapterTest {
     void rejectsNonArrayRoot() throws Exception {
         assertThrows(IllegalArgumentException.class,
                 () -> adapter.parse(new ObjectMapper().readTree("{\"match\":{}}")));
+    }
+
+    @Test
+    void parsesRealCollectionWhenInputPathIsProvided() throws Exception {
+        String input = System.getProperty("oddsharvester.input");
+        if (input == null || input.isBlank()) {
+            return;
+        }
+
+        Path path = Path.of(input);
+        assertTrue(Files.isRegularFile(path), "real collection JSON must exist: " + path);
+        var matches = adapter.read(path);
+        assertFalse(matches.isEmpty(), "real collection must contain matches");
+        assertTrue(matches.stream().allMatch(match -> match.rawJson() != null && !match.rawJson().isBlank()),
+                "raw source JSON must be preserved for every match");
+
+        long marketRows = matches.stream().mapToLong(match -> match.markets().size()).sum();
+        assertTrue(marketRows > 0, "real collection must contain parsed bookmaker market rows");
+        long rowsWithCurrentOdds = matches.stream()
+                .flatMap(match -> match.markets().stream())
+                .filter(market -> market.outcomes().values().stream()
+                        .anyMatch(outcome -> outcome.currentOdds() != null))
+                .count();
+        assertTrue(rowsWithCurrentOdds > 0, "real collection must contain parsed current odds");
     }
 
     private List<com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch> parseFixture(
