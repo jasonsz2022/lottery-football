@@ -3,7 +3,6 @@ package com.eason.worldcup.integration.oddsharvester;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch;
 import com.eason.worldcup.model.Competition;
 import com.eason.worldcup.model.MatchSchedule;
-import com.eason.worldcup.util.ClubTeamNameTranslator;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -89,10 +88,7 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
-    void matchesKnownTeamAliasThroughExistingTranslationMapping() {
-        assertEquals(ClubTeamNameTranslator.translate("Manchester City"),
-                ClubTeamNameTranslator.translate("Man City"),
-                "Man City and Manchester City must resolve to the same standard team name");
+    void matchesKnownTeamAliasWithExplicitClubAliases() {
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Man City", "Chelsea"),
                 List.of(schedule("APP-ALIAS", "2026-01-04",
@@ -100,6 +96,17 @@ class OddsHarvesterMatchMatcherTest {
 
         assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
         assertEquals("APP-ALIAS", result.applicationMatchId());
+    }
+
+    @Test
+    void matchesChineseNamesForExplicitClubAliases() {
+        var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
+                "曼城", "切尔西"),
+                List.of(schedule("APP-CN-ALIAS", "2026-01-04",
+                        "Manchester City", "Chelsea")));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
+        assertEquals("APP-CN-ALIAS", result.applicationMatchId());
     }
 
     @Test
