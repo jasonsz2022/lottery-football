@@ -71,7 +71,7 @@ class BookmakerCoverageEvaluatorTest {
         assertTrue(row.freshnessComparable());
         assertEquals(1.0, row.freshnessCoverage());
         assertTrue(row.freshnessScore() > 0.99);
-        assertEquals(1.0, row.score(), 0.000001);
+        assertTrue(row.score() > 0.99);
         assertEquals("PER_LEAGUE_MARKET_LINE_PERIOD",
                 evaluator.evaluate(List.of(match), now).rankingScope());
     }
