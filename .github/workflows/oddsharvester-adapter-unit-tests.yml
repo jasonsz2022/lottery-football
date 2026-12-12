@@ -57,4 +57,4 @@ jobs:
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
       - name: Run adapter unit tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest test
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest test
