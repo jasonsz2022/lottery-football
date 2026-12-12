@@ -42,7 +42,11 @@ public final class BookmakerCoverageEvaluator {
             int timestampedHistoryPoints, double freshnessCoverage,
             double freshnessScore, double score, boolean freshnessComparable) { }
 
-    public record Evaluation(List<CoverageRow> rankedRows, List<String> warnings) {
+    public record Evaluation(
+            List<CoverageRow> rankedRows, List<String> warnings,
+            int rawMatchRecords, int uniqueIdentifiableMatches,
+            int missingIdentityRecords, int duplicateMatchRecords,
+            int missingLeagueRecords, String rankingScope) {
         public Evaluation {
             rankedRows = List.copyOf(rankedRows);
             warnings = List.copyOf(warnings);
@@ -56,12 +60,29 @@ public final class BookmakerCoverageEvaluator {
         Map<GroupKey, Group> groups = new TreeMap<>();
         Set<String> warnings = new LinkedHashSet<>();
         Set<String> seenMatches = new LinkedHashSet<>();
+        int missingIdentityRecords = 0;
+        int duplicateMatchRecords = 0;
+        int missingLeagueRecords = 0;
         for (EuropeanOddsMatch match : matches) {
-            if (match == null) { warnings.add("NULL_MATCH_SKIPPED"); continue; }
-            String league = clean(match.leagueName());
-            if (league.isBlank()) { warnings.add("MATCH_WITHOUT_LEAGUE_SKIPPED"); continue; }
+            if (match == null) {
+                missingIdentityRecords++;
+                warnings.add("NULL_MATCH_SKIPPED");
+                continue;
+            }
             String matchIdentity = matchIdentity(match);
+            if (matchIdentity.isBlank()) {
+                missingIdentityRecords++;
+                warnings.add("MATCH_WITHOUT_IDENTITY_EXCLUDED_FROM_COVERAGE");
+                continue;
+            }
+            String league = clean(match.leagueName());
+            if (league.isBlank()) {
+                league = "UNKNOWN_LEAGUE";
+                missingLeagueRecords++;
+                warnings.add("MATCH_WITHOUT_LEAGUE_ASSIGNED_TO_UNKNOWN_LEAGUE");
+            }
             if (!seenMatches.add(league + "|" + matchIdentity)) {
+                duplicateMatchRecords++;
                 warnings.add("DUPLICATE_SOURCE_MATCH_SKIPPED");
                 continue;
             }
@@ -103,10 +124,10 @@ public final class BookmakerCoverageEvaluator {
                         boolean complete = outcome.openingPoint() != null
                                 && !outcome.historyPoints().isEmpty();
                         if (!complete) allOpeningAndHistory = false;
+                        s.historyPoints += outcome.historyPoints().size();
                         for (EuropeanOddsPoint point : outcome.historyPoints()) {
                             if (point.normalizedInstant() == null) continue;
                             s.timestampedHistoryPoints++;
-                            s.freshnessComparable = true;
                             long age = Math.max(0, Duration.between(point.normalizedInstant(), evaluatedAt).toMinutes());
                             s.freshnessAgeMinutes += Math.min(age, 7L * 24 * 60);
                             s.freshnessPoints++;
@@ -121,19 +142,26 @@ public final class BookmakerCoverageEvaluator {
                 double marketCoverage = ratio(s.marketRows, expectedMarkets);
                 double currentCoverage = ratio(s.currentOddsPresent, s.expectedOutcomes);
                 double historyCompleteness = ratio(s.completeHistoryMarkets, s.marketRows);
-                int totalHistoryPoints = totalHistoryPoints(group, stat.getKey(), key);
+                int totalHistoryPoints = s.historyPoints;
                 double freshnessCoverage = ratio(s.timestampedHistoryPoints, totalHistoryPoints);
-                double freshnessScore = s.freshnessPoints == 0 ? 0
-                        : Math.max(0, 1.0 - (s.freshnessAgeMinutes / (double) s.freshnessPoints)
-                        / (7.0 * 24 * 60));
-                double score = 0.55 * currentCoverage + 0.30 * historyCompleteness
-                        + 0.10 * marketCoverage + 0.05 * freshnessScore;
+                boolean freshnessComparable = totalHistoryPoints > 0
+                        && s.timestampedHistoryPoints == totalHistoryPoints;
+                double freshnessScore = freshnessComparable
+                        ? Math.max(0, 1.0 - (s.freshnessAgeMinutes / (double) s.freshnessPoints)
+                        / (7.0 * 24 * 60)) : 0;
+                double baseScore = 0.55 * currentCoverage + 0.30 * historyCompleteness
+                        + 0.10 * marketCoverage;
+                // Do not penalize or reward a bookmaker for freshness when timestamps
+                // are absent or only partially timezone-normalized. Renormalize the
+                // three comparable dimensions to their full 100% weight.
+                double score = freshnessComparable
+                        ? baseScore + 0.05 * freshnessScore : baseScore / 0.95;
                 rows.add(new CoverageRow(key.league(), key.marketType(), key.marketLine(),
                         key.period(), stat.getKey(), group.matches.size(), s.marketRows,
                         marketCoverage, s.expectedOutcomes, s.currentOddsPresent,
                         currentCoverage, s.completeHistoryMarkets, historyCompleteness,
                         s.timestampedHistoryPoints, freshnessCoverage, freshnessScore,
-                        score, s.freshnessComparable));
+                        score, freshnessComparable));
             }
         }
         rows.sort(Comparator.comparing(CoverageRow::league)
@@ -143,9 +171,11 @@ public final class BookmakerCoverageEvaluator {
                 .thenComparing(CoverageRow::score, Comparator.reverseOrder())
                 .thenComparing(CoverageRow::bookmakerKey));
         if (rows.stream().anyMatch(r -> !r.freshnessComparable())) {
-            warnings.add("TIMEZONE_NAIVE_HISTORY_NOT_USED_FOR_FRESHNESS_RANKING");
+            warnings.add("TIMEZONE_NAIVE_OR_INCOMPLETE_HISTORY_NOT_USED_FOR_FRESHNESS_RANKING");
         }
-        return new Evaluation(rows, new ArrayList<>(warnings));
+        return new Evaluation(rows, new ArrayList<>(warnings), matches.size(),
+                seenMatches.size(), missingIdentityRecords, duplicateMatchRecords,
+                missingLeagueRecords, "PER_LEAGUE_MARKET_LINE_PERIOD");
     }
 
     public static String normalizeBookmaker(String rawName) {
@@ -172,25 +202,14 @@ public final class BookmakerCoverageEvaluator {
                 && groupKey(key.league(), market).period() == key.period();
     }
 
-    private static int totalHistoryPoints(Group group, String bookmakerKey, GroupKey key) {
-        int count = 0;
-        for (EuropeanOddsMatch match : group.matches.values()) {
-            for (EuropeanBookmakerMarket market : match.markets()) {
-                if (matchesKey(market, key)
-                        && normalizeBookmaker(market.bookmakerRawName()).equals(bookmakerKey)) {
-                    for (EuropeanOddsOutcome outcome : market.outcomes().values()) {
-                        count += outcome.historyPoints().size();
-                    }
-                }
-            }
-        }
-        return count;
-    }
-
     private static String matchIdentity(EuropeanOddsMatch match) {
         if (match.sourceMatchId() != null && !match.sourceMatchId().isBlank()) return match.sourceMatchId().trim();
         if (match.sourceMatchLink() != null && !match.sourceMatchLink().isBlank()) return match.sourceMatchLink().trim();
-        return clean(match.homeTeam()) + "|" + clean(match.awayTeam()) + "|" + clean(match.kickoffRaw());
+        String home = clean(match.homeTeam());
+        String away = clean(match.awayTeam());
+        String kickoff = clean(match.kickoffRaw());
+        if (home.isBlank() || away.isBlank() || kickoff.isBlank()) return "";
+        return home + "|" + away + "|" + kickoff;
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }
@@ -212,8 +231,7 @@ public final class BookmakerCoverageEvaluator {
     private static final class Group { final Map<String, EuropeanOddsMatch> matches = new LinkedHashMap<>(); }
     private static final class BookStats {
         int marketRows, expectedOutcomes, currentOddsPresent, completeHistoryMarkets;
-        int timestampedHistoryPoints, freshnessPoints;
+        int timestampedHistoryPoints, freshnessPoints, historyPoints;
         long freshnessAgeMinutes;
-        boolean freshnessComparable;
     }
 }

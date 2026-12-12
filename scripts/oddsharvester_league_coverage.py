@@ -28,14 +28,18 @@ def norm(value: object) -> str:
 
 
 def fixture_identity(match: dict) -> str:
-    """Return a stable source identity, or empty when identity is unavailable."""
+    """Mirror OddsHarvesterJsonAdapter + BookmakerCoverageEvaluator identity precedence."""
+    source_id = str(match.get("event_id") or "").strip()
+    if source_id:
+        return source_id
     link = str(match.get("match_link") or "").strip()
     if link:
-        return link
-    parts = [str(match.get(k) or "").strip() for k in ("match_date", "home_team", "away_team")]
-    if all(parts):
-        return "|".join(parts)
-    return ""
+        fragment = link.rsplit("#", 1)[-1].strip() if "#" in link else ""
+        return fragment or link
+    home = str(match.get("home_team") or "").strip()
+    away = str(match.get("away_team") or "").strip()
+    kickoff = str(match.get("match_date") or match.get("kickoff") or match.get("kickoff_utc") or "").strip()
+    return "|".join((home, away, kickoff)) if home and away and kickoff else ""
 
 
 def market_rows(match: dict) -> list[dict]:
@@ -148,8 +152,13 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
             if observed:
                 ranked.append((observed, item["complete_1x2_rows"], target))
         ranked.sort(key=lambda x: (-x[0], -x[1], x[2].casefold()))
+        missing_league_records = sum(
+            not str(match.get("league_name") or match.get("league") or "").strip()
+            for match in records
+        )
         result[league] = {
             "raw_match_records": len(records),
+            "missing_league_records": missing_league_records,
             **source_quality,
             "unique_fixture_count": len(unique_fixture_ids),
             "duplicate_fixture_records": duplicate_fixture_records,
@@ -181,11 +190,17 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         "missing_fixture_identity_records": sum(
             1 for records in leagues.values() for match in records if not fixture_identity(match)
         ),
+        "missing_league_records": sum(
+            1 for records in leagues.values()
+            for match in records
+            if not str(match.get("league_name") or match.get("league") or "").strip()
+        ),
         "league_count": len(leagues),
         "minimum_unique_fixtures_for_screening": min_matches,
         "counting_rules": {
-            "fixture_coverage": "Unique non-empty match_link; otherwise match_date + home_team + away_team.",
-            "missing_identity": "Records without either identity form are excluded from unique fixture counts and coverage denominator.",
+            "fixture_coverage": "event_id; otherwise match_link fragment; otherwise full match_link; otherwise home_team + away_team + kickoff (match_date, then kickoff, then kickoff_utc). Identity is counted within each league, with blank leagues grouped as UNKNOWN_LEAGUE.",
+            "missing_identity": "Records without any identity form are excluded from unique fixture counts and coverage denominator.",
+            "missing_league": "Records without league_name or league are retained in UNKNOWN_LEAGUE and counted separately; they are not silently dropped.",
             "raw_odds_rows": "Counts source bookmaker rows as received, including rows from duplicate fixture records.",
             "complete_1x2_rows": "Counts source rows with numeric 1, X and 2 prices, each greater than 1.0; includes duplicate records, regardless of blocked_outcomes.",
             "blocked_1x2_rows": "Counts source rows with a non-empty blocked_outcomes marker; includes partial or fully blocked rows.",
@@ -204,7 +219,8 @@ def render_markdown(payload: dict) -> str:
         f"- Raw match records: {payload['raw_match_records']}",
         f"- Unique identifiable fixtures: {payload['unique_fixture_count']}",
         f"- Records missing fixture identity: {payload['missing_fixture_identity_records']}",
-        f"- Leagues: {payload['league_count']}",
+        f"- Records missing league: {payload['missing_league_records']}",
+        f"- Leagues (including UNKNOWN_LEAGUE when needed): {payload['league_count']}",
         f"- Source odds rows: {payload['source_odds_rows']}",
         f"- Price-complete 1X2 rows: {payload['complete_1x2_rows']}",
         f"- Rows with blocked outcomes: {payload['blocked_1x2_rows']}",
@@ -223,6 +239,7 @@ def render_markdown(payload: dict) -> str:
             f"- Unique identifiable fixtures: {data['unique_fixture_count']}",
             f"- Duplicate fixture records: {data['duplicate_fixture_records']}",
             f"- Records missing fixture identity: {data['missing_fixture_identity_records']}",
+            f"- Records missing league: {data['missing_league_records']}",
             f"- Sample status: {data['sample_status']}",
             f"- Source odds rows: {data['source_odds_rows']}",
             f"- Price-complete 1X2 rows: {data['complete_1x2_rows']}",

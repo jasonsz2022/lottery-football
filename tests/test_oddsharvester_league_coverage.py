@@ -99,19 +99,39 @@ class LeagueCoverageTests(unittest.TestCase):
         self.assertEqual(result["raw_match_records"], 3)
         self.assertEqual(result["unique_fixture_count"], 2)
 
-    def test_fallback_identity_requires_date_home_and_away(self):
+    def test_identity_precedence_matches_java_adapter(self):
         matches = [
-            {"league_name": "League F", "match_date": "2026-12-12",
-             "home_team": "Home", "away_team": "Away", "1x2_market": []},
-            {"league_name": "League F", "match_date": "2026-12-12",
-             "home_team": "Home", "away_team": "Away", "1x2_market": []},
-            {"league_name": "League F", "match_date": "2026-12-12",
-             "home_team": "Home", "1x2_market": []},
+            {"league_name": "League F", "event_id": "event-1",
+             "match_link": "https://example.test/path#fragment-1"},
+            {"league_name": "League F", "event_id": "event-1",
+             "match_link": "https://different.test/path#fragment-2"},
+            {"league_name": "League F", "match_link": "https://example.test/path#fragment-3"},
+            {"league_name": "League F", "match_link": "https://example.test/other#fragment-3"},
+            {"league_name": "League F", "home_team": "Home", "away_team": "Away",
+             "match_date": "2026-12-12 17:30:00 UTC"},
+            {"league_name": "League F", "home_team": "Home", "away_team": "Away",
+             "kickoff": "2026-12-12 17:30:00 UTC"},
+            {"league_name": "League F", "home_team": "Home", "match_date": "2026-12-12"},
         ]
         result = analyze(matches, min_matches=1)["leagues"]["League F"]
-        self.assertEqual(result["unique_fixture_count"], 1)
-        self.assertEqual(result["duplicate_fixture_records"], 1)
+        self.assertEqual(result["unique_fixture_count"], 3)
+        self.assertEqual(result["duplicate_fixture_records"], 3)
         self.assertEqual(result["missing_fixture_identity_records"], 1)
+
+    def test_missing_league_records_are_retained_in_unknown_league_and_counted(self):
+        matches = [
+            {"event_id": "no-league-1", "1x2_market": []},
+            {"event_id": "no-league-2", "1x2_market": []},
+            {"league_name": "League J", "event_id": "with-league", "1x2_market": []},
+        ]
+        payload = analyze(matches, min_matches=1)
+        unknown = payload["leagues"]["UNKNOWN_LEAGUE"]
+        self.assertEqual(payload["raw_match_records"], 3)
+        self.assertEqual(payload["unique_fixture_count"], 3)
+        self.assertEqual(payload["missing_league_records"], 2)
+        self.assertEqual(unknown["raw_match_records"], 2)
+        self.assertEqual(unknown["unique_fixture_count"], 2)
+        self.assertEqual(unknown["missing_league_records"], 2)
 
     def test_blocked_outcomes_are_separate_from_price_completeness_and_availability(self):
         result = analyze([fixture("League G", "1", [

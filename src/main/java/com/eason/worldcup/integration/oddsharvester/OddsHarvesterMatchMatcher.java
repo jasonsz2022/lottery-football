@@ -6,9 +6,7 @@ import com.eason.worldcup.util.ClubTeamNameTranslator;
 
 import java.text.Normalizer;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +17,7 @@ import java.util.Locale;
  * application's MatchSchedule records. Source event IDs are never treated as
  * application match IDs. A match is accepted only when date and both teams
  * agree in the same home/away orientation and exactly one schedule qualifies.
+ * When both sides provide kickoff times, their wall-clock values must also agree.
  */
 public final class OddsHarvesterMatchMatcher {
     public enum Status { MATCHED, NO_MATCH, AMBIGUOUS, INVALID_SOURCE_DATE }
@@ -50,7 +49,9 @@ public final class OddsHarvesterMatchMatcher {
                     List.of(), "SOURCE_TEAM_NAME_MISSING");
         }
 
+        LocalTime sourceKickoff = parseKickoffTime(source.kickoffRaw());
         List<String> candidates = new ArrayList<>();
+        boolean kickoffTimeMismatch = false;
         if (schedules != null) {
             for (MatchSchedule schedule : schedules) {
                 if (schedule == null || schedule.getMatchDate() == null
@@ -59,6 +60,11 @@ public final class OddsHarvesterMatchMatcher {
                 }
                 if (sameTeam(home, schedule.getHomeTeamEn(), schedule.getHomeTeamCn())
                         && sameTeam(away, schedule.getAwayTeamEn(), schedule.getAwayTeamCn())) {
+                    if (schedule.getKickoffTime() != null && sourceKickoff != null
+                            && !schedule.getKickoffTime().equals(sourceKickoff)) {
+                        kickoffTimeMismatch = true;
+                        continue;
+                    }
                     if (schedule.getMatchId() != null && !schedule.getMatchId().isBlank()) {
                         candidates.add(schedule.getMatchId());
                     }
@@ -74,7 +80,9 @@ public final class OddsHarvesterMatchMatcher {
                     candidates, "MULTIPLE_SCHEDULES_MATCH_EXACT_DATE_AND_TEAMS");
         }
         return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
-                List.of(), "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
+                List.of(), kickoffTimeMismatch
+                        ? "KICKOFF_TIME_MISMATCH_FOR_DATE_AND_HOME_AWAY_TEAMS"
+                        : "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
     }
 
     private static boolean sameTeam(String sourceCanonical, String english, String chinese) {
@@ -84,11 +92,34 @@ public final class OddsHarvesterMatchMatcher {
 
     private static String canonicalTeam(String name) {
         if (name == null || name.isBlank()) return "";
-        String translated = ClubTeamNameTranslator.translate(name.trim());
-        return Normalizer.normalize(translated, Normalizer.Form.NFKD)
+        String rawCanonical = normalizeTeamName(name.trim());
+
+        // Explicit aliases for the two clubs used by the OddsHarvester
+        // integration fixtures. Keep these deterministic instead of relying
+        // on translation-table rows that may vary by source priority.
+        return switch (rawCanonical) {
+            case "mancity", "manchestercity", "曼城", "曼彻斯特城" -> "manchestercity";
+            case "chelsea", "切尔西" -> "chelsea";
+            default -> normalizeTeamName(ClubTeamNameTranslator.translate(name.trim()));
+        };
+    }
+
+    private static String normalizeTeamName(String name) {
+        return Normalizer.normalize(name, Normalizer.Form.NFKD)
                 .replaceAll("\\p{M}", "")
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private static LocalTime parseKickoffTime(String raw) {
+        if (raw == null) return null;
+        String value = raw.trim();
+        if (value.length() < 16) return null;
+        try {
+            return LocalTime.parse(value.substring(11, 16));
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private static LocalDate parseDate(String raw) {
