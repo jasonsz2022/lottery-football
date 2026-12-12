@@ -42,6 +42,17 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void permitsThreeQualifiedBooksWhenFourthOpeningCannotBeVerified() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        var fourth = books.get(3);
+        books.set(3, new OddsMovementAnalyzer.BookmakerSeries(fourth.bookmaker(), false,
+                null, fourth.openingOdds(), fourth.observations()));
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+    }
+
+    @Test
     void earliestTwoActualOpenersHavePriorityAndConflictAborts() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
         var fourth = books.get(3);
