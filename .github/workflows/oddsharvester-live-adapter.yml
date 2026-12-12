@@ -84,9 +84,9 @@ jobs:
 
       - name: Generate league-level bookmaker coverage report
         run: |
-          python scripts/oddsharvester_league_coverage.py \\
-            target/oddsharvester-live-adapter/upcoming.json \\
-            --output-json target/oddsharvester-live-adapter/league-coverage.json \\
+          python scripts/oddsharvester_league_coverage.py \
+            target/oddsharvester-live-adapter/upcoming.json \
+            --output-json target/oddsharvester-live-adapter/league-coverage.json \
             --output-md target/oddsharvester-live-adapter/league-coverage.md
           cat target/oddsharvester-live-adapter/league-coverage.md >> "$GITHUB_STEP_SUMMARY"
 
