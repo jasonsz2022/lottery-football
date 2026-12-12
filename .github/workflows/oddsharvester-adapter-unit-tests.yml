@@ -1,0 +1,40 @@
+name: OddsHarvester adapter unit tests (offline fixtures)
+
+on:
+  push:
+    branches:
+      - review/oddsharvester-adapter-v1-20261212
+    paths:
+      - .github/workflows/oddsharvester-adapter-unit-tests.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/resources/oddsharvester/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oddsharvester-adapter-unit-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  adapter-unit-tests:
+    name: Maven adapter tests using checked-in fixtures only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run adapter unit tests
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest test
