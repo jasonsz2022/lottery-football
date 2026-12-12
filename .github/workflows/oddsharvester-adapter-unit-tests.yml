@@ -9,6 +9,8 @@ on:
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/resources/oddsharvester/**
+      - scripts/oddsharvester_league_coverage.py
+      - tests/test_oddsharvester_league_coverage.py
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,14 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run league coverage analyzer tests
+        run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
       - name: Run adapter unit tests
         run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest test
