@@ -22,7 +22,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     public enum Classification { H1, H2, H4, H3 }
     public enum Status {
         QUALIFIED, INSUFFICIENT_HISTORICAL_DATA, NO_MATCHING_HEAD_TO_HEAD,
-        INSUFFICIENT_BOOKMAKER_ODDS, DIRECTION_SPLIT
+        INSUFFICIENT_BOOKMAKER_ODDS, DIRECTION_SPLIT, DIRECTION_RULE_UNCONFIRMED
     }
     public enum Direction { HOME, AWAY }
 
@@ -45,8 +45,8 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                                       String reason) { }
 
     public record Evaluation(Status status, Classification classification,
-                             Fixture historicalBaseline, Direction direction,
-                             List<BookmakerComparison> comparisons,
+                             Classification candidateClassification, Fixture historicalBaseline,
+                             Direction direction, List<BookmakerComparison> comparisons,
                              Map<Direction, Integer> votes, String reason) {
         public Evaluation {
             comparisons = List.copyOf(comparisons);
@@ -121,26 +121,20 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                     similar ? "BOTH_HOME_AND_AWAY_DIFFERENCES_STRICTLY_BELOW_5_PERCENT"
                             : "OPENING_PROBABILITY_DIFFERENCE_NOT_BELOW_5_PERCENT"));
             complete++;
-            if (similar) {
-                // A qualifying bookmaker supports the shared historical price profile;
-                // direction is assigned only when one side's match probability is
-                // strictly larger in both fixtures. Ties remain non-votes.
-                int currentSide = newP.get("1").compareTo(newP.get("2"));
-                if (currentSide > 0) votes.merge(Direction.HOME, 1, Integer::sum);
-                else if (currentSide < 0) votes.merge(Direction.AWAY, 1, Integer::sum);
-            }
+            // Similarity is only an eligibility check. The user-confirmed mapping
+            // from a bookmaker's opening prices to an allowed HOME/AWAY vote is not
+            // yet specified, so this analyzer must not infer a direction from odds.
         }
-        if (complete < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
+        if (complete < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, null, baseline,
                 null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_HAVE_VERIFIED_OPENING_ODDS");
         long similarCount = comparisons.stream().filter(BookmakerComparison::similar).count();
-        if (similarCount < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
+        if (similarCount < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, null, baseline,
                 null, comparisons, votes, "FEWER_THAN_THREE_BOOKMAKERS_MEET_BOTH_STRICT_SIMILARITY_TESTS");
-        Direction direction = votes.entrySet().stream().filter(e -> e.getValue() >= 3)
-                .map(Map.Entry::getKey).findFirst().orElse(null);
-        if (direction == null) return new Evaluation(Status.DIRECTION_SPLIT, null, baseline,
-                null, comparisons, votes, "NO_SINGLE_DIRECTION_HAS_AT_LEAST_THREE_BOOKMAKER_VOTES");
-        return new Evaluation(Status.QUALIFIED, classification, baseline, direction,
-                comparisons, votes, "HISTORICAL_IDENTITY_ODDS_AND_DIRECTION_THRESHOLDS_SATISFIED");
+        // Do not invent a vote mapping. Historical identity and price similarity
+        // can be evaluated, but the final H1-H4 decision remains withheld until the
+        // user confirms how each bookmaker's allowed direction is derived.
+        return new Evaluation(Status.DIRECTION_RULE_UNCONFIRMED, null, classification, baseline,
+                null, comparisons, Map.of(), "BOOKMAKER_DIRECTION_MAPPING_NOT_USER_CONFIRMED");
     }
 
     private static Classification classify(Fixture baseline, List<Fixture> between) {
@@ -183,6 +177,6 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     private static Evaluation empty(Status status, String reason) {
-        return new Evaluation(status, null, null, null, List.of(), Map.of(), reason);
+        return new Evaluation(status, null, null, null, null, List.of(), Map.of(), reason);
     }
 }
