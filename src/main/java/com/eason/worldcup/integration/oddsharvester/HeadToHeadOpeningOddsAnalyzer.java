@@ -67,18 +67,38 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
         LocalDate from = current.date().minusMonths(24);
-        List<Fixture> pairHistory = history.stream().filter(f -> f != null
+        List<Fixture> matchingHistory = history.stream().filter(f -> f != null
                         && f.date() != null && !f.date().isBefore(from) && f.date().isBefore(current.date())
                         && current.competitionId().equals(f.competitionId())
-                        && samePair(current, f))
-                .sorted(Comparator.comparing(Fixture::date)).toList();
-        if (pairHistory.stream().anyMatch(f -> blank(f.fixtureId())
+                        && samePair(current, f)).toList();
+        if (matchingHistory.stream().anyMatch(f -> blank(f.fixtureId())
                 || f.homeScore() == null || f.awayScore() == null)) {
             return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
                     "A_MATCHING_HISTORICAL_FIXTURE_HAS_MISSING_ID_OR_RESULT");
         }
-        if (pairHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
+        if (matchingHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
                 "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_24_MONTHS");
+
+        // Deduplicate by competition + fixture identity; conflicting copies are not safe evidence.
+        Map<String, Fixture> uniqueByFixtureId = new LinkedHashMap<>();
+        for (Fixture fixture : matchingHistory) {
+            Fixture previous = uniqueByFixtureId.putIfAbsent(fixture.fixtureId(), fixture);
+            if (previous != null && !previous.equals(fixture)) {
+                return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                        "CONFLICTING_RECORDS_FOR_SAME_COMPETITION_FIXTURE_ID");
+            }
+        }
+        List<Fixture> pairHistory = uniqueByFixtureId.values().stream()
+                .sorted(Comparator.comparing(Fixture::date).thenComparing(Fixture::fixtureId)).toList();
+
+        // LocalDate has no time-of-day: distinct meetings on one date cannot be ordered safely.
+        Map<LocalDate, Long> fixturesPerDate = pairHistory.stream()
+                .collect(java.util.stream.Collectors.groupingBy(Fixture::date,
+                        java.util.stream.Collectors.counting()));
+        if (fixturesPerDate.values().stream().anyMatch(count -> count > 1)) {
+            return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                    "MULTIPLE_DIRECT_MEETINGS_ON_SAME_DATE_CANNOT_BE_ORDERED");
+        }
 
         List<Fixture> sameOrientation = pairHistory.stream()
                 .filter(f -> current.homeTeamId().equals(f.homeTeamId())
