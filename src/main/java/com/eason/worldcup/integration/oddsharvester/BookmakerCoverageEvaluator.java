@@ -5,6 +5,7 @@ import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsOutcome;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsPoint;
 import com.eason.worldcup.integration.oddsharvester.model.OddsMarketType;
+import com.eason.worldcup.integration.oddsharvester.model.OddsPeriod;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -34,8 +35,8 @@ public final class BookmakerCoverageEvaluator {
     );
 
     public record CoverageRow(
-            String league, OddsMarketType marketType, String bookmakerKey,
-            int observedMatches, int marketRows, double marketCoverage,
+            String league, OddsMarketType marketType, String marketLine, OddsPeriod period,
+            String bookmakerKey, int observedMatches, int marketRows, double marketCoverage,
             int expectedOutcomes, int currentOddsPresent, double currentOddsCoverage,
             int marketsWithCompleteOpeningAndHistory, double historyCompleteness,
             int timestampedHistoryPoints, double freshnessCoverage,
@@ -52,22 +53,25 @@ public final class BookmakerCoverageEvaluator {
         if (matches == null) throw new IllegalArgumentException("matches must not be null");
         if (evaluatedAt == null) throw new IllegalArgumentException("evaluatedAt must not be null");
 
-        Map<GroupKey, Group> groups = new TreeMap<>(Comparator
-                .comparing(GroupKey::league).thenComparing(k -> k.marketType().name()));
+        Map<GroupKey, Group> groups = new TreeMap<>();
         Set<String> warnings = new LinkedHashSet<>();
+        Set<String> seenMatches = new LinkedHashSet<>();
         for (EuropeanOddsMatch match : matches) {
             if (match == null) { warnings.add("NULL_MATCH_SKIPPED"); continue; }
             String league = clean(match.leagueName());
             if (league.isBlank()) { warnings.add("MATCH_WITHOUT_LEAGUE_SKIPPED"); continue; }
-            Set<OddsMarketType> presentTypes = new LinkedHashSet<>();
-            for (EuropeanBookmakerMarket market : match.markets()) {
-                if (market == null || market.marketType() == null
-                        || market.marketType() == OddsMarketType.UNKNOWN) continue;
-                presentTypes.add(market.marketType());
+            String matchIdentity = matchIdentity(match);
+            if (!seenMatches.add(league + "|" + matchIdentity)) {
+                warnings.add("DUPLICATE_SOURCE_MATCH_SKIPPED");
+                continue;
             }
-            for (OddsMarketType type : presentTypes) {
-                groups.computeIfAbsent(new GroupKey(league, type), ignored -> new Group())
-                        .matches.add(match);
+            Set<GroupKey> presentKeys = new LinkedHashSet<>();
+            for (EuropeanBookmakerMarket market : match.markets()) {
+                if (!validMarket(market)) continue;
+                presentKeys.add(groupKey(league, market));
+            }
+            for (GroupKey key : presentKeys) {
+                groups.computeIfAbsent(key, ignored -> new Group()).matches.put(matchIdentity, match);
             }
         }
 
@@ -76,21 +80,26 @@ public final class BookmakerCoverageEvaluator {
             GroupKey key = entry.getKey();
             Group group = entry.getValue();
             Map<String, BookStats> stats = new LinkedHashMap<>();
-            for (EuropeanOddsMatch match : group.matches) {
+            for (EuropeanOddsMatch match : group.matches.values()) {
+                Set<String> seenBookmakerMarkets = new LinkedHashSet<>();
                 for (EuropeanBookmakerMarket market : match.markets()) {
-                    if (market == null || market.marketType() != key.marketType()) continue;
+                    if (!matchesKey(market, key)) continue;
                     String bookmaker = normalizeBookmaker(market.bookmakerRawName());
                     if (bookmaker.isBlank()) { warnings.add("MARKET_WITHOUT_BOOKMAKER_SKIPPED"); continue; }
+                    String rowIdentity = bookmaker + "|" + key.period();
+                    if (!seenBookmakerMarkets.add(rowIdentity)) {
+                        warnings.add("DUPLICATE_BOOKMAKER_MARKET_SKIPPED");
+                        continue;
+                    }
                     BookStats s = stats.computeIfAbsent(bookmaker, ignored -> new BookStats());
                     s.marketRows++;
                     List<EuropeanOddsOutcome> outcomes = new ArrayList<>(market.outcomes().values());
                     s.expectedOutcomes += outcomes.size();
-                    boolean allCurrent = !outcomes.isEmpty();
                     boolean allOpeningAndHistory = !outcomes.isEmpty();
                     for (EuropeanOddsOutcome outcome : outcomes) {
                         boolean current = outcome.currentOdds() != null
-                                && outcome.currentOdds().signum() > 0;
-                        if (current) s.currentOddsPresent++; else allCurrent = false;
+                                && outcome.currentOdds().compareTo(java.math.BigDecimal.ONE) > 0;
+                        if (current) s.currentOddsPresent++;
                         boolean complete = outcome.openingPoint() != null
                                 && !outcome.historyPoints().isEmpty();
                         if (!complete) allOpeningAndHistory = false;
@@ -103,7 +112,6 @@ public final class BookmakerCoverageEvaluator {
                             s.freshnessPoints++;
                         }
                     }
-                    if (allCurrent) s.marketsWithAllCurrent++;
                     if (allOpeningAndHistory) s.completeHistoryMarkets++;
                 }
             }
@@ -113,22 +121,25 @@ public final class BookmakerCoverageEvaluator {
                 double marketCoverage = ratio(s.marketRows, expectedMarkets);
                 double currentCoverage = ratio(s.currentOddsPresent, s.expectedOutcomes);
                 double historyCompleteness = ratio(s.completeHistoryMarkets, s.marketRows);
-                double freshnessCoverage = ratio(s.timestampedHistoryPoints,
-                        Math.max(1, totalHistoryPoints(group, stat.getKey())));
+                int totalHistoryPoints = totalHistoryPoints(group, stat.getKey(), key);
+                double freshnessCoverage = ratio(s.timestampedHistoryPoints, totalHistoryPoints);
                 double freshnessScore = s.freshnessPoints == 0 ? 0
                         : Math.max(0, 1.0 - (s.freshnessAgeMinutes / (double) s.freshnessPoints)
                         / (7.0 * 24 * 60));
                 double score = 0.55 * currentCoverage + 0.30 * historyCompleteness
                         + 0.10 * marketCoverage + 0.05 * freshnessScore;
-                rows.add(new CoverageRow(key.league(), key.marketType(), stat.getKey(),
-                        group.matches.size(), s.marketRows, marketCoverage, s.expectedOutcomes,
-                        s.currentOddsPresent, currentCoverage, s.completeHistoryMarkets,
-                        historyCompleteness, s.timestampedHistoryPoints, freshnessCoverage,
-                        freshnessScore, score, s.freshnessComparable));
+                rows.add(new CoverageRow(key.league(), key.marketType(), key.marketLine(),
+                        key.period(), stat.getKey(), group.matches.size(), s.marketRows,
+                        marketCoverage, s.expectedOutcomes, s.currentOddsPresent,
+                        currentCoverage, s.completeHistoryMarkets, historyCompleteness,
+                        s.timestampedHistoryPoints, freshnessCoverage, freshnessScore,
+                        score, s.freshnessComparable));
             }
         }
         rows.sort(Comparator.comparing(CoverageRow::league)
                 .thenComparing(r -> r.marketType().name())
+                .thenComparing(CoverageRow::marketLine)
+                .thenComparing(r -> r.period().name())
                 .thenComparing(CoverageRow::score, Comparator.reverseOrder())
                 .thenComparing(CoverageRow::bookmakerKey));
         if (rows.stream().anyMatch(r -> !r.freshnessComparable())) {
@@ -137,21 +148,49 @@ public final class BookmakerCoverageEvaluator {
         return new Evaluation(rows, new ArrayList<>(warnings));
     }
 
-    private static int totalHistoryPoints(Group group, String bookmakerKey) {
+    public static String normalizeBookmaker(String rawName) {
+        if (rawName == null || rawName.isBlank()) return "";
+        String compact = rawName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        return ALIASES.getOrDefault(compact, "unknown-" + compact);
+    }
+
+    private static boolean validMarket(EuropeanBookmakerMarket market) {
+        return market != null && market.marketType() != null
+                && market.marketType() != OddsMarketType.UNKNOWN;
+    }
+
+    private static GroupKey groupKey(String league, EuropeanBookmakerMarket market) {
+        String line = market.lineValue() == null ? ""
+                : market.lineValue().stripTrailingZeros().toPlainString();
+        OddsPeriod period = market.period() == null ? OddsPeriod.UNKNOWN : market.period();
+        return new GroupKey(league, market.marketType(), line, period);
+    }
+
+    private static boolean matchesKey(EuropeanBookmakerMarket market, GroupKey key) {
+        if (!validMarket(market) || market.marketType() != key.marketType()) return false;
+        return groupKey(key.league(), market).marketLine().equals(key.marketLine())
+                && groupKey(key.league(), market).period() == key.period();
+    }
+
+    private static int totalHistoryPoints(Group group, String bookmakerKey, GroupKey key) {
         int count = 0;
-        for (EuropeanOddsMatch match : group.matches) {
+        for (EuropeanOddsMatch match : group.matches.values()) {
             for (EuropeanBookmakerMarket market : match.markets()) {
-                if (market == null || !normalizeBookmaker(market.bookmakerRawName()).equals(bookmakerKey)) continue;
-                for (EuropeanOddsOutcome outcome : market.outcomes().values()) count += outcome.historyPoints().size();
+                if (matchesKey(market, key)
+                        && normalizeBookmaker(market.bookmakerRawName()).equals(bookmakerKey)) {
+                    for (EuropeanOddsOutcome outcome : market.outcomes().values()) {
+                        count += outcome.historyPoints().size();
+                    }
+                }
             }
         }
         return count;
     }
 
-    public static String normalizeBookmaker(String rawName) {
-        if (rawName == null || rawName.isBlank()) return "";
-        String compact = rawName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
-        return ALIASES.getOrDefault(compact, "unknown-" + compact);
+    private static String matchIdentity(EuropeanOddsMatch match) {
+        if (match.sourceMatchId() != null && !match.sourceMatchId().isBlank()) return match.sourceMatchId().trim();
+        if (match.sourceMatchLink() != null && !match.sourceMatchLink().isBlank()) return match.sourceMatchLink().trim();
+        return clean(match.homeTeam()) + "|" + clean(match.awayTeam()) + "|" + clean(match.kickoffRaw());
     }
 
     private static String clean(String value) { return value == null ? "" : value.trim(); }
@@ -159,15 +198,20 @@ public final class BookmakerCoverageEvaluator {
         return denominator <= 0 ? 0 : Math.min(1.0, numerator / (double) denominator);
     }
 
-    private record GroupKey(String league, OddsMarketType marketType) implements Comparable<GroupKey> {
+    private record GroupKey(String league, OddsMarketType marketType, String marketLine,
+                            OddsPeriod period) implements Comparable<GroupKey> {
         @Override public int compareTo(GroupKey other) {
             int c = league.compareTo(other.league);
-            return c != 0 ? c : marketType.name().compareTo(other.marketType.name());
+            if (c != 0) return c;
+            c = marketType.name().compareTo(other.marketType.name());
+            if (c != 0) return c;
+            c = marketLine.compareTo(other.marketLine);
+            return c != 0 ? c : period.name().compareTo(other.period.name());
         }
     }
-    private static final class Group { final List<EuropeanOddsMatch> matches = new ArrayList<>(); }
+    private static final class Group { final Map<String, EuropeanOddsMatch> matches = new LinkedHashMap<>(); }
     private static final class BookStats {
-        int marketRows, expectedOutcomes, currentOddsPresent, marketsWithAllCurrent, completeHistoryMarkets;
+        int marketRows, expectedOutcomes, currentOddsPresent, completeHistoryMarkets;
         int timestampedHistoryPoints, freshnessPoints;
         long freshnessAgeMinutes;
         boolean freshnessComparable;
