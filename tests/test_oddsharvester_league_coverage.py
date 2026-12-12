@@ -57,7 +57,11 @@ class LeagueCoverageTests(unittest.TestCase):
             ]},
         ]
         result = analyze(matches, min_matches=1)["leagues"]["League D"]
-        self.assertEqual(result["target_bookmakers"]["bwin"]["matches_observed"], 1)
+        bwin = result["target_bookmakers"]["bwin"]
+        self.assertEqual(bwin["matches_observed"], 0)
+        self.assertEqual(bwin["rows"], 2)
+        self.assertEqual(bwin["status"], "ROWS_OBSERVED_FIXTURE_ID_MISSING")
+        self.assertFalse(result["ranking_is_recommendation"])
 
 
 if __name__ == "__main__":
