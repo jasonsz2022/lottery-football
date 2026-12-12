@@ -70,14 +70,24 @@ jobs:
 
       - name: Collect today's upcoming football 1X2 candidate odds
         shell: bash
+        env:
+          OH_PROXY_URL: ${{ secrets.ODDSHARVESTER_EU_PROXY_URL }}
         run: |
           set -euo pipefail
           mkdir -p target/oddsharvester-live-adapter
           RUN_DATE="$(date -u +%Y%m%d)"
+          proxy_args=()
+          if [[ -n "${OH_PROXY_URL:-}" ]]; then
+            proxy_args+=(--proxy-url "$OH_PROXY_URL")
+            echo "European proxy configured: enabled (endpoint hidden)."
+          else
+            echo "European proxy not configured: using direct connection."
+          fi
           set +e
           uv run --project vendor/oddsharvester oddsharvester upcoming \
             --sport football --date "$RUN_DATE" --market 1x2 \
             --headless --timezone Europe/London --request-delay 2 --concurrency 1 \
+            "${proxy_args[@]}" \
             --format json --output target/oddsharvester-live-adapter/upcoming.json \
             > target/oddsharvester-live-adapter/collector.log 2>&1
           collector_exit=$?
