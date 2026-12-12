@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.oddsharvester_league_coverage import analyze
+from scripts.oddsharvester_league_coverage import analyze, render_markdown
 
 
 def fixture(league, match_id, rows):
@@ -112,6 +112,35 @@ class LeagueCoverageTests(unittest.TestCase):
         self.assertEqual(result["unique_fixture_count"], 1)
         self.assertEqual(result["duplicate_fixture_records"], 1)
         self.assertEqual(result["missing_fixture_identity_records"], 1)
+
+    def test_blocked_outcomes_are_separate_from_price_completeness_and_availability(self):
+        result = analyze([fixture("League G", "1", [
+            {"bookmaker_name": "Betclic", "1": "2.0", "X": "3.0", "2": "4.0"},
+            {"bookmaker_name": "Betclic", "1": "2.1", "X": "3.1", "2": "4.1",
+             "blocked_outcomes": ["2"]},
+            {"bookmaker_name": "Betclic", "1": "2.2", "X": "3.2", "2": "4.2",
+             "blocked_outcomes": ["1", "X", "2"]},
+        ])], min_matches=1)
+        betclic = result["leagues"]["League G"]["target_bookmakers"]["Betclic"]
+
+        self.assertEqual(betclic["raw_odds_rows"], 3)
+        self.assertEqual(betclic["complete_1x2_rows"], 3)
+        self.assertEqual(betclic["blocked_1x2_rows"], 2)
+        self.assertEqual(betclic["available_complete_1x2_rows"], 1)
+
+        markdown = render_markdown(result)
+        self.assertIn("Blocked rows", markdown)
+        self.assertIn("Available complete 1X2 rows", markdown)
+
+    def test_blocked_marker_without_complete_prices_is_still_counted_as_blocked(self):
+        result = analyze([fixture("League H", "1", [
+            {"bookmaker_name": "Unibet", "1": "2.0", "X": None, "2": "4.0",
+             "blocked_outcomes": ["X"]},
+        ])], min_matches=1)
+        unibet = result["leagues"]["League H"]["target_bookmakers"]["Unibet"]
+        self.assertEqual(unibet["complete_1x2_rows"], 0)
+        self.assertEqual(unibet["blocked_1x2_rows"], 1)
+        self.assertEqual(unibet["available_complete_1x2_rows"], 0)
 
 
 if __name__ == "__main__":
