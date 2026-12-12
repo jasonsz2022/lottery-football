@@ -92,6 +92,9 @@ jobs:
             > target/oddsharvester-live-adapter/collector.log 2>&1
           collector_exit=$?
           set -e
+          if [[ -n "${OH_PROXY_URL:-}" ]]; then
+            python -c 'import os,pathlib; p=pathlib.Path("target/oddsharvester-live-adapter/collector.log"); s=p.read_text(errors="replace"); p.write_text(s.replace(os.environ["OH_PROXY_URL"], "[REDACTED_PROXY_URL]"))'
+          fi
           cat target/oddsharvester-live-adapter/collector.log
           if [[ ! -s target/oddsharvester-live-adapter/upcoming.json ]]; then
             printf '{"status":"COLLECTOR_FAILED_WITHOUT_JSON","collector_exit_code":%s,"run_date_utc":"%s"}\n' \
