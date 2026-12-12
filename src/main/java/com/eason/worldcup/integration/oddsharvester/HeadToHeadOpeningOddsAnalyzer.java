@@ -72,6 +72,11 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                         && current.competitionId().equals(f.competitionId())
                         && samePair(current, f))
                 .sorted(Comparator.comparing(Fixture::date)).toList();
+        if (pairHistory.stream().anyMatch(f -> blank(f.fixtureId())
+                || f.homeScore() == null || f.awayScore() == null)) {
+            return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                    "A_MATCHING_HISTORICAL_FIXTURE_HAS_MISSING_ID_OR_RESULT");
+        }
         if (pairHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
                 "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_24_MONTHS");
 
@@ -120,10 +125,9 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                 // A qualifying bookmaker supports the shared historical price profile;
                 // direction is assigned only when one side's match probability is
                 // strictly larger in both fixtures. Ties remain non-votes.
-                int oldSide = oldP.get("1").compareTo(oldP.get("2"));
-                int newSide = newP.get("1").compareTo(newP.get("2"));
-                if (oldSide > 0 && newSide > 0) votes.merge(Direction.HOME, 1, Integer::sum);
-                else if (oldSide < 0 && newSide < 0) votes.merge(Direction.AWAY, 1, Integer::sum);
+                int currentSide = newP.get("1").compareTo(newP.get("2"));
+                if (currentSide > 0) votes.merge(Direction.HOME, 1, Integer::sum);
+                else if (currentSide < 0) votes.merge(Direction.AWAY, 1, Integer::sum);
             }
         }
         if (complete < 3) return new Evaluation(Status.INSUFFICIENT_BOOKMAKER_ODDS, null, baseline,
@@ -142,18 +146,22 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     private static Classification classify(Fixture baseline, List<Fixture> between) {
         boolean baselineDraw = baseline.homeScore().equals(baseline.awayScore());
         if (baselineDraw) return Classification.H1;
+        int baselineWinner = winnerRelativeToCurrent(baseline, baseline.homeTeamId(), baseline.awayTeamId());
         if (between.isEmpty()) return Classification.H2;
-        if (between.size() <= 2 && between.stream().anyMatch(f -> f.homeScore() != null
-                && f.awayScore() != null && (f.homeScore().equals(f.awayScore())
-                || winner(f) != winner(baseline)))) return Classification.H4;
+        if (between.size() <= 2 && between.stream().anyMatch(f -> f.homeScore().equals(f.awayScore())
+                || winnerRelativeToCurrent(f, baseline.homeTeamId(), baseline.awayTeamId()) != baselineWinner)) {
+            return Classification.H4;
+        }
         Fixture latest = between.get(between.size() - 1);
-        return latest.homeScore() != null && latest.awayScore() != null
-                && winner(latest) == winner(baseline) ? Classification.H3 : null;
+        return winnerRelativeToCurrent(latest, baseline.homeTeamId(), baseline.awayTeamId()) == baselineWinner
+                ? Classification.H3 : null;
     }
 
-    private static int winner(Fixture f) {
-        return Integer.compare(f.homeScore(), f.awayScore());
+    private static int winnerRelativeToCurrent(Fixture f, String homeId, String awayId) {
+        int result = Integer.compare(f.homeScore(), f.awayScore());
+        return homeId.equals(f.homeTeamId()) && awayId.equals(f.awayTeamId()) ? result : -result;
     }
+
     private static boolean samePair(Fixture a, Fixture b) {
         return (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId()))
                 || (a.homeTeamId().equals(b.awayTeamId()) && a.awayTeamId().equals(b.homeTeamId()));
