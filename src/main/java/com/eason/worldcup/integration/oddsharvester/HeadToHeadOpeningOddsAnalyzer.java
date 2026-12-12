@@ -100,8 +100,14 @@ public final class HeadToHeadOpeningOddsAnalyzer {
             }
             Fixture previous = uniqueByCompositeIdentity.putIfAbsent(composite, fixture);
             if (previous != null && !sameHistoricalRecord(previous, fixture)) {
+                if (previous.fixtureId().equals(fixture.fixtureId())) {
+                    return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
+                            "CONFLICTING_RECORDS_FOR_SAME_COMPETITION_FIXTURE_ID");
+                }
+                // Same date + competition + team pair but different source IDs and
+                // conflicting contents cannot be safely deduplicated or ordered.
                 return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
-                        "CONFLICTING_RECORDS_FOR_SAME_COMPOSITE_MATCH_IDENTITY");
+                        "MULTIPLE_DIRECT_MEETINGS_ON_SAME_DATE_CANNOT_BE_ORDERED");
             }
         }
         List<Fixture> pairHistory = uniqueByCompositeIdentity.values().stream()
