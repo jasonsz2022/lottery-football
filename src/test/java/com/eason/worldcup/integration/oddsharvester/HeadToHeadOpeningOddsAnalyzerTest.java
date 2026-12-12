@@ -101,7 +101,7 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     void twoHomeAndTwoAwayVotesProduceDirectionSplit() {
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> old = new LinkedHashMap<>();
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>();
-        List<String> books = List.of("Pinnacle", "bet365", "William Hill", "Unibet");
+        List<String> books = List.of("Betclic", "Bets.io", "bwin", "Unibet");
         for (int i = 0; i < books.size(); i++) {
             old.put(books.get(i), openingFromProbabilities("0.40", "0.25", "0.35"));
             now.put(books.get(i), i < 2
@@ -251,6 +251,26 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var result = analyzer.analyze(current(), List.of(baseline, draw, win2, win3));
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
+    }
+
+    @Test
+    void discoversThreeTargetBookmakersWithoutAnyLegacyHardcodedProviders() {
+        List<String> targetBooks = List.of("Betclic", "Bets.io", "bwin");
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> old = new LinkedHashMap<>();
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> now = new LinkedHashMap<>();
+        for (String book : targetBooks) {
+            old.put(book, opening());
+            now.put(book, opening());
+        }
+        var baseline = history("old-target", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, old);
+        var current = fixture("current-target", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, now);
+        var result = analyzer.analyze(current, List.of(baseline));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(3, result.votes().get(HeadToHeadOpeningOddsAnalyzer.Direction.HOME));
+        assertEquals(targetBooks.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList(),
+                result.comparisons().stream().map(HeadToHeadOpeningOddsAnalyzer.BookmakerComparison::bookmaker).toList());
     }
 
     private static HeadToHeadOpeningOddsAnalyzer.Fixture current() {
