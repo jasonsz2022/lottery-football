@@ -92,6 +92,10 @@ jobs:
         id: prepare
         run: |
           set -euo pipefail
+          if [[ "$MAX_MATCHES" -lt 1 || "$MAX_MATCHES" -gt 10 ]]; then
+            echo "max_matches must be between 1 and 10" >&2
+            exit 2
+          fi
           python scripts/compare_oddsharvester_regions.py prepare \
             --links target/oddsharvester-region-comparison/fixture-list.json \
             --default-links target/oddsharvester-region-comparison/default-links.txt \
@@ -101,6 +105,7 @@ jobs:
           echo "selected_matches=$COUNT" >> "$GITHUB_OUTPUT"
 
       - name: Scrape identical fixtures on default OddsPortal domain
+        id: default_scrape
         continue-on-error: true
         run: |
           uv run --project vendor/oddsharvester oddsharvester upcoming \
@@ -112,6 +117,7 @@ jobs:
             --format json --output target/oddsharvester-region-comparison/default.json
 
       - name: Scrape identical fixtures on Italy regional mirror
+        id: regional_scrape
         continue-on-error: true
         run: |
           uv run --project vendor/oddsharvester oddsharvester upcoming \
