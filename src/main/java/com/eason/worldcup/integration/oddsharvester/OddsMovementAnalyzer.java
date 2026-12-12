@@ -13,7 +13,7 @@ import java.util.Objects;
 
 /**
  * Pure, offline implementation of the agreed 1X2 movement rule.
- * No network, persistence, scheduling, or production wiring is performed here.
+ * No network, persistence, scheduling, or production wiring is performed here. Instant values\n * must already be timezone-normalized from verified evidence; timezone-naive source\n * timestamps must never be interpreted as UTC by this analyzer.
  */
 public final class OddsMovementAnalyzer {
     private static final MathContext MC = MathContext.DECIMAL128;
