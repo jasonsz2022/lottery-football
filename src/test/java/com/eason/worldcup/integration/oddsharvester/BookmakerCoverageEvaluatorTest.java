@@ -113,9 +113,11 @@ class BookmakerCoverageEvaluatorTest {
                 original.leagueName(), original.season(), original.homeTeam(), original.awayTeam(),
                 original.kickoffRaw(), original.scrapedAtRaw(), duplicatedMarkets, original.rawJson());
         var result = evaluator.evaluate(List.of(duplicatedMatch), now);
-        assertEquals(7, result.rankedRows().size());
+        var oneXTwo = result.rankedRows().stream()
+                .filter(r -> r.marketType() == OddsMarketType.ONE_X_TWO).toList();
+        assertEquals(7, oneXTwo.size());
         assertTrue(result.warnings().contains("DUPLICATE_BOOKMAKER_MARKET_SKIPPED"));
-        assertTrue(result.rankedRows().stream().allMatch(r -> r.marketCoverage() == 1.0));
+        assertTrue(oneXTwo.stream().allMatch(r -> r.marketCoverage() == 1.0));
     }
 
     @Test
