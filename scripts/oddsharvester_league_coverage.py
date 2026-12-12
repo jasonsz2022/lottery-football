@@ -46,10 +46,21 @@ def market_rows(match: dict) -> list[dict]:
 
 
 def complete_1x2(row: dict) -> bool:
+    """True when all three 1X2 prices are numeric and greater than 1.0."""
     try:
         return all(float(row[key]) > 1.0 for key in ("1", "X", "2"))
     except (KeyError, TypeError, ValueError):
         return False
+
+
+def blocked_outcomes(row: dict) -> list[str]:
+    """Return source-marked unavailable outcomes without interpreting prices."""
+    value = row.get("blocked_outcomes")
+    if isinstance(value, (list, tuple, set)):
+        return sorted({str(item).strip() for item in value if str(item).strip()})
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    return []
 
 
 def analyze(matches: list, min_matches: int = 5) -> dict:
@@ -68,7 +79,11 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         duplicate_fixture_records = len(records) - missing_identity_records - len(unique_fixture_ids)
 
         stats = {
-            target: {"matched_names": [], "matches_observed": set(), "rows": 0, "complete_1x2_rows": 0}
+            target: {
+                "matched_names": [], "matches_observed": set(), "rows": 0,
+                "complete_1x2_rows": 0, "blocked_1x2_rows": 0,
+                "available_complete_1x2_rows": 0,
+            }
             for target in TARGETS
         }
         for match, fixture_id in zip(records, identities):
@@ -86,8 +101,14 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
                         item["rows"] += 1
                         if fixture_id:
                             item["matches_observed"].add(fixture_id)
-                        if complete_1x2(row):
+                        is_complete = complete_1x2(row)
+                        blocked = bool(blocked_outcomes(row))
+                        if is_complete:
                             item["complete_1x2_rows"] += 1
+                        if blocked:
+                            item["blocked_1x2_rows"] += 1
+                        if is_complete and not blocked:
+                            item["available_complete_1x2_rows"] += 1
                         break
 
         target_report = {}
@@ -108,6 +129,8 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
                 if unique_fixture_ids else 0.0,
                 "raw_odds_rows": item["rows"],
                 "complete_1x2_rows": item["complete_1x2_rows"],
+                "blocked_1x2_rows": item["blocked_1x2_rows"],
+                "available_complete_1x2_rows": item["available_complete_1x2_rows"],
             }
             target_report[target] = entry
             if observed:
@@ -124,7 +147,9 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
             "target_bookmakers": target_report,
             "observed_target_ranking": [
                 {"rank": index + 1, "bookmaker": name, "matches_observed": count,
-                 "raw_odds_rows": stats[name]["rows"], "complete_1x2_rows": rows}
+                 "raw_odds_rows": stats[name]["rows"], "complete_1x2_rows": rows,
+                 "blocked_1x2_rows": stats[name]["blocked_1x2_rows"],
+                 "available_complete_1x2_rows": stats[name]["available_complete_1x2_rows"]}
                 for index, (count, rows, name) in enumerate(ranked)
             ],
             "ranking_is_recommendation": len(unique_fixture_ids) >= min_matches and bool(ranked),
@@ -142,7 +167,9 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
             "fixture_coverage": "Unique non-empty match_link; otherwise match_date + home_team + away_team.",
             "missing_identity": "Records without either identity form are excluded from unique fixture counts and coverage denominator.",
             "raw_odds_rows": "Counts source bookmaker rows as received, including rows from duplicate fixture records.",
-            "complete_1x2_rows": "Counts source rows with numeric 1, X and 2 prices, each greater than 1.0; includes duplicate records.",
+            "complete_1x2_rows": "Counts source rows with numeric 1, X and 2 prices, each greater than 1.0; includes duplicate records, regardless of blocked_outcomes.",
+            "blocked_1x2_rows": "Counts source rows with a non-empty blocked_outcomes marker; includes partial or fully blocked rows.",
+            "available_complete_1x2_rows": "Counts rows with complete numeric 1X2 prices and no blocked_outcomes marker; this is the strict fully-available 1X2 row count.",
         },
         "interpretation": "Counts describe only this collection. NOT_OBSERVED_IN_SAMPLE does not mean unavailable.",
         "leagues": result,
@@ -172,20 +199,22 @@ def render_markdown(payload: dict) -> str:
             f"- Duplicate fixture records: {data['duplicate_fixture_records']}",
             f"- Records missing fixture identity: {data['missing_fixture_identity_records']}",
             f"- Sample status: {data['sample_status']}",
-            "| Bookmaker | Status | Unique matches | Coverage | Raw odds rows | Complete 1X2 rows |",
-            "|---|---|---:|---:|---:|---:|",
+            "| Bookmaker | Status | Unique matches | Coverage | Raw odds rows | Complete 1X2 rows | Blocked rows | Available complete 1X2 rows |",
+            "|---|---|---:|---:|---:|---:|---:|---:|",
         ]
         for name, item in data["target_bookmakers"].items():
             lines.append(
                 f"| {name} | {item['status']} | {item['matches_observed']} | "
-                f"{item['match_coverage_pct']:.1f}% | {item['raw_odds_rows']} | {item['complete_1x2_rows']} |"
+                f"{item['match_coverage_pct']:.1f}% | {item['raw_odds_rows']} | {item['complete_1x2_rows']} | "
+                f"{item['blocked_1x2_rows']} | {item['available_complete_1x2_rows']} |"
             )
         if data["ranking_is_recommendation"]:
             lines += ["", "Observed ranking (screening only):"]
             for item in data["observed_target_ranking"]:
                 lines.append(
                     f"{item['rank']}. {item['bookmaker']} — {item['matches_observed']} unique matches, "
-                    f"{item['raw_odds_rows']} raw rows, {item['complete_1x2_rows']} complete rows"
+                    f"{item['raw_odds_rows']} raw rows, {item['complete_1x2_rows']} price-complete rows, "
+                    f"{item['available_complete_1x2_rows']} fully available rows"
                 )
         else:
             lines += ["", "No bookmaker recommendation: unique-fixture sample is below the screening threshold or no target bookmaker was observed."]
