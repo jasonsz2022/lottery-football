@@ -84,12 +84,12 @@ public final class OddsMovementAnalyzer {
         }
 
         List<BookmakerEvaluation> valid = evaluated.stream().filter(BookmakerEvaluation::valid).toList();
-        if (valid.size() < 3) return result(Status.INSUFFICIENT_DATA, null, evaluated, List.of(), Map.of(),
-                "FEWER_THAN_THREE_VALID_BOOKMAKERS");
-        if (valid.stream().anyMatch(v -> "OPENING_TIME_UNVERIFIED".equals(v.reason()))) {
+        if (evaluated.stream().anyMatch(v -> "OPENING_TIME_UNVERIFIED".equals(v.reason()))) {
             return result(Status.OPENING_TIME_UNVERIFIED, null, evaluated, List.of(), Map.of(),
                     "REAL_OPENING_TIME_NOT_VERIFIED");
         }
+        if (valid.size() < 3) return result(Status.INSUFFICIENT_DATA, null, evaluated, List.of(), Map.of(),
+                "FEWER_THAN_THREE_VALID_BOOKMAKERS");
 
         List<BookmakerEvaluation> openers = valid.stream()
                 .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
@@ -149,7 +149,7 @@ public final class OddsMovementAnalyzer {
         String strongest = OUTCOMES.stream().max(Comparator.comparing(
                 key -> latest.get(key).subtract(openingProbabilities.get(key)).abs())).orElseThrow();
         BigDecimal signed = latest.get(strongest).subtract(openingProbabilities.get(strongest));
-        Direction direction = signed.signum() > 0 ? direction(strongest) : oppositeDirection(strongest);
+        Direction direction = direction(strongest);
         boolean qualified = passedOutcomes >= 2;
         return new BookmakerEvaluation(series.bookmaker(), true, qualified, direction, persistence,
                 qualified ? "QUALIFIED" : "FEWER_THAN_TWO_OUTCOMES_MEET_70_PERCENT", series.actualOpeningAt());
@@ -171,9 +171,6 @@ public final class OddsMovementAnalyzer {
 
     private static Direction direction(String outcome) {
         return switch (outcome) { case "1" -> Direction.HOME; case "X" -> Direction.DRAW; default -> Direction.AWAY; };
-    }
-    private static Direction oppositeDirection(String outcome) {
-        return switch (outcome) { case "1" -> Direction.AWAY; case "2" -> Direction.HOME; default -> Direction.DRAW; };
     }
     private static BookmakerEvaluation invalid(Bookmaker b, String reason) {
         return new BookmakerEvaluation(b, false, false, null, List.of(), reason, null);
