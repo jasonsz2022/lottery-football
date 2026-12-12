@@ -57,7 +57,8 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
         for match in fixtures:
             fixture_id = str(match.get("match_link") or "").strip()
             if not fixture_id:
-                fixture_id = "|".join(str(match.get(k) or "") for k in ("match_date", "home_team", "away_team"))
+                identity_parts = [str(match.get(k) or "").strip() for k in ("match_date", "home_team", "away_team")]
+                fixture_id = "|".join(identity_parts) if any(identity_parts) else ""
             for row in market_rows(match):
                 raw_name = str(row.get("bookmaker_name") or row.get("name") or "").strip()
                 if not raw_name:
@@ -81,6 +82,8 @@ def analyze(matches: list, min_matches: int = 5) -> dict:
             observed = len(item["matches_observed"])
             if observed:
                 status = "OBSERVED_IN_SAMPLE"
+            elif item["rows"]:
+                status = "ROWS_OBSERVED_FIXTURE_ID_MISSING"
             else:
                 status = "NOT_OBSERVED_IN_SAMPLE"
             entry = {
