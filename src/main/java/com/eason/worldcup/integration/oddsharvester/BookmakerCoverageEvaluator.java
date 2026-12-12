@@ -202,7 +202,7 @@ public final class BookmakerCoverageEvaluator {
                 && groupKey(key.league(), market).period() == key.period();
     }
 
-remove method    private static String matchIdentity(EuropeanOddsMatch match) {
+    private static String matchIdentity(EuropeanOddsMatch match) {
         if (match.sourceMatchId() != null && !match.sourceMatchId().isBlank()) return match.sourceMatchId().trim();
         if (match.sourceMatchLink() != null && !match.sourceMatchLink().isBlank()) return match.sourceMatchLink().trim();
         String home = clean(match.homeTeam());
