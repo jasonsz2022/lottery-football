@@ -93,25 +93,31 @@ public final class OddsMovementAnalyzer {
                             : "FEWER_THAN_THREE_VALID_BOOKMAKERS");
         }
 
-        List<BookmakerEvaluation> openers = valid.stream()
+        long qualifiedCount = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
+        if (qualifiedCount < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, List.of(), Map.of(),
+                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
+
+        // Earliest-opening priority is restricted to movement-qualified books.
+        // A qualified opener with unresolved direction remains in the priority pair and blocks a guess.
+        List<BookmakerEvaluation> qualifiedBooks = valid.stream()
+                .filter(BookmakerEvaluation::movementQualified)
+                .toList();
+        List<BookmakerEvaluation> openers = qualifiedBooks.stream()
                 .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
                 .limit(2).toList();
         List<Bookmaker> earliest = openers.stream().map(BookmakerEvaluation::bookmaker).toList();
-        long qualified = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
-        if (qualified < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, earliest, Map.of(),
-                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
 
         if (openers.size() < 2 || openers.get(0).direction() == null || openers.get(1).direction() == null) {
             return result(Status.DIRECTION_UNRESOLVED, null, evaluated, earliest, Map.of(),
-                    "EARLIEST_TWO_OPENERS_HAVE_NO_UNIQUE_DIRECTION");
+                    "EARLIEST_TWO_QUALIFIED_OPENERS_HAVE_NO_UNIQUE_DIRECTION");
         }
         if (openers.get(0).direction() != openers.get(1).direction()) {
             return result(Status.EARLIEST_OPENERS_CONFLICT, null, evaluated, earliest, Map.of(),
-                    "EARLIEST_TWO_OPENERS_DISAGREE");
+                    "EARLIEST_TWO_QUALIFIED_OPENERS_DISAGREE");
         }
 
         Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
-        for (BookmakerEvaluation book : valid) {
+        for (BookmakerEvaluation book : qualifiedBooks) {
             if (book.direction() != null) votes.merge(book.direction(), 1, Integer::sum);
         }
         Direction winner = votes.entrySet().stream().max(Map.Entry.comparingByValue())
