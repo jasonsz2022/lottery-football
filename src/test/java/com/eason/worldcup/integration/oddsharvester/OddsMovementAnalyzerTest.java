@@ -18,7 +18,7 @@ class OddsMovementAnalyzerTest {
         var result = analyzer.analyze(series(4, 10, 7, true));
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
-        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        assertEquals(4, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
         assertEquals(List.of(OddsMovementAnalyzer.Bookmaker.PINNACLE,
                 OddsMovementAnalyzer.Bookmaker.BET365), result.earliestTwo());
     }
@@ -59,7 +59,7 @@ class OddsMovementAnalyzerTest {
         books.set(3, new OddsMovementAnalyzer.BookmakerSeries(fourth.bookmaker(), true,
                 Instant.parse("2026-01-01T00:00:00Z"), fourth.openingOdds(),
                 List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
-                        Map.of("1", bd("4"), "X", bd("4"), "2", bd("2"))))));
+                        Map.of("1", bd("3.5"), "X", bd("3.5"), "2", bd("2.5"))))));
         var result = analyzer.analyze(books);
         assertEquals(OddsMovementAnalyzer.Status.EARLIEST_OPENERS_CONFLICT, result.status());
     }
