@@ -125,6 +125,27 @@ class OddsMovementAnalyzerTest {
                 .noneMatch(OddsMovementAnalyzer.OutcomePersistence::passed)));
     }
 
+    @Test
+    void unqualifiedEarlierOpenerCannotVoteOrDisplaceQualifiedOpeningPriority() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        var unqualified = books.get(3);
+        List<OddsMovementAnalyzer.Observation> weak = new ArrayList<>();
+        for (int n = 0; n < 10; n++) {
+            boolean changed = n < 6;
+            weak.add(new OddsMovementAnalyzer.Observation(
+                    Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L),
+                    changed ? Map.of("1", bd("3"), "X", bd("4"), "2", bd("1.5"))
+                            : Map.of("1", bd("2"), "X", bd("4"), "2", bd("4"))));
+        }
+        books.set(3, new OddsMovementAnalyzer.BookmakerSeries(unqualified.bookmaker(), true,
+                Instant.parse("2025-12-31T00:00:00Z"), unqualified.openingOdds(), weak));
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(List.of(OddsMovementAnalyzer.Bookmaker.PINNACLE,
+                OddsMovementAnalyzer.Bookmaker.BET365), result.earliestTwo());
+        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+    }
+
     private static List<OddsMovementAnalyzer.BookmakerSeries> series(
             int count, int nodes, int changedNodes, boolean verified) {
         List<OddsMovementAnalyzer.BookmakerSeries> result = new ArrayList<>();
