@@ -86,6 +86,25 @@ class BookmakerCoverageEvaluatorTest {
     }
 
     @Test
+    void ranksProvidersByObservedLeagueMarketCoverageInsteadOfFixedProviderCount() throws Exception {
+        var first = fixture("oddsharvester/valid/leicester-brentford-over-under.json").get(0);
+        var secondMarkets = first.markets().stream()
+                .filter(m -> !m.bookmakerRawName().equals("Unibet.fr")).toList();
+        var second = new EuropeanOddsMatch("second-source-id", "second-link", first.leagueName(),
+                first.season(), "Arsenal", "Everton", first.kickoffRaw(), first.scrapedAtRaw(),
+                secondMarkets, first.rawJson());
+        var result = evaluator.evaluate(List.of(first, second), now);
+        var unibet = result.rankedRows().stream()
+                .filter(r -> r.bookmakerKey().equals("unibet")).toList();
+        var betclic = result.rankedRows().stream()
+                .filter(r -> r.bookmakerKey().equals("betclic")).toList();
+        assertEquals(2, unibet.size());
+        assertTrue(unibet.stream().allMatch(r -> r.marketCoverage() == 0.5));
+        assertTrue(betclic.stream().allMatch(r -> r.marketCoverage() == 1.0));
+        assertTrue(betclic.stream().allMatch(r -> r.score() > unibet.get(0).score()));
+    }
+
+    @Test
     void detectsDuplicateBookmakerMarketRowsInsteadOfInflatingCoverage() throws Exception {
         var original = fixture("oddsharvester/valid/manchester-city-chelsea-history.json").get(0);
         var duplicatedMarkets = new java.util.ArrayList<>(original.markets());
