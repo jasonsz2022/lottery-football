@@ -73,7 +73,7 @@ class OddsMovementAnalyzerTest {
             for (int n = 0; n < nodes; n++) {
                 boolean changed = n < changedNodes;
                 Map<String, BigDecimal> odds = changed
-                        ? Map.of("1", bd("3.2"), "X", bd("4"), "2", bd("2"))
+                        ? Map.of("1", bd("3"), "X", bd("4"), "2", bd("1.5"))
                         : Map.of("1", bd("2"), "X", bd("4"), "2", bd("4"));
                 observations.add(new OddsMovementAnalyzer.Observation(
                         Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L), odds));
