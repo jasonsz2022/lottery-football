@@ -1,0 +1,78 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class OddsMovementAnalyzerTest {
+    private final OddsMovementAnalyzer analyzer = new OddsMovementAnalyzer();
+
+    @Test
+    void qualifiesThreeOfFourWhenTwoOutcomesPersistAboveTwentyPercentForSeventyPercent() {
+        var result = analyzer.analyze(series(4, 10, 7, true));
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
+        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        assertEquals(List.of(OddsMovementAnalyzer.Bookmaker.PINNACLE,
+                OddsMovementAnalyzer.Bookmaker.BET365), result.earliestTwo());
+    }
+
+    @Test
+    void rejectsSixOfTenNodesBecausePersistenceIsBelowSeventyPercent() {
+        var result = analyzer.analyze(series(4, 10, 6, true));
+        assertEquals(OddsMovementAnalyzer.Status.MOVEMENT_NOT_QUALIFIED, result.status());
+    }
+
+    @Test
+    void requiresAtLeastThreeValidBookmakers() {
+        var result = analyzer.analyze(series(2, 10, 10, true));
+        assertEquals(OddsMovementAnalyzer.Status.INSUFFICIENT_DATA, result.status());
+    }
+
+    @Test
+    void refusesUnverifiedRealOpeningTimeInsteadOfUsingFirstCapture() {
+        var result = analyzer.analyze(series(4, 10, 10, false));
+        assertEquals(OddsMovementAnalyzer.Status.OPENING_TIME_UNVERIFIED, result.status());
+    }
+
+    @Test
+    void earliestTwoActualOpenersHavePriorityAndConflictAborts() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        var fourth = books.get(3);
+        books.set(3, new OddsMovementAnalyzer.BookmakerSeries(fourth.bookmaker(), true,
+                Instant.parse("2026-01-01T00:00:00Z"), fourth.openingOdds(),
+                List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
+                        Map.of("1", bd("4"), "X", bd("4"), "2", bd("2"))))));
+        var result = analyzer.analyze(books);
+        assertEquals(OddsMovementAnalyzer.Status.EARLIEST_OPENERS_CONFLICT, result.status());
+    }
+
+    private static List<OddsMovementAnalyzer.BookmakerSeries> series(
+            int count, int nodes, int changedNodes, boolean verified) {
+        List<OddsMovementAnalyzer.BookmakerSeries> result = new ArrayList<>();
+        var names = OddsMovementAnalyzer.Bookmaker.values();
+        for (int b = 0; b < count; b++) {
+            List<OddsMovementAnalyzer.Observation> observations = new ArrayList<>();
+            for (int n = 0; n < nodes; n++) {
+                boolean changed = n < changedNodes;
+                Map<String, BigDecimal> odds = changed
+                        ? Map.of("1", bd("4"), "X", bd("4"), "2", bd("2"))
+                        : Map.of("1", bd("2"), "X", bd("4"), "2", bd("4"));
+                observations.add(new OddsMovementAnalyzer.Observation(
+                        Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L), odds));
+            }
+            result.add(new OddsMovementAnalyzer.BookmakerSeries(names[b], verified,
+                    Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
+                    Map.of("1", bd("2"), "X", bd("4"), "2", bd("4")), observations));
+        }
+        return result;
+    }
+
+    private static BigDecimal bd(String value) { return new BigDecimal(value); }
+}
