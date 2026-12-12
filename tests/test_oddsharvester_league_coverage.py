@@ -142,6 +142,25 @@ class LeagueCoverageTests(unittest.TestCase):
         self.assertEqual(unibet["blocked_1x2_rows"], 1)
         self.assertEqual(unibet["available_complete_1x2_rows"], 0)
 
+    def test_source_quality_totals_include_non_target_bookmakers(self):
+        result = analyze([fixture("League I", "1", [
+            {"bookmaker_name": "Betclic", "1": "2.0", "X": "3.0", "2": "4.0"},
+            {"bookmaker_name": "OtherBook", "1": "2.1", "X": "3.1", "2": "4.1",
+             "blocked_outcomes": ["2"]},
+            {"bookmaker_name": "OtherBook", "1": "2.2", "X": None, "2": "4.2",
+             "blocked_outcomes": ["X"]},
+        ])], min_matches=1)
+        league = result["leagues"]["League I"]
+
+        self.assertEqual(result["source_odds_rows"], 3)
+        self.assertEqual(result["complete_1x2_rows"], 2)
+        self.assertEqual(result["blocked_1x2_rows"], 2)
+        self.assertEqual(result["available_complete_1x2_rows"], 1)
+        self.assertEqual(league["source_odds_rows"], 3)
+        self.assertEqual(league["complete_1x2_rows"], 2)
+        self.assertEqual(league["blocked_1x2_rows"], 2)
+        self.assertEqual(league["available_complete_1x2_rows"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
