@@ -43,7 +43,8 @@ def match_key(match: dict) -> str:
     return "|".join(norm(part) for part in parts)
 
 
-def load_array(path: Path) -> list:
+def load_array(path: Path | str) -> list:
+    path = Path(path)
     if not path.is_file():
         return []
     payload = json.loads(path.read_text(encoding="utf-8-sig"))
