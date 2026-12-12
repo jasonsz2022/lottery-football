@@ -84,12 +84,14 @@ public final class OddsMovementAnalyzer {
         }
 
         List<BookmakerEvaluation> valid = evaluated.stream().filter(BookmakerEvaluation::valid).toList();
-        if (evaluated.stream().anyMatch(v -> "OPENING_TIME_UNVERIFIED".equals(v.reason()))) {
-            return result(Status.OPENING_TIME_UNVERIFIED, null, evaluated, List.of(), Map.of(),
-                    "REAL_OPENING_TIME_NOT_VERIFIED");
+        if (valid.size() < 3) {
+            boolean unverified = evaluated.stream()
+                    .anyMatch(v -> "OPENING_TIME_UNVERIFIED".equals(v.reason()));
+            return result(unverified ? Status.OPENING_TIME_UNVERIFIED : Status.INSUFFICIENT_DATA,
+                    null, evaluated, List.of(), Map.of(),
+                    unverified ? "FEWER_THAN_THREE_BOOKMAKERS_WITH_VERIFIED_REAL_OPENINGS"
+                            : "FEWER_THAN_THREE_VALID_BOOKMAKERS");
         }
-        if (valid.size() < 3) return result(Status.INSUFFICIENT_DATA, null, evaluated, List.of(), Map.of(),
-                "FEWER_THAN_THREE_VALID_BOOKMAKERS");
 
         List<BookmakerEvaluation> openers = valid.stream()
                 .sorted(Comparator.comparing(BookmakerEvaluation::actualOpeningAt))
