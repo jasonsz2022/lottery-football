@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,14 +74,20 @@ public final class OddsMovementAnalyzer {
         if (input == null) throw new IllegalArgumentException("input must not be null");
         // Discover providers from supplied records; no fixed bookmaker allowlist.
         Map<String, BookmakerSeries> byBook = new LinkedHashMap<>();
+        Set<String> duplicateKeys = new HashSet<>();
         for (BookmakerSeries series : input) {
             if (series == null || series.bookmaker() == null || series.bookmaker().isBlank()) continue;
-            byBook.putIfAbsent(normalizeBookmakerKey(series.bookmaker()), series);
+            String key = normalizeBookmakerKey(series.bookmaker());
+            if (duplicateKeys.contains(key)) continue;
+            if (byBook.putIfAbsent(key, series) != null) {
+                byBook.remove(key);
+                duplicateKeys.add(key);
+            }
         }
-        List<BookmakerEvaluation> evaluated = byBook.values().stream()
-                .map(this::evaluateBookmaker)
-                .sorted(Comparator.comparing(BookmakerEvaluation::bookmaker, String.CASE_INSENSITIVE_ORDER))
-                .toList();
+        List<BookmakerEvaluation> evaluated = new ArrayList<>();
+        byBook.values().stream().map(this::evaluateBookmaker).forEach(evaluated::add);
+        duplicateKeys.forEach(key -> evaluated.add(invalid(key, "DUPLICATE_BOOKMAKER_IDENTITY_AFTER_NORMALIZATION")));
+        evaluated.sort(Comparator.comparing(BookmakerEvaluation::bookmaker, String.CASE_INSENSITIVE_ORDER));
 
         List<BookmakerEvaluation> valid = evaluated.stream().filter(BookmakerEvaluation::valid).toList();
         if (valid.size() < 3) {
