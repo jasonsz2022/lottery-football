@@ -2535,6 +2535,20 @@ class ClubCompetitionScheduleUpdaterTest {
         assertEquals("10001", schedule.getHomeTeamProviderId());
         assertEquals("ESPN", schedule.getAwayTeamProvider());
         assertEquals("10002", schedule.getAwayTeamProviderId());
+
+        MatchSchedule championsLeagueSchedule = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "toChampionsLeagueSchedule", remote, "ESPN-UCL-401999002");
+        assertEquals("ESPN", championsLeagueSchedule.getHomeTeamProvider());
+        assertEquals("10001", championsLeagueSchedule.getHomeTeamProviderId());
+        assertEquals("ESPN", championsLeagueSchedule.getAwayTeamProvider());
+        assertEquals("10002", championsLeagueSchedule.getAwayTeamProviderId());
+
+        MatchSchedule existing = new MatchSchedule();
+        ReflectionTestUtils.invokeMethod(espnUpdater, "applyRemoteMatch", existing, remote);
+        assertEquals("ESPN", existing.getHomeTeamProvider());
+        assertEquals("10001", existing.getHomeTeamProviderId());
+        assertEquals("ESPN", existing.getAwayTeamProvider());
+        assertEquals("10002", existing.getAwayTeamProviderId());
     }
 
 
