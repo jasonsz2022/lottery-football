@@ -102,6 +102,19 @@ class TeamIdentityRegistryTest {
                         TeamIdentityRegistry.EntityType.SENIOR)).status());
     }
 
+    @Test void providerIdConflictAcrossCompetitionScopesFailsClosed() {
+        var r = registry(List.of(team("team-A", TeamIdentityRegistry.EntityType.SENIOR),
+                        team("team-B", TeamIdentityRegistry.EntityType.SENIOR)),
+                List.of(alias("a1", "team-A", "Alpha", "provider-a", "99", "league-a", "GB",
+                                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1")),
+                        alias("a2", "team-B", "Beta", "provider-a", "99", "league-b", "FR",
+                                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e2"))),
+                List.of(evidence("e1"), evidence("e2")));
+        assertEquals(TeamIdentityRegistry.ResolutionStatus.CONFLICTING_EVIDENCE,
+                r.resolve(query("Alpha", "provider-a", "99", "league-a", "GB",
+                        TeamIdentityRegistry.EntityType.SENIOR)).status());
+    }
+
     @Test void seniorAndReserveEntitiesRemainDistinct() {
         var r = registry(List.of(team("senior", TeamIdentityRegistry.EntityType.SENIOR),
                         team("reserve", TeamIdentityRegistry.EntityType.RESERVE)),
