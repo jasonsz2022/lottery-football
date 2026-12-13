@@ -3,7 +3,6 @@ package com.eason.worldcup.integration.teamidentity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -20,10 +19,10 @@ class TeamIdentityCsvResourceInventoryTest {
         Path input = temp.resolve("team_name_mappings.csv");
         Path report = temp.resolve("team-identity-inventory.json");
 
-        try (InputStream resource = getClass().getResourceAsStream("/data/team_name_mappings.csv")) {
-            assertNotNull(resource, "checked-in team_name_mappings.csv resource must be available");
-            Files.copy(resource, input);
-        }
+        Path checkedInResource = Path.of("src/main/resources/data/team_name_mappings.csv");
+        assertTrue(Files.isRegularFile(checkedInResource),
+                "checked-in production team_name_mappings.csv resource must be available");
+        Files.copy(checkedInResource, input);
 
         byte[] sourceBefore = Files.readAllBytes(input);
         Map<String, Object> result = TeamIdentityCsvInventory.inventory(input, report);
