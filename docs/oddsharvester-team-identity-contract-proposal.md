@@ -220,4 +220,4 @@ All existing `team_name_mappings.csv` rows begin UNVERIFIED, including rows labe
 
 ### 15.6 Decision record
 
-These defaults are proposed as the project's initial operational policy. They become approved only after the repository owner confirms the accountable identity maintainer. Until then, implementation remains limited to synthetic fixtures and no production alias may be marked VERIFIED.
+The repository owner has confirmed that they are the sole authorized identity maintainer for approving, rejecting, and revoking production alias assertions. Automated ingestion and provider adapters may propose candidates and report conflicts but may never self-promote an alias to VERIFIED. This approval adopts the conservative defaults in sections 15.1–15.5 as the project's initial operational policy. It does not approve any specific production team ID, alias assignment, legacy CSV promotion, persistence migration, H2H wiring, Analyzer change, or live OddsHarvester collection. All such work remains subject to separate implementation and explicit approval.
