@@ -30,9 +30,8 @@ class EuropeanOddsSourceTimestampTest {
         assertFalse(value.isUsableForChronologicalAnalysis());
     }
 
-    @Test void rejectsContradictoryNormalizationState() {
-        assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsSourceTimestamp(
-                "2025-12-27T17:08:00", "Europe/Paris", Instant.parse("2025-12-27T16:08:00Z"),
-                EuropeanOddsSourceTimestamp.NormalizationStatus.UNRESOLVED));
+    @Test void rejectsBlankRawTimestamp() {
+        assertThrows(IllegalArgumentException.class, () -> EuropeanOddsSourceTimestamp.unresolved(" ", "UTC"));
     }
+
 }
