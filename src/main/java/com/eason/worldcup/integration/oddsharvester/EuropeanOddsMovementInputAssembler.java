@@ -155,7 +155,6 @@ public final class EuropeanOddsMovementInputAssembler {
 
         Snapshot opening = openingBuild.complete().stream()
                 .min(Comparator.comparing(Snapshot::sourceTime)).orElseThrow();
-        List<EuropeanOddsQueryPlaceholder> unused = List.of();
         List<EuropeanOddsQuoteQueryService.Observation> movementRows = rows.stream()
                 .filter(row -> row.quote().quoteType() == EuropeanOddsQuoteType.HISTORY
                         || row.quote().quoteType() == EuropeanOddsQuoteType.CURRENT)
