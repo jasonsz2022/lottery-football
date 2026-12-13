@@ -58,9 +58,9 @@ class EuropeanOddsMatchAssociationProjectionTest {
                 source("src-duplicate", "2026-01-04 17:30:00 UTC"),
                 source("src-duplicate", "2026-01-04 17:30:00 UTC"));
         var schedules = List.of(
-                schedule("APP-MATCHED"),
-                schedule("APP-AMBIGUOUS-1"),
-                schedule("APP-AMBIGUOUS-2"));
+                schedule("APP-MATCHED", "2026-01-04"),
+                schedule("APP-AMBIGUOUS-1", "2026-01-05"),
+                schedule("APP-AMBIGUOUS-2", "2026-01-05"));
 
         var result = projection.project(observations, sources, schedules);
 
