@@ -1,4 +1,4 @@
-# Team identity prototype and startup source-refresh regression tests are included in this offline workflow.
+# Team identity projection, registry and startup source-refresh regression tests are included.
 name: OddsHarvester adapter and data foundation tests (offline fixtures)
 
 on:
@@ -15,7 +15,6 @@ on:
       - src/test/resources/data/historical_match_identity_fixture.csv
       - src/main/java/com/eason/worldcup/integration/teamidentity/**
       - src/test/java/com/eason/worldcup/integration/teamidentity/**
-      - src/main/resources/data/team_name_mappings.csv
       - src/main/resources/data/team_name_mappings.csv
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
@@ -73,5 +72,5 @@ jobs:
       - name: Run league coverage analyzer tests
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
-      - name: Run adapter, data-integrity, archive, query and analyzer regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMatchAwareQuoteQueryServiceTest,EuropeanOddsMovementInputAssemblerTest,DataRepositoryTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest,TeamIdentityRegistryTest,TeamIdentityCsvInventoryTest,TeamIdentityCsvResourceInventoryTest test
+      - name: Run adapter, data-integrity, archive, query, identity and analyzer regression tests
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMatchAwareQuoteQueryServiceTest,EuropeanOddsMovementInputAssemblerTest,DataRepositoryTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest,TeamIdentityRegistryTest,TeamIdentityCsvInventoryTest,TeamIdentityCsvResourceInventoryTest,HistoricalMatchIdentityProjectionTest test
