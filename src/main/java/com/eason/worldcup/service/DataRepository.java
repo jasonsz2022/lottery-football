@@ -44,6 +44,8 @@ public class DataRepository {
 
     private static final Logger log = LoggerFactory.getLogger(DataRepository.class);
 
+    private static final int SOURCE_MATCH_ID_COLUMN = 0;
+
     private static final int MATCH_DATE_COLUMN = 1;
 
     private static final int COMPETITION_COLUMN = 2;
@@ -296,6 +298,7 @@ public class DataRepository {
                     continue;
                 }
                 HistoricalMatch match = new HistoricalMatch();
+                match.setSourceMatchId(CsvUtils.get(row, SOURCE_MATCH_ID_COLUMN));
                 match.setMatchDate(LocalDate.parse(CsvUtils.get(row, MATCH_DATE_COLUMN)));
                 match.setTournament(competition.getDisplayName());
                 match.setHomeTeam(ClubTeamNameTranslator.translate(
