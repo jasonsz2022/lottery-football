@@ -4,22 +4,29 @@ import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsImportBatc
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Isolated append-only JSON archive. Deliberately not a Spring bean and not
  * connected to DataRepository or prediction execution in PR A.
  */
 public final class EuropeanOddsBatchArchive {
+    private static final ConcurrentMap<Path, Object> JVM_LOCKS = new ConcurrentHashMap<>();
+
     private final ObjectMapper mapper;
     private final Path archiveDirectory;
 
@@ -35,17 +42,26 @@ public final class EuropeanOddsBatchArchive {
         if (batch == null) throw new IllegalArgumentException("batch must not be null");
         Files.createDirectories(archiveDirectory);
         Path target = resolveBatchPath(batch.batchId());
-        if (Files.exists(target)) throw new FileAlreadyExistsException(target.toString());
-        Path temporary = Files.createTempFile(archiveDirectory, "." + batch.batchId() + "-", ".tmp");
-        try {
-            mapper.writerWithDefaultPrettyPrinter().writeValue(temporary.toFile(), batch);
-            try {
-                return Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                throw new IOException("Atomic archive publication is not supported by this filesystem", ex);
+        Path lockPath = archiveDirectory.resolve(batch.batchId() + ".lock");
+        Object monitor = JVM_LOCKS.computeIfAbsent(target, ignored -> new Object());
+
+        synchronized (monitor) {
+            try (FileChannel channel = FileChannel.open(
+                    lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 FileLock ignored = channel.lock()) {
+                if (Files.exists(target)) throw new FileAlreadyExistsException(target.toString());
+                Path temporary = Files.createTempFile(archiveDirectory, "." + batch.batchId() + "-", ".tmp");
+                try {
+                    mapper.writerWithDefaultPrettyPrinter().writeValue(temporary.toFile(), batch);
+                    try {
+                        return Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+                    } catch (AtomicMoveNotSupportedException ex) {
+                        throw new IOException("Atomic archive publication is not supported by this filesystem", ex);
+                    }
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
             }
-        } finally {
-            Files.deleteIfExists(temporary);
         }
     }
 
