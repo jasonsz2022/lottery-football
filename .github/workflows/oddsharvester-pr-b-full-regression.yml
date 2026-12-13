@@ -17,6 +17,7 @@ on:
       - src/test/java/com/eason/worldcup/integration/teamidentity/**
       - src/main/java/com/eason/worldcup/service/**
       - src/test/java/com/eason/worldcup/service/**
+      - src/test/resources/data/historical_match_identity_fixture.csv
       - pom.xml
       - frontend/package.json
       - frontend/package-lock.json
