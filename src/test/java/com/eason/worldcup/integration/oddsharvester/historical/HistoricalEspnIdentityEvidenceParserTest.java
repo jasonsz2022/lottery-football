@@ -34,21 +34,21 @@ class HistoricalEspnIdentityEvidenceParserTest {
 
     @Test
     void rejectsMissingEventIdRatherThanGuessingFromNames() {
-        String json = payload().replace("\"id\":\"430293\",", "");
+        String json = payload().replace("\"id\": \"430293\",", "");
         assertThrows(IllegalArgumentException.class, () -> parser.parse(json));
     }
 
     @Test
     void rejectsMissingTeamIdRatherThanUsingDisplayName() {
         String json = payload()
-                .replace("\"id\":\"team-home-17\",", "")
-                .replace("\"id\":\"competitor-home\",", "");
+                .replace("\"id\": \"team-home-17\",", "")
+                .replace("\"id\": \"competitor-home\",", "");
         assertThrows(IllegalArgumentException.class, () -> parser.parse(json));
     }
 
     @Test
     void rejectsMissingHomeAwayOrientation() {
-        String json = payload().replace("\"homeAway\":\"home\",", "");
+        String json = payload().replace("\"homeAway\": \"home\",", "");
         assertThrows(IllegalArgumentException.class, () -> parser.parse(json));
     }
 
