@@ -74,6 +74,7 @@ public final class OddsMovementAnalyzer {
         if (input == null) throw new IllegalArgumentException("input must not be null");
         // The caller selects the core providers (normally by coverage); this analyzer
         // accepts at most four and never silently truncates or reorders that selection.
+        // Coverage ranking and provider selection remain the caller's responsibility.
         long distinctProviders = input.stream()
                 .filter(series -> series != null && series.bookmaker() != null && !series.bookmaker().isBlank())
                 .map(series -> normalizeBookmakerKey(series.bookmaker()))
