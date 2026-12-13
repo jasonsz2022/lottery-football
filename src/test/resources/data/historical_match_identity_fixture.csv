@@ -1,0 +1,4 @@
+match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,neutral,match_type,source_competition
+ESPN-430293,2020-01-01,WORLD_CUP,主队甲,客队甲,1,0,true,OFFICIAL,世界杯
+EXCEL-9001,2020-01-02,WORLD_CUP,主队乙,客队乙,2,1,true,OFFICIAL,世界杯
+,2020-01-03,WORLD_CUP,主队丙,客队丙,0,0,true,OFFICIAL,世界杯

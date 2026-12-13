@@ -19,6 +19,29 @@ class DataRepositoryTest {
     private final DataRepository repository = new DataRepository(null, null, null, null, null, null);
 
     @Test
+    void shouldPreserveHistoricalSourceMatchIdAsProvenanceOnly() {
+        DataRepository fixtureRepository = new DataRepository(
+                new org.springframework.core.io.DefaultResourceLoader(),
+                null, null, null, null, null);
+        ReflectionTestUtils.setField(
+                fixtureRepository,
+                "historicalMatchesPath",
+                "classpath:data/historical_match_identity_fixture.csv");
+
+        @SuppressWarnings("unchecked")
+        List<com.eason.worldcup.model.HistoricalMatch> matches =
+                ReflectionTestUtils.invokeMethod(fixtureRepository, "loadHistoricalMatches", false);
+
+        assertEquals(3, matches.size());
+        assertEquals("ESPN-430293", matches.get(0).getSourceMatchId());
+        assertEquals("EXCEL-9001", matches.get(1).getSourceMatchId());
+        assertEquals("", matches.get(2).getSourceMatchId());
+        // This field preserves the raw source row ID only; no team identity is inferred.
+        assertEquals("主队甲", matches.get(0).getHomeTeam());
+        assertEquals("客队甲", matches.get(0).getAwayTeam());
+    }
+
+    @Test
     void shouldMapClubCompetitionProgressIntoScheduleRefreshRange() {
         assertEquals(36, DataRepository.mapClubCompetitionProgress(0));
         assertEquals(47, DataRepository.mapClubCompetitionProgress(50));
