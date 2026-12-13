@@ -30,6 +30,8 @@ on:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/test/java/com/eason/worldcup/service/DataRepositoryTest.java
       - src/main/java/com/eason/worldcup/integration/teamidentity/**
       - src/test/java/com/eason/worldcup/integration/teamidentity/**
       - src/test/resources/oddsharvester/**
