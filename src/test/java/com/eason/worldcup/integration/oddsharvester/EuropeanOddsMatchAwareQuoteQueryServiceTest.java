@@ -27,8 +27,7 @@ class EuropeanOddsMatchAwareQuoteQueryServiceTest {
 
     private EuropeanOddsMatchAwareQuoteQueryService service(EuropeanOddsBatchArchive archive) {
         return new EuropeanOddsMatchAwareQuoteQueryService(
-                archive, new EuropeanOddsQuoteQueryService(archive),
-                new OddsHarvesterJsonAdapter(mapper), mapper, new OddsHarvesterMatchMatcher());
+                archive, new OddsHarvesterJsonAdapter(mapper), mapper, new OddsHarvesterMatchMatcher());
     }
 
     private MatchSchedule schedule(String id, String date, String home, String away) {
