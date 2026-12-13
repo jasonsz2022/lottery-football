@@ -1,5 +1,6 @@
 package com.eason.worldcup.integration.oddsharvester.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.Instant;
 
 /** Preserves source time separately; unknown timezones must never be assumed UTC. */
@@ -27,6 +28,7 @@ public record EuropeanOddsSourceTimestamp(String rawValue, String sourceTimezone
         return new EuropeanOddsSourceTimestamp(rawValue, sourceTimezone, instant, NormalizationStatus.NORMALIZED);
     }
 
+    @JsonIgnore
     public boolean isUsableForChronologicalAnalysis() {
         return normalizationStatus == NormalizationStatus.NORMALIZED && normalizedInstant != null;
     }
