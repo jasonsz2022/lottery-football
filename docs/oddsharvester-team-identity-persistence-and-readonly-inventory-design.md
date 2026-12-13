@@ -132,3 +132,12 @@ No SQL dialect, database engine, table DDL, migration, repository interface, Spr
 - [ ] Report path cannot overwrite or alias the source.
 - [ ] Tests prove the source bytes are unchanged.
 - [ ] Focused and full Maven GitHub Actions pass.
+
+
+## 7. Initial implementation slice (PR #23)
+
+The first implementation commit adds `TeamIdentityCsvInventory`, an explicit-input Java 17 command-line inventory. It reads UTF-8/BOM CSV, validates the six-column header and record widths, handles quoted commas/quotes/embedded newlines, computes input and row SHA-256 fingerprints, and writes a new JSON report with `CREATE_NEW` semantics. Existing report files and input/report path aliases are rejected. Every row is labelled `UNVERIFIED_CANDIDATE`; no registry entities or verification decisions are created.
+
+The initial JUnit suite covers BOM and quoted fields, embedded newlines, legacy VERIFIED labels remaining unverified, wildcard scope diagnostics, duplicate and cross-competition collision groups, malformed widths/quotes, report overwrite and input-alias protection, input digest reporting, and invalid UTF-8.
+
+The focused and full Maven workflows are configured to run for pull requests targeting the PR D development branch. CI results, not local assumptions, determine acceptance.
