@@ -58,7 +58,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     /**
-     * history must contain all known prior direct meetings in the 24-month
+     * history must contain all known prior direct meetings in the one-year
      * window, in either venue orientation, so H4's intervening count is auditable.
      */
     public Evaluation analyze(Fixture current, List<Fixture> history) {
@@ -69,7 +69,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         }
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
-        LocalDate from = current.date().minusMonths(24);
+        LocalDate from = current.date().minusYears(1);
         // Unknown competition identity cannot safely be assumed unrelated to the current competition.
         if (history.stream().anyMatch(f -> f != null && blank(f.competitionId()))) {
             return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
@@ -102,7 +102,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                     "A_MATCHING_HISTORICAL_FIXTURE_HAS_MISSING_ID_OR_RESULT");
         }
         if (matchingHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
-                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_24_MONTHS");
+                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_ONE_YEAR");
 
         // Composite match identity: competition + date + unordered team IDs.
         // Fixture ID is a consistency check, not the sole deduplication key.
@@ -216,7 +216,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (baselineDraw) return Classification.H1;
         int baselineWinner = winnerRelativeToCurrent(baseline, baseline.homeTeamId(), baseline.awayTeamId());
         if (between.isEmpty()) return Classification.H2;
-        if (between.stream().anyMatch(f -> f.homeScore().equals(f.awayScore())
+        if (between.size() <= 2 && between.stream().anyMatch(f -> f.homeScore().equals(f.awayScore())
                 || winnerRelativeToCurrent(f, baseline.homeTeamId(), baseline.awayTeamId()) != baselineWinner)) {
             return Classification.H4;
         }
