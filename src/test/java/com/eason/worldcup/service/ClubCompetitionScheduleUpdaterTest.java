@@ -2549,6 +2549,25 @@ class ClubCompetitionScheduleUpdaterTest {
         assertEquals("10001", existing.getHomeTeamProviderId());
         assertEquals("ESPN", existing.getAwayTeamProvider());
         assertEquals("10002", existing.getAwayTeamProviderId());
+
+        JsonNode idlessEvent = objectMapper.readTree("""
+                {
+                  "id": "401999005",
+                  "date": "2026-12-14T18:00:00Z",
+                  "status": { "type": { "completed": false, "state": "pre" } },
+                  "competitions": [{
+                    "competitors": [
+                      { "homeAway": "home", "team": { "displayName": "Home" } },
+                      { "homeAway": "away", "team": { "displayName": "Away" } }
+                    ]
+                  }]
+                }
+                """);
+        Object idlessRemote = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "parseEvent", idlessEvent, ZoneId.of("UTC"));
+        ReflectionTestUtils.invokeMethod(espnUpdater, "applyRemoteMatch", existing, idlessRemote);
+        assertEquals("10001", existing.getHomeTeamProviderId());
+        assertEquals("10002", existing.getAwayTeamProviderId());
     }
 
 
@@ -2592,8 +2611,8 @@ class ClubCompetitionScheduleUpdaterTest {
                 espnUpdater, "parseEvent", missingEvent, ZoneId.of("UTC"));
         MatchSchedule missingSchedule = ReflectionTestUtils.invokeMethod(
                 espnUpdater, "toSchedule", missingRemote);
-        assertEquals("", missingSchedule.getHomeTeamProviderId());
-        assertEquals("", missingSchedule.getAwayTeamProviderId());
+        assertNull(missingSchedule.getHomeTeamProviderId());
+        assertNull(missingSchedule.getAwayTeamProviderId());
     }
 
 }
