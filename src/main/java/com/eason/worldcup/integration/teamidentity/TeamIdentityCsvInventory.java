@@ -94,20 +94,20 @@ public final class TeamIdentityCsvInventory {
         List<Map<String, Object>> diagnostics = buildDiagnostics(rows);
         Map<String, Object> reportDocument = new LinkedHashMap<>();
         reportDocument.put("schemaVersion", 1);
-        report.put("toolVersion", "1.0.0");
-        report.put("inputPathLabel", inputPath.toString());
-        report.put("inputSha256", sha256(sourceBytes));
-        report.put("inputByteCount", sourceBytes.length);
-        report.put("rowCount", rows.size());
-        report.put("verificationPerformed", false);
-        report.put("registryRecordsCreated", 0);
-        report.put("diagnostics", diagnostics);
-        report.put("rows", rowFindings);
+        reportDocument.put("toolVersion", "1.0.0");
+        reportDocument.put("inputPathLabel", inputPath.toString());
+        reportDocument.put("inputSha256", sha256(sourceBytes));
+        reportDocument.put("inputByteCount", sourceBytes.length);
+        reportDocument.put("rowCount", rows.size());
+        reportDocument.put("verificationPerformed", false);
+        reportDocument.put("registryRecordsCreated", 0);
+        reportDocument.put("diagnostics", diagnostics);
+        reportDocument.put("rows", rowFindings);
 
         byte[] reportBytes = JSON.writeValueAsBytes(reportDocument);
         // CREATE_NEW is intentional: an existing report is never overwritten.
         Files.write(reportFile, reportBytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        return report;
+        return reportDocument;
     }
 
     private static Path resolveNewReportPath(Path requested, Path input) throws IOException {
