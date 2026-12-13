@@ -131,6 +131,11 @@ public final class TeamIdentityRegistry {
                     .filter(a -> a.state() == VerificationState.VERIFIED)
                     .filter(a -> Objects.equals(a.providerNamespace(), query.providerNamespace()))
                     .filter(a -> Objects.equals(a.providerEntityId(), query.providerEntityId()))
+                    .filter(a -> a.entityType() == query.entityType())
+                    .filter(a -> scopeMatches(a.competitionScope(), query.competition()))
+                    .filter(a -> scopeMatches(a.territoryScope(), query.territory()))
+                    .filter(a -> a.validFrom() == null || !query.eventDate().isBefore(a.validFrom()))
+                    .filter(a -> a.validUntil() == null || !query.eventDate().isAfter(a.validUntil()))
                     .map(AliasAssertion::teamId).collect(java.util.stream.Collectors.toSet());
             if (providerTeams.size() > 1)
                 return new Resolution(ResolutionStatus.CONFLICTING_EVIDENCE, null, "PROVIDER_ID_ASSIGNED_TO_MULTIPLE_TEAMS");
