@@ -12,9 +12,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -35,19 +33,16 @@ public final class EuropeanOddsMatchAwareQuoteQueryService {
                     .thenComparing(row -> row.observation().quote().quoteId());
 
     private final EuropeanOddsBatchArchive archive;
-    private final EuropeanOddsQuoteQueryService quoteQueryService;
     private final OddsHarvesterJsonAdapter adapter;
     private final ObjectMapper mapper;
     private final EuropeanOddsMatchAssociationProjection projection;
 
     public EuropeanOddsMatchAwareQuoteQueryService(
             EuropeanOddsBatchArchive archive,
-            EuropeanOddsQuoteQueryService quoteQueryService,
             OddsHarvesterJsonAdapter adapter,
             ObjectMapper mapper,
             OddsHarvesterMatchMatcher matcher) {
         this.archive = Objects.requireNonNull(archive, "archive");
-        this.quoteQueryService = Objects.requireNonNull(quoteQueryService, "quoteQueryService");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.mapper = Objects.requireNonNull(mapper, "mapper").copy().findAndRegisterModules();
         this.projection = new EuropeanOddsMatchAssociationProjection(
@@ -63,10 +58,9 @@ public final class EuropeanOddsMatchAwareQuoteQueryService {
             List<MatchSchedule> schedules) throws IOException {
         List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> result = new ArrayList<>();
         for (EuropeanOddsImportBatch batch : archive.readAll()) {
-            List<EuropeanOddsQuoteQueryService.Observation> observations =
-                    quoteQueryService.queryAll().stream()
-                            .filter(row -> row.batchId().equals(batch.batchId()))
-                            .toList();
+            List<EuropeanOddsQuoteQueryService.Observation> observations = batch.quotes().stream()
+                    .map(quote -> new EuropeanOddsQuoteQueryService.Observation(batch.batchId(), quote))
+                    .toList();
             if (observations.isEmpty()) continue;
 
             List<EuropeanOddsMatch> sourceMatches = batch.rawPayloadJson().isBlank()
