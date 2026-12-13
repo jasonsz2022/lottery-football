@@ -9,6 +9,8 @@ on:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/integration/teamidentity/**
+      - src/test/java/com/eason/worldcup/integration/teamidentity/**
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
       - tests/test_oddsharvester_league_coverage.py
@@ -17,6 +19,7 @@ on:
       - main
       - feature/oddsharvester-persistent-quote-store-pr-b-20261213
       - feature/oddsharvester-associated-quote-query-pr-c-20261213
+      - docs/oddsharvester-team-identity-contract-pr-e-20261214
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
@@ -60,4 +63,4 @@ jobs:
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
       - name: Run adapter, data-integrity, archive, query and analyzer regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMatchAwareQuoteQueryServiceTest,EuropeanOddsMovementInputAssemblerTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest test
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMatchAwareQuoteQueryServiceTest,EuropeanOddsMovementInputAssemblerTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest,TeamIdentityRegistryTest test
