@@ -109,9 +109,9 @@ class EuropeanOddsMovementInputAssemblerTest {
         assertEquals(Instant.parse("2026-01-04T10:00:00Z"), series.actualOpeningAt());
         assertEquals(new BigDecimal("2.10"), series.openingOdds().get("1"));
         assertEquals(2, series.observations().size());
-        assertEquals(Instant.parse("2026-01-04T11:00:00Z"), series.observations().getFirst().capturedAt());
+        assertEquals(Instant.parse("2026-01-04T11:00:00Z"), series.observations().get(0).capturedAt());
         assertEquals(Instant.parse("2026-01-04T12:00:00Z"), series.observations().get(series.observations().size() - 1).capturedAt());
-        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.READY, result.evidence().getFirst().status());
+        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.READY, result.evidence().get(0).status());
     }
 
     @Test
@@ -120,11 +120,11 @@ class EuropeanOddsMovementInputAssemblerTest {
         var result = new EuropeanOddsMovementInputAssembler(queryService()).assemble(
                 "APP-1", List.of(schedule()), List.of("bookmaker:betclic"));
 
-        assertTrue(result.bookmakerSeries().getFirst().openingTimeVerified());
-        assertEquals(1, result.bookmakerSeries().getFirst().observations().size());
+        assertTrue(result.bookmakerSeries().get(0).openingTimeVerified());
+        assertEquals(1, result.bookmakerSeries().get(0).observations().size());
         assertEquals(Instant.parse("2026-01-04T11:00:00Z"),
-                result.bookmakerSeries().getFirst().observations().getFirst().capturedAt());
-        assertEquals(1, result.evidence().getFirst().usableObservationCount());
+                result.bookmakerSeries().get(0).observations().get(0).capturedAt());
+        assertEquals(1, result.evidence().get(0).usableObservationCount());
     }
 
     @Test
