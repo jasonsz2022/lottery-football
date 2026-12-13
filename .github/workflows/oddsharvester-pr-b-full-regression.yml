@@ -7,6 +7,7 @@ on:
       - feature/oddsharvester-persistent-quote-store-pr-b-20261213
       - feature/oddsharvester-associated-quote-query-pr-c-20261213
       - feature/oddsharvester-team-identity-contract-pr-e-20261214
+      - feature/oddsharvester-historical-identity-source-audit-pr-g-20261214
     paths:
       - .github/workflows/oddsharvester-pr-b-full-regression.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
