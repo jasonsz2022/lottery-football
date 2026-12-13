@@ -109,11 +109,11 @@ public class DataRepository {
 
     @PostConstruct
     public void init() {
-        reloadData();
+        reloadData(true);
     }
 
     public synchronized void reloadData() {
-        reloadData(false);
+        reloadData(true);
     }
 
     private void reloadData(boolean includeSupplementalSources) {
