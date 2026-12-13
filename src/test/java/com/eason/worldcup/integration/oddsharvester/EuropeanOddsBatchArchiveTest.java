@@ -26,7 +26,7 @@ class EuropeanOddsBatchArchiveTest {
         return new EuropeanOddsImportBatch(id, "OddsHarvester", "pinned-test-version",
                 Instant.parse("2026-01-04T17:01:00Z"), Instant.parse("2026-01-04T17:00:00Z"),
                 "fixture:manchester-city-chelsea.json",
-                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                EuropeanOddsImportBatch.sha256Utf8("[{\"event_id\":\"source-event-1\"}]"),
                 "[{\"event_id\":\"source-event-1\"}]", List.of(quote));
     }
 
@@ -36,7 +36,7 @@ class EuropeanOddsBatchArchiveTest {
         assertTrue(stored.startsWith(temporaryDirectory));
         var restored = archive.read("batch-001").orElseThrow();
         assertEquals("OddsHarvester", restored.sourceSystem());
-        assertEquals("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        assertEquals(EuropeanOddsImportBatch.sha256Utf8("[{\"event_id\":\"source-event-1\"}]"),
                 restored.sourcePayloadSha256());
         assertEquals("[{\"event_id\":\"source-event-1\"}]", restored.rawPayloadJson());
         assertEquals(new BigDecimal("1.600"), restored.quotes().get(0).odds());
