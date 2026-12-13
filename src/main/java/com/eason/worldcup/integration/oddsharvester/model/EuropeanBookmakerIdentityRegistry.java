@@ -5,8 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
-/** Explicit immutable alias registry. Unknown names are never guessed or fuzzy-matched. */
+ /** Explicit immutable alias registry. Unknown names are never guessed or fuzzy-matched. */
 public final class EuropeanBookmakerIdentityRegistry {
     public record Entry(String bookmakerId, String canonicalName, String sourceProviderId) {
         public Entry {
@@ -45,12 +46,13 @@ public final class EuropeanBookmakerIdentityRegistry {
         Entry entry = aliases.get(normalize(rawName));
         if (entry == null) return Optional.empty();
         return Optional.of(new EuropeanBookmakerIdentity(entry.bookmakerId(), entry.canonicalName(),
-                rawName.trim(), entry.sourceProviderId(), version));
+                rawName, entry.sourceProviderId(), version));
     }
 
     private static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.trim(), Normalizer.Form.NFKC)
-                .toLowerCase(Locale.ROOT).replaceAll("[^\\p{Alnum}]+", "");
+        String normalized = Normalizer.normalize(value.trim(), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return normalized.codePoints().filter(Character::isLetterOrDigit)
+                .mapToObj(Character::toString).collect(Collectors.joining());
     }
 }

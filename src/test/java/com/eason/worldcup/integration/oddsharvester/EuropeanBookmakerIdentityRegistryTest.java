@@ -14,8 +14,13 @@ class EuropeanBookmakerIdentityRegistryTest {
     @Test void resolvesOnlyExplicitAliasesAndRetainsRawNameAndVersion() {
         var resolved = registry().resolve("  BETCLIC.FR ").orElseThrow();
         assertEquals("bookmaker:betclic", resolved.bookmakerId());
-        assertEquals("BETCLIC.FR", resolved.rawName());
+        assertEquals("  BETCLIC.FR ", resolved.rawName());
         assertEquals("registry-v1", resolved.identityRegistryVersion());
+    }
+    @Test void preservesUnicodeLettersDuringAliasNormalization() {
+        var registry = new EuropeanBookmakerIdentityRegistry("v1", Map.of(
+                "CaféBet", new EuropeanBookmakerIdentityRegistry.Entry("id-cafe", "CaféBet", "")));
+        assertEquals("id-cafe", registry.resolve("CAFÉBET").orElseThrow().bookmakerId());
     }
     @Test void unknownNamesRemainUnresolved() { assertTrue(registry().resolve("Bet Click Official").isEmpty()); }
     @Test void rejectsNormalizedAliasCollision() {

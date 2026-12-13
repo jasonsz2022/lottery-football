@@ -15,6 +15,13 @@ class EuropeanOddsImportBatchIntegrityTest {
                 EuropeanOddsSourceTimestamp.unresolved("2026-01-01T10:00:00", ""),
                 Instant.parse("2026-01-01T11:00:00Z"), sourceRef, "{}");
     }
+    private EuropeanOddsQuoteRecord quoteForMatch(String id, String matchId) {
+        var bookmaker = new EuropeanBookmakerIdentity("bookmaker:betclic", "Betclic", "Betclic.fr", "", "registry-v1");
+        return new EuropeanOddsQuoteRecord(id, "", matchId, bookmaker, "1x2", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "", "1", EuropeanOddsQuoteType.HISTORY, new BigDecimal("2.10"),
+                EuropeanOddsSourceTimestamp.unresolved("2026-01-01T10:00:00", ""),
+                Instant.parse("2026-01-01T11:00:00Z"), "payload.json", "{}");
+    }
     private EuropeanOddsImportBatch batch(String hash, String raw, List<EuropeanOddsQuoteRecord> quotes) {
         return new EuropeanOddsImportBatch("batch-1", "OddsHarvester", "v1",
                 Instant.parse("2026-01-01T12:00:00Z"), Instant.parse("2026-01-01T11:00:00Z"),
@@ -32,6 +39,15 @@ class EuropeanOddsImportBatchIntegrityTest {
     @Test void allowsReferenceOnlyBatchWithoutClaimingPayloadHash() {
         var result = batch("", "", List.of(quote("q1", "1", "external://payload")));
         assertTrue(result.sourcePayloadSha256().isBlank());
+    }
+    @Test void permitsSameMarketQuoteAcrossDifferentSourceMatches() {
+        var result = batch("", "{}", List.of(
+                quoteForMatch("q1", "match-a"), quoteForMatch("q2", "match-b")));
+        assertEquals(2, result.quotes().size());
+    }
+    @Test void rejectsUnverifiableDigestForReferenceOnlyPayload() {
+        assertThrows(IllegalArgumentException.class, () -> batch("0".repeat(64), "",
+                List.of(quote("q1", "1", "external://payload"))));
     }
     @Test void rejectsDuplicateQuoteIds() {
         assertThrows(IllegalArgumentException.class, () -> batch("", "{}", List.of(

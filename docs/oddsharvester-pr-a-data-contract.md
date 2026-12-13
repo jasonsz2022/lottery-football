@@ -14,7 +14,7 @@ Status: isolated data-foundation implementation. This PR does not activate colle
 
 ## Time contract
 
-Timezone-naive source timestamps remain unresolved and retain their exact raw value. Collector capture time never substitutes for source time. Only `EuropeanOddsTimestampParser` can create normalized values from a configured allow-list of trusted ZoneIds. A timestamp carrying an explicit offset must agree with the declared zone at that instant; conflicts are rejected. Local times in daylight-saving gaps/overlaps remain unresolved. A zone not in the allow-list remains unresolved. Production callers must populate the allow-list only from verified source documentation/configuration; OddsHarvester timezone-naive history must not be assumed UTC.
+Timezone-naive source timestamps remain unresolved and retain their exact raw value. Collector capture time never substitutes for source time. Only `EuropeanOddsTimestampParser` can create normalized values from a configured allow-list of trusted ZoneIds. A timestamp carrying an explicit offset must agree with the declared zone at that instant; conflicts are rejected. Local times in daylight-saving gaps/overlaps remain unresolved. A zone not in the allow-list remains unresolved. JSON archive read-back additionally verifies that any NORMALIZED instant is mathematically consistent with the raw timestamp and declared zone; this consistency check does not itself establish that the zone was trusted at ingestion. Production callers must populate the parser allow-list only from verified source documentation/configuration; OddsHarvester timezone-naive history must not be assumed UTC.
 
 ## Identity contract
 
@@ -22,7 +22,7 @@ Timezone-naive source timestamps remain unresolved and retain their exact raw va
 
 ## Batch integrity contract
 
-When raw payload JSON is present, SHA-256 is computed over its exact UTF-8 bytes. A supplied digest must match; a missing digest is populated from the payload. Reference-only imports may omit the digest and make no content-integrity claim. A batch must contain at least one quote, quote IDs must be unique, and duplicate logical observations for the same bookmaker/market/period/line/outcome/type/source timestamp are rejected. Batch capturedAt is the collector's batch-completion time; every quote capturedAt must be at or before it. importedAt must be at or after batch capturedAt.
+When raw payload JSON is present, SHA-256 is computed over its exact UTF-8 bytes. A supplied digest must match; a missing digest is populated from the payload. Reference-only imports must omit the digest because no payload bytes are available to verify it; a supplied digest without raw payload JSON is rejected. A batch must contain at least one quote, quote IDs must be unique, and duplicate logical observations for the same source match/bookmaker/market/period/line/outcome/type/source timestamp are rejected. The logical key is a typed tuple rather than delimiter-concatenated text, so field contents cannot create accidental key collisions. Batch capturedAt is the collector's batch-completion time; every quote capturedAt must be at or before it. importedAt must be at or after batch capturedAt.
 
 ## Storage contract
 
@@ -43,9 +43,10 @@ It is not wired into Spring, DataRepository, scheduled jobs, controllers, predic
 - timezone-naive and untrusted-zone timestamps remain unresolved;
 - normalized instants require trusted zone configuration and explicit offset consistency;
 - ambiguous DST local timestamps remain unresolved;
+- JSON read-back rejects normalized instants inconsistent with their raw timestamp and declared zone;
 - unknown bookmaker aliases remain unresolved; alias, ID and version conflicts are rejected;
-- raw payload SHA-256 is computed from UTF-8 and mismatches are rejected;
-- duplicate quote IDs and duplicate logical observations are rejected;
+- raw payload SHA-256 is computed from UTF-8 and mismatches are rejected; reference-only imports cannot claim an unverifiable digest;
+- duplicate quote IDs and duplicate logical observations for the same source match are rejected, while otherwise identical quotes for different matches remain distinct;
 - batch/quote capture-time ordering is enforced;
 - append is non-overwriting across separate archive instances under concurrent writes;
 - serialization failure leaves no JSON or temporary artifact;
