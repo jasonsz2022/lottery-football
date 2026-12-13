@@ -87,7 +87,7 @@ class EuropeanOddsMovementInputAssemblerTest {
         quotes.add(quote("h2-" + suffix, bookmakerId, "2", EuropeanOddsQuoteType.HISTORY,
                 "2026-01-04T11:00:00Z", "3.80"));
         quotes.add(quote("c1-" + suffix, bookmakerId, "1", EuropeanOddsQuoteType.CURRENT,
-                unresolvedCurrent ? "2026-01-04T12:00:00" : "2026-01-04T12:00:00Z", "1.90"));
+                unresolvedCurrent ? null : "2026-01-04T12:00:00Z", "1.90"));
         quotes.add(quote("cx-" + suffix, bookmakerId, "X", EuropeanOddsQuoteType.CURRENT,
                 unresolvedCurrent ? "2026-01-04T12:00:00" : "2026-01-04T12:00:00Z", "3.40"));
         quotes.add(quote("c2-" + suffix, bookmakerId, "2", EuropeanOddsQuoteType.CURRENT,
@@ -103,14 +103,14 @@ class EuropeanOddsMovementInputAssemblerTest {
         var result = assembler.assemble("APP-1", List.of(schedule()), List.of("bookmaker:betclic"));
 
         assertEquals(1, result.bookmakerSeries().size());
-        var series = result.bookmakerSeries().getFirst();
+        var series = result.bookmakerSeries().get(0);
         assertEquals("bookmaker:betclic", series.bookmaker());
         assertTrue(series.openingTimeVerified());
         assertEquals(Instant.parse("2026-01-04T10:00:00Z"), series.actualOpeningAt());
         assertEquals(new BigDecimal("2.10"), series.openingOdds().get("1"));
         assertEquals(2, series.observations().size());
         assertEquals(Instant.parse("2026-01-04T11:00:00Z"), series.observations().getFirst().capturedAt());
-        assertEquals(Instant.parse("2026-01-04T12:00:00Z"), series.observations().getLast().capturedAt());
+        assertEquals(Instant.parse("2026-01-04T12:00:00Z"), series.observations().get(series.observations().size() - 1).capturedAt());
         assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.READY, result.evidence().getFirst().status());
     }
 
