@@ -32,10 +32,10 @@ class EuropeanOddsMatchAssociationProjectionTest {
                 "Manchester City", "Chelsea", kickoff, "", List.of(), "{\"event\":\""+id+"\"}");
     }
 
-    private static MatchSchedule schedule(String id) {
+    private static MatchSchedule schedule(String id, String date) {
         var schedule = new MatchSchedule();
         schedule.setMatchId(id);
-        schedule.setMatchDate(LocalDate.parse("2026-01-04"));
+        schedule.setMatchDate(LocalDate.parse(date));
         schedule.setHomeTeamEn("Manchester City");
         schedule.setAwayTeamEn("Chelsea");
         return schedule;
@@ -52,8 +52,8 @@ class EuropeanOddsMatchAssociationProjectionTest {
                 observation("src-duplicate", "q-duplicate"));
         var sources = List.of(
                 source("src-match", "2026-01-04 17:30:00 UTC"),
-                source("src-none", "2026-01-04 17:30:00 UTC"),
-                source("src-ambiguous", "2026-01-04 17:30:00 UTC"),
+                source("src-none", "2026-01-06 17:30:00 UTC"),
+                source("src-ambiguous", "2026-01-05 17:30:00 UTC"),
                 source("src-invalid", "not-a-date"),
                 source("src-duplicate", "2026-01-04 17:30:00 UTC"),
                 source("src-duplicate", "2026-01-04 17:30:00 UTC"));
@@ -83,7 +83,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         var observation = observation("APP-LOOKING-ID", "q-1");
         var result = projection.project(List.of(observation),
                 List.of(source("APP-LOOKING-ID", "2026-01-04 17:30:00 UTC")),
-                List.of(schedule("REAL-APP-ID")));
+                List.of(schedule("REAL-APP-ID", "2026-01-04"));
 
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, result.get(0).status());
         assertEquals("REAL-APP-ID", result.get(0).applicationMatchId());
@@ -95,7 +95,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         var reversed = new EuropeanOddsMatch("src", "", "Premier League", "2025-2026",
                 "Chelsea", "Manchester City", "2026-01-04 17:30:00 UTC", "", List.of(), "{}");
         var result = projection.project(List.of(observation("src", "q-1")),
-                List.of(reversed), List.of(schedule("APP-1")));
+                List.of(reversed), List.of(schedule("APP-1", "2026-01-04")));
 
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, result.get(0).status());
         assertTrue(result.get(0).applicationMatchId().isBlank());
