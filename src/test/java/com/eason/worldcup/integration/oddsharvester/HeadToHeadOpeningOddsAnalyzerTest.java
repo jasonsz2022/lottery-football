@@ -46,6 +46,20 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
+    void classifiesH4WithExactlyTwoInterveningMeetingsWhenOneIsDraw() {
+        var baseline = history("base", "LEAGUE-1", LocalDate.of(2026, 2, 1),
+                "A", "B", 2, 1, openings());
+        var draw = history("mid-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
+                "B", "A", 1, 1, openings());
+        var latestWin = history("mid-2", "LEAGUE-1", LocalDate.of(2026, 8, 1),
+                "B", "A", 0, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline, draw, latestWin));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Direction.HOME, result.direction());
+    }
+
+    @Test
     void classifiesH3WhenOriginalWinnerAlsoWinsMostRecentInterveningMeeting() {
         var baseline = history("old-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
                 "A", "B", 2, 1, openings());
