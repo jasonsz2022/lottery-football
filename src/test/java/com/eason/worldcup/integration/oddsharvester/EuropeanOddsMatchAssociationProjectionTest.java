@@ -67,7 +67,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         assertEquals(observations.size(), result.size());
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, result.get(0).status());
         assertEquals("APP-MATCHED", result.get(0).applicationMatchId());
-        assertEquals(EuropeanOddsMatchAssociationProjection.Status.AMBIGUOUS, result.get(1).status());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, result.get(1).status());
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.AMBIGUOUS, result.get(2).status());
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.INVALID_SOURCE_DATE, result.get(3).status());
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.MISSING_SOURCE_EVENT, result.get(4).status());
