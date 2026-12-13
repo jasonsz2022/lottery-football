@@ -52,7 +52,7 @@ public final class TeamIdentityCsvInventory {
         if (!Files.isRegularFile(input) || !Files.isReadable(input)) {
             throw new IOException("input must be a readable regular file");
         }
-        Path report = resolveNewReportPath(reportPath, input);
+        Path reportFile = resolveNewReportPath(reportPath, input);
         byte[] sourceBytes = Files.readAllBytes(input);
         String sourceText = decodeUtf8(sourceBytes);
         List<CsvRecord> records = parseCsv(sourceText);
@@ -92,8 +92,8 @@ public final class TeamIdentityCsvInventory {
         }
 
         List<Map<String, Object>> diagnostics = buildDiagnostics(rows);
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("schemaVersion", 1);
+        Map<String, Object> reportDocument = new LinkedHashMap<>();
+        reportDocument.put("schemaVersion", 1);
         report.put("toolVersion", "1.0.0");
         report.put("inputPathLabel", inputPath.toString());
         report.put("inputSha256", sha256(sourceBytes));
@@ -104,9 +104,9 @@ public final class TeamIdentityCsvInventory {
         report.put("diagnostics", diagnostics);
         report.put("rows", rowFindings);
 
-        byte[] reportBytes = JSON.writeValueAsBytes(report);
+        byte[] reportBytes = JSON.writeValueAsBytes(reportDocument);
         // CREATE_NEW is intentional: an existing report is never overwritten.
-        Files.write(report, reportBytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        Files.write(reportFile, reportBytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         return report;
     }
 
