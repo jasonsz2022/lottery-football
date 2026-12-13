@@ -61,6 +61,8 @@ public final class EuropeanOddsMovementInputAssembler {
 
     private record Snapshot(Instant sourceTime, Map<String, BigDecimal> odds) { }
 
+    private record NodeKey(EuropeanOddsQuoteType quoteType, Instant sourceTime) { }
+
     private record SnapshotBuild(List<Snapshot> complete, boolean conflict, boolean incomplete) { }
 
     private final EuropeanOddsMatchAwareQuoteQueryService queryService;
@@ -180,8 +182,17 @@ public final class EuropeanOddsMovementInputAssembler {
                 bookmakerId, true, opening.sourceTime(), opening.odds(), observations);
     }
 
+    /**
+     * Builds complete snapshots independently for each quote type and source
+     * instant. HISTORY and CURRENT rows can never supply missing outcomes to
+     * one another. If both types provide a node at the same instant, their
+     * complete values must agree or the bookmaker is rejected as conflicting.
+     */
     private static SnapshotBuild snapshots(List<EuropeanOddsQuoteQueryService.Observation> rows) {
-        Map<Instant, Map<String, BigDecimal>> byTime = new TreeMap<>();
+        Comparator<NodeKey> keyOrder = Comparator
+                .comparing(NodeKey::quoteType)
+                .thenComparing(NodeKey::sourceTime);
+        Map<NodeKey, Map<String, BigDecimal>> byNode = new TreeMap<>(keyOrder);
         boolean conflict = false;
         boolean incomplete = false;
         for (EuropeanOddsQuoteQueryService.Observation row : rows) {
@@ -189,21 +200,30 @@ public final class EuropeanOddsMovementInputAssembler {
             if (sourceTime == null) continue;
             EuropeanOddsQuoteRecord quote = row.quote();
             if (!OUTCOMES.contains(quote.outcomeKey())) continue;
-            Map<String, BigDecimal> values = byTime.computeIfAbsent(sourceTime, ignored -> new LinkedHashMap<>());
+            NodeKey key = new NodeKey(quote.quoteType(), sourceTime);
+            Map<String, BigDecimal> values = byNode.computeIfAbsent(key, ignored -> new LinkedHashMap<>());
             BigDecimal prior = values.putIfAbsent(quote.outcomeKey(), quote.odds());
             if (prior != null && prior.compareTo(quote.odds()) != 0) conflict = true;
         }
-        List<Snapshot> complete = new ArrayList<>();
-        for (Map.Entry<Instant, Map<String, BigDecimal>> entry : byTime.entrySet()) {
+
+        Map<Instant, Snapshot> completeByTime = new TreeMap<>();
+        for (Map.Entry<NodeKey, Map<String, BigDecimal>> entry : byNode.entrySet()) {
             if (!entry.getValue().keySet().containsAll(OUTCOMES)) {
                 incomplete = true;
                 continue;
             }
             Map<String, BigDecimal> ordered = new LinkedHashMap<>();
             OUTCOMES.forEach(outcome -> ordered.put(outcome, entry.getValue().get(outcome)));
-            complete.add(new Snapshot(entry.getKey(), Map.copyOf(ordered)));
+            Snapshot snapshot = new Snapshot(entry.getKey().sourceTime(), Map.copyOf(ordered));
+            Snapshot prior = completeByTime.putIfAbsent(snapshot.sourceTime(), snapshot);
+            if (prior != null && !sameOdds(prior.odds(), snapshot.odds())) conflict = true;
         }
-        return new SnapshotBuild(List.copyOf(complete), conflict, incomplete);
+        return new SnapshotBuild(List.copyOf(completeByTime.values()), conflict, incomplete);
+    }
+
+    private static boolean sameOdds(Map<String, BigDecimal> left, Map<String, BigDecimal> right) {
+        return OUTCOMES.stream().allMatch(outcome ->
+                left.get(outcome).compareTo(right.get(outcome)) == 0);
     }
 
     private static OddsMovementAnalyzer.BookmakerSeries unverifiedSeries(String bookmakerId) {
