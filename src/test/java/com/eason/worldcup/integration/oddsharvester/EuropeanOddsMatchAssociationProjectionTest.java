@@ -83,7 +83,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         var observation = observation("APP-LOOKING-ID", "q-1");
         var result = projection.project(List.of(observation),
                 List.of(source("APP-LOOKING-ID", "2026-01-04 17:30:00 UTC")),
-                List.of(schedule("REAL-APP-ID", "2026-01-04"));
+                List.of(schedule("REAL-APP-ID", "2026-01-04")));
 
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, result.get(0).status());
         assertEquals("REAL-APP-ID", result.get(0).applicationMatchId());
