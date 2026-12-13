@@ -882,6 +882,10 @@ public class ClubCompetitionScheduleUpdater {
         schedule.setAwayTeamCn(ClubTeamNameTranslator.translate(competition, awayTeam));
         schedule.setHomeTeamEn(homeTeam);
         schedule.setAwayTeamEn(awayTeam);
+        schedule.setHomeTeamProvider("ESPN");
+        schedule.setHomeTeamProviderId(homeTeamId);
+        schedule.setAwayTeamProvider("ESPN");
+        schedule.setAwayTeamProviderId(awayTeamId);
         schedule.setVenue("");
         schedule.setNeutral(false);
         schedule.setStatus(completed ? "COMPLETED" : (live ? "LIVE" : "SCHEDULED"));
