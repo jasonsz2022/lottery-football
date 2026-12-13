@@ -89,7 +89,7 @@ class EuropeanOddsMovementInputAssemblerTest {
         quotes.add(quote("c1-" + suffix, bookmakerId, "1", EuropeanOddsQuoteType.CURRENT,
                 unresolvedCurrent ? null : "2026-01-04T12:00:00Z", "1.90"));
         quotes.add(quote("cx-" + suffix, bookmakerId, "X", EuropeanOddsQuoteType.CURRENT,
-                unresolvedCurrent ? "2026-01-04T12:00:00" : "2026-01-04T12:00:00Z", "3.40"));
+                unresolvedCurrent ? null : "2026-01-04T12:00:00Z", "3.40"));
         quotes.add(quote("c2-" + suffix, bookmakerId, "2", EuropeanOddsQuoteType.CURRENT,
                 unresolvedCurrent ? "2026-01-04T12:00:00" : "2026-01-04T12:00:00Z", "4.00"));
         archive.append(batch("batch-" + suffix, quotes));
@@ -148,6 +148,22 @@ class EuropeanOddsMovementInputAssemblerTest {
         assertThrows(IllegalArgumentException.class, () -> assembler.assemble(
                 "APP-1", List.of(schedule()),
                 List.of("a", "a")));
+    }
+
+    @Test
+    void incompleteOpeningSnapshotCannotBePromotedToVerifiedOpening() throws Exception {
+        var archive = new EuropeanOddsBatchArchive(mapper, directory);
+        archive.append(batch("batch-partial-opening", List.of(
+                quote("partial-1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "2.10"),
+                quote("partial-x", "bookmaker:betclic", "X", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "3.20"))));
+
+        var result = new EuropeanOddsMovementInputAssembler(queryService()).assemble(
+                "APP-1", List.of(schedule()), List.of("bookmaker:betclic"));
+        assertFalse(result.bookmakerSeries().get(0).openingTimeVerified());
+        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.INCOMPLETE_OPENING,
+                result.evidence().get(0).status());
     }
 
     @Test
