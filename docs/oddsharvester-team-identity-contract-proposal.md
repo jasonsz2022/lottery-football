@@ -185,3 +185,39 @@ All tests must run offline and must assert zero HTTP calls, zero writes to appli
 ## 14. Gate before coding
 
 This design can proceed to a pure in-memory implementation only after review confirms: (a) what constitutes authoritative evidence; (b) who or what process may verify/revoke aliases; (c) whether provider IDs are available and trusted per source; and (d) the required scope dimensions. Until then, the next deliverable is review of this schema-neutral contract, not production code or bulk data import.
+
+## 15. Operational verification policy — proposed for owner confirmation
+
+The following conservative defaults close the four policy questions in section 14 without promoting any existing data:
+
+### 15.1 Acceptable evidence
+
+Evidence is acceptable only when it is durable, attributable, and independently reviewable. Preferred order:
+
+1. Official competition, federation, league, or club records that identify the entity.
+2. An official provider entity record with a stable provider ID, corroborated against an official competition/club source where practical.
+3. Documented manual verification using at least one durable primary source when no stable provider ID exists.
+
+A provider ID is namespace-scoped evidence, not proof by itself that two providers' IDs refer to the same team. Names, translations, abbreviations, search snippets, CSV source labels, source priority, and recent observation alone are insufficient. If evidence is inaccessible, contradictory, or cannot distinguish senior/reserve/youth/women's entities, the alias remains UNVERIFIED or is quarantined.
+
+For each decision retain the exact URL/document or immutable record reference, capture time, content digest where feasible, method, decision note, verifier/process, and the scope and validity interval assessed.
+
+### 15.2 Verification and revocation authority
+
+Only a repository owner-designated identity maintainer may approve, reject, or revoke a production alias assertion. Automated ingestion and provider adapters may propose candidates and report conflicts but may never self-promote an alias to VERIFIED. Every decision must create an append-only audit event. Revocation takes effect immediately for future resolution; historical evidence and prior audit events remain retained. A second-person review is recommended for high-impact bulk changes, but is not required for the isolated synthetic prototype.
+
+### 15.3 Provider trust and identifier handling
+
+Maintain an explicit source allowlist with per-provider status: NOT_ASSESSED, CANDIDATE, TRUSTED_FOR_ENTITY_IDS, or SUSPENDED. Trust is granted per namespace and use case, not to a provider's display names generally. Provider IDs are compared only within the same provider namespace and entity type. ID reuse, reassignment, unexpected disappearance, or contradictory official evidence triggers CONFLICTING_EVIDENCE/quarantine; never silently transfer an existing team ID. Providers without stable IDs may still supply candidate aliases, but require documented manual verification.
+
+### 15.4 Required resolution scope
+
+Every resolution request should supply all context available to the caller: provider namespace/entity ID, entity type, competition, territory, locale, and event date. Missing context must not be inferred. An alias is scoped to the narrowest evidence-supported combination. Competition- or territory-scoped aliases cannot resolve outside that scope. Wildcard/global scope is permitted only with explicit evidence of global uniqueness and a recorded maintainer decision. Validity intervals are evaluated against the match/event date; if that date is unavailable and the alias is time-bounded, resolution fails closed.
+
+### 15.5 Legacy data and activation boundary
+
+All existing `team_name_mappings.csv` rows begin UNVERIFIED, including rows labelled `VERIFIED_ALIAS` or `VERIFIED_SPORTTERY`. No bulk promotion is permitted. A future inventory/import must be read-only first, preserve original rows and provenance, and emit candidates only. Production IDs, alias assignments, model fields, persistence, H2H wiring, and Analyzer use require separate reviewed changes and explicit approval. The in-memory prototype remains synthetic-only.
+
+### 15.6 Decision record
+
+These defaults are proposed as the project's initial operational policy. They become approved only after the repository owner confirms the accountable identity maintainer. Until then, implementation remains limited to synthetic fixtures and no production alias may be marked VERIFIED.
