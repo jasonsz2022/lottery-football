@@ -144,7 +144,7 @@ public final class TeamIdentityRegistry {
     }
 
     private static boolean providerMatches(AliasAssertion a, Query q) {
-        if (q.providerNamespace() == null) return a.providerNamespace() == null;
+        if (q.providerNamespace() == null) return true;
         return Objects.equals(a.providerNamespace(), q.providerNamespace())
                 && Objects.equals(a.providerEntityId(), q.providerEntityId());
     }
