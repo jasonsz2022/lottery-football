@@ -1,3 +1,4 @@
+# Team identity prototype tests are included in this offline workflow.
 name: OddsHarvester PR B full Maven regression
 
 on:
