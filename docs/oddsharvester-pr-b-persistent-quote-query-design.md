@@ -38,7 +38,7 @@ The public query API should support:
 
 Queries must not merge different bookmakers, markets, periods, lines, outcomes, or source observations into a synthetic quote.
 
-## PR B implementation boundaries
+## Implemented association projection\n\n`EuropeanOddsMatchAssociationProjection` rebuilds a read-only association view from archived quote observations plus the source fixtures parsed from retained OddsHarvester payloads. It delegates exact home/away, date, and kickoff matching to the existing `OddsHarvesterMatchMatcher`. It never treats a source event ID as an application match ID. The projection emits explicit `MATCHED`, `NO_MATCH`, `AMBIGUOUS`, `INVALID_SOURCE_DATE`, `MISSING_SOURCE_EVENT`, and `DUPLICATE_SOURCE_EVENT_ID` states. Only `MATCHED` rows carry an application match ID; all other rows retain the original observation and raw quote evidence for audit/reprocessing. The projection is derived, not separately persisted, so it can be reconstructed without mutating the append-only archive.\n\n## PR B implementation boundaries
 
 - Reuse existing batch, quote, bookmaker identity, timestamp, archive, adapter, and matcher classes.
 - Do not add a second batch/quote model or a second bookmaker alias registry.
@@ -54,7 +54,7 @@ Queries must not merge different bookmakers, markets, periods, lines, outcomes, 
 4. Preserve multiple observations for the same bookmaker/outcome at different verified source times.
 5. Preserve unresolved timestamps and exclude them from chronological ordering/rule-ready views rather than assuming UTC.
 6. Keep capture time separate from source opening/history time.
-7. Associate only a unique exact match; quarantine ambiguous, unmatched, and invalid-date source fixtures without dropping their raw evidence.
+7. Associate only a unique exact match; explicitly classify missing source events, duplicate source IDs, ambiguous, unmatched, and invalid-date fixtures without dropping quote/raw payload evidence.
 8. Treat malformed/corrupt archive entries as explicit read failures; never silently skip them and report a successful complete query.
 9. Verify deterministic query ordering across repeated reads and archive reconstruction.
 10. Verify no calls to network clients, production schedulers, analyzers, or Sporttery services are introduced by the query component.
