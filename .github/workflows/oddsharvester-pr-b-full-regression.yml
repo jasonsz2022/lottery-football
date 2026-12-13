@@ -1,0 +1,44 @@
+name: OddsHarvester PR B full Maven regression
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/oddsharvester-pr-b-full-regression.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/service/**
+      - src/test/java/com/eason/worldcup/service/**
+      - pom.xml
+      - frontend/package.json
+      - frontend/package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oddsharvester-pr-b-full-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  full-maven-regression:
+    name: Full Maven test suite (Java 17; no live OddsHarvester collection)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run full Maven test suite
+        run: mvn -B test
