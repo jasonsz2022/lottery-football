@@ -13,6 +13,7 @@ on:
       - src/main/java/com/eason/worldcup/integration/teamidentity/**
       - src/test/java/com/eason/worldcup/integration/teamidentity/**
       - src/main/resources/data/team_name_mappings.csv
+      - src/main/resources/data/team_name_mappings.csv
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
       - tests/test_oddsharvester_league_coverage.py
