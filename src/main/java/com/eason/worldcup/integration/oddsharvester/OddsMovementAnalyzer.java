@@ -72,7 +72,17 @@ public final class OddsMovementAnalyzer {
 
     public Evaluation analyze(List<BookmakerSeries> input) {
         if (input == null) throw new IllegalArgumentException("input must not be null");
-        // Discover providers from supplied records; no fixed bookmaker allowlist.
+        // The caller selects the core providers (normally by coverage); this analyzer
+        // accepts at most four and never silently truncates or reorders that selection.
+        // Coverage ranking and provider selection remain the caller's responsibility.
+        long distinctProviders = input.stream()
+                .filter(series -> series != null && series.bookmaker() != null && !series.bookmaker().isBlank())
+                .map(series -> normalizeBookmakerKey(series.bookmaker()))
+                .distinct().count();
+        if (distinctProviders > 4) {
+            return result(Status.INSUFFICIENT_DATA, null, List.of(), List.of(), Map.of(),
+                    "MORE_THAN_FOUR_CORE_BOOKMAKERS_SUPPLIED");
+        }
         Map<String, BookmakerSeries> byBook = new LinkedHashMap<>();
         Set<String> duplicateKeys = new HashSet<>();
         for (BookmakerSeries series : input) {
@@ -100,8 +110,8 @@ public final class OddsMovementAnalyzer {
         }
 
         long qualifiedCount = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
-        if (qualifiedCount < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, List.of(), Map.of(),
-                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
+        if (qualifiedCount < 2) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, List.of(), Map.of(),
+                "FEWER_THAN_TWO_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
 
         // Earliest-opening priority is restricted to movement-qualified books.
         // A qualified opener with unresolved direction remains in the priority pair and blocks a guess.
@@ -132,9 +142,22 @@ public final class OddsMovementAnalyzer {
                     "EARLIEST_TWO_QUALIFIED_OPENERS_DISAGREE");
         }
 
+        // Direction voting requires three effective providers. A valid provider may
+        // contribute a clear direction when at least one outcome passed the 70%
+        // persistence gate, even if fewer than two outcomes passed the bookmaker-level
+        // movement qualification. The two-bookmaker qualification gate above remains
+        // independently mandatory.
         Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
-        for (BookmakerEvaluation book : qualifiedBooks) {
-            if (book.direction() != null) votes.merge(book.direction(), 1, Integer::sum);
+        int directionalVoters = 0;
+        for (BookmakerEvaluation book : valid) {
+            if (book.direction() != null) {
+                votes.merge(book.direction(), 1, Integer::sum);
+                directionalVoters++;
+            }
+        }
+        if (directionalVoters < 3) {
+            return result(Status.DIRECTION_UNRESOLVED, null, evaluated, earliest, votes,
+                    "FEWER_THAN_THREE_DIRECTIONAL_VOTES");
         }
         Direction winner = votes.entrySet().stream().max(Map.Entry.comparingByValue())
                 .filter(e -> e.getValue() >= 3).map(Map.Entry::getKey).orElse(null);
@@ -169,8 +192,8 @@ public final class OddsMovementAnalyzer {
         if (validNodes.isEmpty()) return invalid(series.bookmaker(), "NO_VALID_TIMESTAMPED_POST_OPENING_1X2_NODES");
 
         List<OutcomePersistence> persistence = new ArrayList<>();
-        Map<String, BigDecimal> maximumRelativeChanges = new LinkedHashMap<>();
-        for (String outcome : OUTCOMES) maximumRelativeChanges.put(outcome, BigDecimal.ZERO);
+        Map<String, BigDecimal> maximumAbsoluteChanges = new LinkedHashMap<>();
+        for (String outcome : OUTCOMES) maximumAbsoluteChanges.put(outcome, BigDecimal.ZERO);
         int passedOutcomes = 0;
         for (String outcome : OUTCOMES) {
             int changed = 0;
@@ -178,8 +201,8 @@ public final class OddsMovementAnalyzer {
             for (Map<String, BigDecimal> node : validNodes) {
                 BigDecimal absoluteChange = node.get(outcome).subtract(base).abs();
                 BigDecimal relative = absoluteChange.divide(base, MC);
-                if (relative.compareTo(maximumRelativeChanges.get(outcome)) > 0) {
-                    maximumRelativeChanges.put(outcome, relative);
+                if (absoluteChange.compareTo(maximumAbsoluteChanges.get(outcome)) > 0) {
+                    maximumAbsoluteChanges.put(outcome, absoluteChange);
                 }
                 if (relative.compareTo(CHANGE_THRESHOLD) >= 0) changed++;
             }
@@ -189,13 +212,14 @@ public final class OddsMovementAnalyzer {
             persistence.add(new OutcomePersistence(outcome, validNodes.size(), changed, ratio, passed));
         }
 
-        // Direction is selected only among outcomes that passed the 70% persistence gate.
+        // Direction is selected by the largest absolute de-vigged probability change,
+        // considering only outcomes that passed the 70% persistence gate.
         BigDecimal maximum = OUTCOMES.stream()
                 .filter(outcome -> persistence.stream().anyMatch(p -> p.outcome().equals(outcome) && p.passed()))
-                .map(maximumRelativeChanges::get).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+                .map(maximumAbsoluteChanges::get).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
         List<String> strongest = OUTCOMES.stream()
                 .filter(outcome -> persistence.stream().anyMatch(p -> p.outcome().equals(outcome) && p.passed()))
-                .filter(outcome -> maximumRelativeChanges.get(outcome).compareTo(maximum) == 0).toList();
+                .filter(outcome -> maximumAbsoluteChanges.get(outcome).compareTo(maximum) == 0).toList();
         Direction direction = strongest.size() == 1 ? direction(strongest.get(0)) : null;
         boolean qualified = passedOutcomes >= 2;
         String reason = !qualified ? "FEWER_THAN_TWO_OUTCOMES_MEET_70_PERCENT"

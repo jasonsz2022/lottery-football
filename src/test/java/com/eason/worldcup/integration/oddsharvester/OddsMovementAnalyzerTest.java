@@ -24,6 +24,20 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void rejectsMoreThanFourSelectedCoreBookmakersInsteadOfSilentlyTruncating() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        var first = books.get(0);
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("Pinnacle", true,
+                Instant.parse("2026-01-01T00:04:00Z"), first.openingOdds(), first.observations()));
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.INSUFFICIENT_DATA, result.status());
+        assertEquals("MORE_THAN_FOUR_CORE_BOOKMAKERS_SUPPLIED", result.reason());
+        assertTrue(result.bookmakers().isEmpty());
+    }
+
+    @Test
     void discoversThreeQualifiedTargetBookmakersWithoutFixedProviderAllowlist() {
         var result = analyzer.analyze(series(3, 10, 10, true));
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
@@ -86,7 +100,7 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
-    void refusesToInventDirectionWhenTwoOutcomesShareTheLargestRelativeMovement() {
+    void refusesToInventDirectionWhenTwoOutcomesShareTheLargestAbsoluteProbabilityMovement() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
         var names = List.of("Betclic", "Bets.io", "bwin", "Unibet");
         for (int b = 0; b < 4; b++) {
@@ -94,13 +108,13 @@ class OddsMovementAnalyzerTest {
                     Instant.parse("2026-01-01T00:00:00Z").plusSeconds(b * 60L),
                     oddsFromProbabilities("0.40", "0.25", "0.35"),
                     List.of(new OddsMovementAnalyzer.Observation(Instant.parse("2026-01-02T00:00:00Z"),
-                            oddsFromProbabilities("0.52", "0.235", "0.245")))));
+                            oddsFromProbabilities("0.52", "0.25", "0.23")))));
         }
         assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, analyzer.analyze(books).status());
     }
 
     @Test
-    void choosesDirectionByMaximumRelativeChangeRatherThanAbsoluteProbabilityPoints() {
+    void choosesDirectionByMaximumAbsoluteProbabilityChangeRatherThanRelativeChange() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
         for (var bookmaker : List.of("Betclic", "Bets.io", "bwin", "Unibet")) {
             List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
@@ -115,7 +129,7 @@ class OddsMovementAnalyzerTest {
         }
         var result = analyzer.analyze(books);
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(OddsMovementAnalyzer.Direction.HOME, result.direction());
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
     }
 
     @Test
@@ -203,6 +217,60 @@ class OddsMovementAnalyzerTest {
         assertEquals(List.of("Betclic",
                 "Bets.io"), result.earliestTwo());
         assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+    }
+
+    @Test
+    void allowsTwoMovementQualifiedBookmakersWhenThreeValidProvidersHaveDirectionalVotes() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(2, 10, 10, true));
+        List<OddsMovementAnalyzer.Observation> oneOutcomeNodes = new ArrayList<>();
+        List<OddsMovementAnalyzer.Observation> stationaryNodes = new ArrayList<>();
+        for (int n = 0; n < 10; n++) {
+            Instant capturedAt = Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L);
+            oneOutcomeNodes.add(new OddsMovementAnalyzer.Observation(capturedAt,
+                    oddsFromProbabilities("0.45", "0.24", "0.31")));
+            stationaryNodes.add(new OddsMovementAnalyzer.Observation(capturedAt,
+                    oddsFromProbabilities("0.50", "0.25", "0.25")));
+        }
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("bwin", true,
+                Instant.parse("2026-01-01T00:02:00Z"),
+                oddsFromProbabilities("0.50", "0.25", "0.25"), oneOutcomeNodes));
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("Unibet", true,
+                Instant.parse("2026-01-01T00:03:00Z"),
+                oddsFromProbabilities("0.50", "0.25", "0.25"), stationaryNodes));
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
+        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        var thirdBook = result.bookmakers().stream()
+                .filter(book -> book.bookmaker().equals("bwin")).findFirst().orElseThrow();
+        assertFalse(thirdBook.movementQualified());
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, thirdBook.direction());
+        assertEquals(List.of("Betclic", "Bets.io"), result.earliestTwo());
+    }
+
+    @Test
+    void refusesDirectionWhenOnlyTwoValidProvidersHaveAUniqueDirection() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(2, 10, 10, true));
+        List<OddsMovementAnalyzer.Observation> stationaryNodes = new ArrayList<>();
+        for (int n = 0; n < 10; n++) {
+            stationaryNodes.add(new OddsMovementAnalyzer.Observation(
+                    Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L),
+                    oddsFromProbabilities("0.50", "0.25", "0.25")));
+        }
+        for (String bookmaker : List.of("bwin", "Unibet")) {
+            books.add(new OddsMovementAnalyzer.BookmakerSeries(bookmaker, true,
+                    Instant.parse("2026-01-01T00:02:00Z").plusSeconds(books.size() * 60L),
+                    oddsFromProbabilities("0.50", "0.25", "0.25"), stationaryNodes));
+        }
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, result.status());
+        assertEquals("FEWER_THAN_THREE_DIRECTIONAL_VOTES", result.reason());
+        assertNull(result.direction());
+        assertEquals(2, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
     }
 
     private static List<OddsMovementAnalyzer.BookmakerSeries> series(
