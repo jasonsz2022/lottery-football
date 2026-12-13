@@ -193,4 +193,62 @@ class EuropeanOddsMovementInputAssemblerTest {
         assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.CONFLICTING_QUOTES,
                 result.evidence().get(0).status());
     }
+
+    @Test
+    void doesNotCombineHistoryAndCurrentOutcomesAtTheSameSourceInstant() throws Exception {
+        var archive = new EuropeanOddsBatchArchive(mapper, directory);
+        archive.append(batch("batch-mixed-types", List.of(
+                quote("open-1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "2.10"),
+                quote("open-x", "bookmaker:betclic", "X", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "3.20"),
+                quote("open-2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "3.50"),
+                quote("history-1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.HISTORY,
+                        "2026-01-04T11:00:00Z", "1.95"),
+                quote("history-x", "bookmaker:betclic", "X", EuropeanOddsQuoteType.HISTORY,
+                        "2026-01-04T11:00:00Z", "3.30"),
+                quote("current-2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-04T11:00:00Z", "3.80"))));
+
+        var result = new EuropeanOddsMovementInputAssembler(queryService()).assemble(
+                "APP-1", List.of(schedule()), List.of("bookmaker:betclic"));
+
+        assertTrue(result.bookmakerSeries().get(0).openingTimeVerified());
+        assertTrue(result.bookmakerSeries().get(0).observations().isEmpty());
+        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.NO_POST_OPENING_NODES,
+                result.evidence().get(0).status());
+    }
+
+    @Test
+    void conflictingCompleteHistoryAndCurrentNodesAtSameInstantFailClosed() throws Exception {
+        var archive = new EuropeanOddsBatchArchive(mapper, directory);
+        archive.append(batch("batch-cross-type-conflict", List.of(
+                quote("open-1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "2.10"),
+                quote("open-x", "bookmaker:betclic", "X", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "3.20"),
+                quote("open-2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.OPENING,
+                        "2026-01-04T10:00:00Z", "3.50"),
+                quote("history-1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.HISTORY,
+                        "2026-01-04T11:00:00Z", "1.95"),
+                quote("history-x", "bookmaker:betclic", "X", EuropeanOddsQuoteType.HISTORY,
+                        "2026-01-04T11:00:00Z", "3.30"),
+                quote("history-2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.HISTORY,
+                        "2026-01-04T11:00:00Z", "3.80"),
+                quote("current-1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-04T11:00:00Z", "1.90"),
+                quote("current-x", "bookmaker:betclic", "X", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-04T11:00:00Z", "3.30"),
+                quote("current-2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-04T11:00:00Z", "3.80"))));
+
+        var result = new EuropeanOddsMovementInputAssembler(queryService()).assemble(
+                "APP-1", List.of(schedule()), List.of("bookmaker:betclic"));
+
+        assertFalse(result.bookmakerSeries().get(0).openingTimeVerified());
+        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.CONFLICTING_QUOTES,
+                result.evidence().get(0).status());
+    }
+
 }
