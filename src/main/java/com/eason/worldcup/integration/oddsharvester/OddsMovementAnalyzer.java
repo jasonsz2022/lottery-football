@@ -110,8 +110,8 @@ public final class OddsMovementAnalyzer {
         }
 
         long qualifiedCount = valid.stream().filter(BookmakerEvaluation::movementQualified).count();
-        if (qualifiedCount < 3) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, List.of(), Map.of(),
-                "FEWER_THAN_THREE_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
+        if (qualifiedCount < 2) return result(Status.MOVEMENT_NOT_QUALIFIED, null, evaluated, List.of(), Map.of(),
+                "FEWER_THAN_TWO_BOOKMAKERS_PASS_MOVEMENT_QUALIFICATION");
 
         // Earliest-opening priority is restricted to movement-qualified books.
         // A qualified opener with unresolved direction remains in the priority pair and blocks a guess.
@@ -142,9 +142,22 @@ public final class OddsMovementAnalyzer {
                     "EARLIEST_TWO_QUALIFIED_OPENERS_DISAGREE");
         }
 
+        // Direction voting requires three effective providers. A valid provider may
+        // contribute a clear direction when at least one outcome passed the 70%
+        // persistence gate, even if fewer than two outcomes passed the bookmaker-level
+        // movement qualification. The two-bookmaker qualification gate above remains
+        // independently mandatory.
         Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
-        for (BookmakerEvaluation book : qualifiedBooks) {
-            if (book.direction() != null) votes.merge(book.direction(), 1, Integer::sum);
+        int directionalVoters = 0;
+        for (BookmakerEvaluation book : valid) {
+            if (book.direction() != null) {
+                votes.merge(book.direction(), 1, Integer::sum);
+                directionalVoters++;
+            }
+        }
+        if (directionalVoters < 3) {
+            return result(Status.DIRECTION_UNRESOLVED, null, evaluated, earliest, votes,
+                    "FEWER_THAN_THREE_DIRECTIONAL_VOTES");
         }
         Direction winner = votes.entrySet().stream().max(Map.Entry.comparingByValue())
                 .filter(e -> e.getValue() >= 3).map(Map.Entry::getKey).orElse(null);
