@@ -365,6 +365,7 @@ class DataRepositoryTest {
 
         DataRepository repository = new DataRepository(
                 resourceLoader, openFootball, espn, clubCompetitions, historicalOdds, sporttery);
+        ReflectionTestUtils.setField(repository, "historicalMatchesPath", "classpath:data/historical_matches.csv");
 
         repository.init();
         repository.reloadData();
