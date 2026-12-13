@@ -30,7 +30,7 @@ class EuropeanOddsImportBatchIntegrityTest {
     }
     private EuropeanOddsImportBatch batch(String hash, String raw, List<EuropeanOddsQuoteRecord> quotes) {
         return new EuropeanOddsImportBatch("batch-1", "OddsHarvester", "v1",
-                Instant.parse("2026-01-01T12:00:00Z"), Instant.parse("2026-01-01T11:00:00Z"),
+                Instant.parse("2026-01-01T12:00:00Z"), Instant.parse("2026-01-01T11:02:00Z"),
                 "payload.json", hash, raw, quotes);
     }
     @Test void computesAndValidatesSha256OverExactUtf8Payload() {
