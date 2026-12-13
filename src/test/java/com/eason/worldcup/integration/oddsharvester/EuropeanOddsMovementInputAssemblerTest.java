@@ -91,7 +91,7 @@ class EuropeanOddsMovementInputAssemblerTest {
         quotes.add(quote("cx-" + suffix, bookmakerId, "X", EuropeanOddsQuoteType.CURRENT,
                 unresolvedCurrent ? null : "2026-01-04T12:00:00Z", "3.40"));
         quotes.add(quote("c2-" + suffix, bookmakerId, "2", EuropeanOddsQuoteType.CURRENT,
-                unresolvedCurrent ? "2026-01-04T12:00:00" : "2026-01-04T12:00:00Z", "4.00"));
+                unresolvedCurrent ? null : "2026-01-04T12:00:00Z", "4.00"));
         archive.append(batch("batch-" + suffix, quotes));
     }
 
