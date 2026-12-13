@@ -94,3 +94,36 @@ Renames preserve an ID only with verified continuity evidence. Mergers, dissolut
 ## 9. Review gate
 
 Implementation may begin only after the identity sources, verification policy, collision rules, and compatibility approach are reviewed. This document is a proposal, not evidence that stable team IDs already exist.
+
+
+## 10. Verification evidence and legacy CSV import gate
+
+The current `team_name_mappings.csv` is not a verified identity source, even where its `source` column contains labels such as `VERIFIED_ALIAS` or `VERIFIED_SPORTTERY`. The file currently has no stable team ID, provider entity ID, per-row evidence reference, verifier, or verification timestamp. Its `competition` value may also be the wildcard `*`. These labels and values are useful for candidate discovery only; they do not satisfy this contract's verification requirements.
+
+Before a candidate alias can be promoted to `VERIFIED`, the registry record must retain, at minimum:
+
+- a namespaced source/provider identifier and provider entity ID when the provider supplies one;
+- the exact source record, URL, document, or other durable evidence reference used for the identity decision;
+- the verification method (authoritative provider ID match, documented manual review, or another explicitly approved method);
+- verifier identity or accountable process, and the verification timestamp;
+- the applicable entity type and competition/territory scope;
+- the alias text, locale where known, and validity interval where applicable.
+
+A missing provider entity ID does not automatically make an alias unusable, but it requires independently reviewable evidence and an explicit manual verification decision. A source label alone, a matching translated name, a canonical display name, a recent `last_seen_date`, or a row's presence in the CSV is never sufficient evidence.
+
+Import must be deny-by-default: legacy rows start as `UNVERIFIED`; no bulk promotion based only on `source` or `alias_type`. Preserve the original row and its provenance for audit. Rows with wildcard competition scope must remain non-global unless a reviewer records evidence that the alias is globally unique for that entity. Conflicting candidate assignments must be quarantined, not resolved by source priority or row order.
+
+## 11. Registry integrity and acceptance matrix
+
+The implementation should enforce these invariants at the persistence boundary, not only in resolver code:
+
+- `teamId` is unique, immutable, opaque, and never reused after retirement.
+- A verified alias assignment is unique within its declared namespace, locale, entity type, scope, and validity interval; overlapping assignments to different teams are rejected or surfaced as ambiguous.
+- Provider IDs are unique only within their provider namespace and entity type; identical numeric/string IDs from different providers are not interchangeable.
+- Verification evidence and audit metadata cannot be silently discarded when an alias is edited, superseded, or revoked.
+- Revoked/rejected aliases never resolve; expired aliases do not resolve outside their validity interval.
+- Resolver output is deterministic and includes diagnostic reason codes sufficient to explain a fail-closed result.
+
+Minimum acceptance fixtures should include: (1) two providers using the same external ID for different teams; (2) one provider changing an entity's display name while retaining its entity ID; (3) a provider reusing or correcting an entity ID, which must trigger conflict review; (4) overlapping time-bounded aliases assigned to different teams; (5) wildcard-scope alias colliding across competitions; (6) a legacy row labelled `VERIFIED_ALIAS` but lacking evidence, which remains unresolved; and (7) a manually verified alias with durable evidence but no provider entity ID.
+
+No legacy CSV row may become resolvable merely because it passes a string-normalization or source-priority rule.
