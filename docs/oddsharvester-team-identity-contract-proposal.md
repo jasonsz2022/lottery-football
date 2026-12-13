@@ -127,3 +127,61 @@ The implementation should enforce these invariants at the persistence boundary, 
 Minimum acceptance fixtures should include: (1) two providers using the same external ID for different teams; (2) one provider changing an entity's display name while retaining its entity ID; (3) a provider reusing or correcting an entity ID, which must trigger conflict review; (4) overlapping time-bounded aliases assigned to different teams; (5) wildcard-scope alias colliding across competitions; (6) a legacy row labelled `VERIFIED_ALIAS` but lacking evidence, which remains unresolved; and (7) a manually verified alias with durable evidence but no provider entity ID.
 
 No legacy CSV row may become resolvable merely because it passes a string-normalization or source-priority rule.
+
+
+## 12. Proposed registry structure (storage-neutral, not yet an implementation)
+
+The first implementation slice should be a pure Java identity module with no Spring, network, database, or legacy-model dependency. Keep persistence undecided until the evidence and operational ownership policy is approved.
+
+Proposed immutable domain records:
+
+| Record | Required fields | Constraints |
+|---|---|---|
+| `TeamIdentity` | opaque `teamId`, `entityType`, lifecycle status, created-at | ID supplied by registry creation policy; never derived from names; identity fields immutable |
+| `TeamAliasAssertion` | alias ID, team ID, namespace/provider, alias text, locale, scope, validity interval, verification state, evidence IDs | alias text is not globally unique; only verified assertions participate in resolution |
+| `IdentityEvidence` | evidence ID, evidence type, durable reference or content digest, captured-at, verifier/process, decision note | append-only; evidence cannot be silently replaced |
+| `IdentityAuditEvent` | event ID, subject ID, action, prior/new state reference, actor/process, timestamp, reason | append-only; corrections are new events, not destructive edits |
+
+Use value objects for provider namespace, provider entity ID, competition scope, territory scope, locale, and validity interval. A provider entity ID must always be paired with its provider namespace. Do not overload `displayName` as an alias key or identity identifier.
+
+The resolver input should include alias text plus any available provider namespace/entity ID, locale, competition, territory, entity type, and event date. Its result should contain the resolution outcome, optional team ID only for `MATCHED`, and stable diagnostic reason codes. Missing context must not be guessed.
+
+This is a logical contract, not a committed database schema. SQL table names, indexes, ID generation technology, persistence engine, and production migration are deliberately deferred.
+
+## 13. Isolated implementation and test sequence
+
+After the identity evidence policy is approved, implement in this order:
+
+1. Pure immutable value objects and validation; no application wiring.
+2. In-memory registry backed only by explicit synthetic fixtures; no CSV loader.
+3. Deterministic resolver implementing the four outcomes and fail-closed rules.
+4. Append-only audit/evidence behavior and conflict detection.
+5. Adapter contract tests using synthetic provider IDs and synthetic competition scopes.
+6. Only after these pass, separately propose persistence and legacy read-only inventory tooling.
+
+Suggested package boundary: `com.eason.worldcup.integration.teamidentity`. Tests should live under the matching `src/test/java` package and use the repository's Java 17 and Spring Boot 3.3.5/JUnit test stack, while keeping the identity unit tests independent of Spring context startup.
+
+### Synthetic acceptance matrix
+
+| Case | Synthetic setup | Expected result |
+|---|---|---|
+| Same entity, multiple verified aliases | two verified aliases point to one team ID | `MATCHED`, same ID |
+| Unverified legacy-looking alias | alias has a familiar source label but no evidence | `UNRESOLVED` |
+| Same alias, two verified teams in same context | overlapping assertions | `AMBIGUOUS` or registry rejection; never arbitrary selection |
+| Provider namespace collision | provider A and B both use external ID `42` | distinct identities; no cross-provider match |
+| Provider ID plus display rename | same provider namespace/entity ID, verified continuity | same team ID |
+| Conflicting provider identity | same scoped provider ID asserted for incompatible entities | `CONFLICTING_EVIDENCE` |
+| Scope isolation | alias verified only for competition A, query in B | `UNRESOLVED` |
+| Wildcard alias collision | wildcard alias collides across two teams | no global match |
+| Reserve versus senior | similar names, different entity types | distinct IDs |
+| Validity interval | alias outside its effective dates | `UNRESOLVED` |
+| Revoked evidence | previously verified assertion revoked | no match; audit retained |
+| Input row permutation | same fixture records in different insertion orders | byte-for-byte equivalent result |
+| Missing optional context | ambiguous alias without competition/territory | fail closed |
+| Legacy compatibility | no team ID available to caller | existing name-based flow unchanged; identity module returns unresolved |
+
+All tests must run offline and must assert zero HTTP calls, zero writes to application production data, and no construction or invocation of either Analyzer. No test fixture may be copied from the real legacy CSV until the verification policy is approved.
+
+## 14. Gate before coding
+
+This design can proceed to a pure in-memory implementation only after review confirms: (a) what constitutes authoritative evidence; (b) who or what process may verify/revoke aliases; (c) whether provider IDs are available and trusted per source; and (d) the required scope dimensions. Until then, the next deliverable is review of this schema-neutral contract, not production code or bulk data import.
