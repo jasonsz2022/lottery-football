@@ -155,4 +155,56 @@ class TeamIdentityRegistryTest {
         var q = query("Two", null, null, "league-a", "GB", TeamIdentityRegistry.EntityType.SENIOR);
         assertEquals(first.resolve(q), second.resolve(q));
     }
+
+    @Test void aliasValidityWindowIncludesBothBoundaryDates() {
+        var valid = new TeamIdentityRegistry.AliasAssertion("a1", "team-A", null, null, "Example FC",
+                "en", "*", "*", LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 14),
+                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"));
+        var r = registry(List.of(team("team-A", TeamIdentityRegistry.EntityType.SENIOR)),
+                List.of(valid), List.of(evidence("e1")));
+        assertEquals("team-A", r.resolve(query("Example FC", null, null, "league-a", "GB",
+                TeamIdentityRegistry.EntityType.SENIOR)).teamId());
+        var before = new TeamIdentityRegistry.Query("Example FC", null, null, "en", "league-a", "GB",
+                TeamIdentityRegistry.EntityType.SENIOR, DATE.minusDays(1));
+        var after = new TeamIdentityRegistry.Query("Example FC", null, null, "en", "league-a", "GB",
+                TeamIdentityRegistry.EntityType.SENIOR, DATE.plusDays(1));
+        assertEquals(TeamIdentityRegistry.ResolutionStatus.UNRESOLVED, r.resolve(before).status());
+        assertEquals(TeamIdentityRegistry.ResolutionStatus.UNRESOLVED, r.resolve(after).status());
+    }
+
+    @Test void normalizedAliasMatchingIsStableForWhitespaceCaseAndUnicodeWidth() {
+        var r = registry(List.of(team("team-A", TeamIdentityRegistry.EntityType.SENIOR)),
+                List.of(alias("a1", "team-A", "ＡＬＰＨＡ FC", null, null, "*", "*",
+                        TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"))),
+                List.of(evidence("e1")));
+        assertEquals("team-A", r.resolve(query("  alpha fc  ", null, null, "league-a", "GB",
+                TeamIdentityRegistry.EntityType.SENIOR)).teamId());
+    }
+
+    @Test void scopedAliasDoesNotResolveWhenRequiredCompetitionContextIsMissing() {
+        var r = registry(List.of(team("team-A", TeamIdentityRegistry.EntityType.SENIOR)),
+                List.of(alias("a1", "team-A", "Example FC", null, null, "league-a", "GB",
+                        TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"))),
+                List.of(evidence("e1")));
+        var q = new TeamIdentityRegistry.Query("Example FC", null, null, "en", null, "GB",
+                TeamIdentityRegistry.EntityType.SENIOR, DATE);
+        assertEquals(TeamIdentityRegistry.ResolutionStatus.UNRESOLVED, r.resolve(q).status());
+    }
+
+    @Test void aliasCannotReferenceAnUnknownTeam() {
+        assertThrows(IllegalArgumentException.class, () -> registry(List.of(),
+                List.of(alias("a1", "missing-team", "Example FC", null, null, "*", "*",
+                        TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"))),
+                List.of(evidence("e1"))));
+    }
+
+    @Test void duplicateAliasIdsAreRejected() {
+        var a1 = alias("same-id", "team-A", "Alpha", null, null, "*", "*",
+                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"));
+        var a2 = alias("same-id", "team-A", "Beta", null, null, "*", "*",
+                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"));
+        assertThrows(IllegalArgumentException.class, () -> registry(
+                List.of(team("team-A", TeamIdentityRegistry.EntityType.SENIOR)),
+                List.of(a1, a2), List.of(evidence("e1"))));
+    }
 }
