@@ -40,7 +40,9 @@ class HistoricalEspnIdentityEvidenceParserTest {
 
     @Test
     void rejectsMissingTeamIdRatherThanUsingDisplayName() {
-        String json = payload().replace("\"id\":\"team-home-17\",", "");
+        String json = payload()
+                .replace("\"id\":\"team-home-17\",", "")
+                .replace("\"id\":\"competitor-home\",", "");
         assertThrows(IllegalArgumentException.class, () -> parser.parse(json));
     }
 
@@ -52,9 +54,18 @@ class HistoricalEspnIdentityEvidenceParserTest {
 
     @Test
     void rejectsDuplicateEventIdsInOneEvidenceBatch() {
-        String event = payload().substring(
-                payload().indexOf("{\"id\":\"430293\""),
-                payload().lastIndexOf("}") - 1);
+        String event = """
+                {
+                  "id": "430293",
+                  "date": "2020-01-01T12:00:00Z",
+                  "competitions": [{
+                    "competitors": [
+                      {"id": "home", "homeAway": "home", "team": {"id": "team-home-17"}},
+                      {"id": "away", "homeAway": "away", "team": {"id": "team-away-29"}}
+                    ]
+                  }]
+                }
+                """;
         String duplicate = "{\"events\":[" + event + "," + event + "]}";
         assertThrows(IllegalArgumentException.class, () -> parser.parse(duplicate));
     }
