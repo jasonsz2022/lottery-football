@@ -10,6 +10,8 @@ on:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/test/java/com/eason/worldcup/service/DataRepositoryTest.java
       - src/main/java/com/eason/worldcup/integration/teamidentity/**
       - src/test/java/com/eason/worldcup/integration/teamidentity/**
       - src/main/resources/data/team_name_mappings.csv
@@ -69,4 +71,4 @@ jobs:
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
       - name: Run adapter, data-integrity, archive, query and analyzer regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMatchAwareQuoteQueryServiceTest,EuropeanOddsMovementInputAssemblerTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest,TeamIdentityRegistryTest,TeamIdentityCsvInventoryTest,TeamIdentityCsvResourceInventoryTest test
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMatchAwareQuoteQueryServiceTest,EuropeanOddsMovementInputAssemblerTest,DataRepositoryTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest,TeamIdentityRegistryTest,TeamIdentityCsvInventoryTest,TeamIdentityCsvResourceInventoryTest test
