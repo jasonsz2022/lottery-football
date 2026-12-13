@@ -2456,4 +2456,163 @@ class ClubCompetitionScheduleUpdaterTest {
         return schedule;
     }
 
+
+    @Test
+    void shouldPersistEspnProviderTeamIdsWithoutTreatingThemAsCanonicalIds() throws Exception {
+        JsonNode event = objectMapper.readTree("""
+                {
+                  "id": "401999001",
+                  "date": "2026-12-14T18:00:00Z",
+                  "status": { "type": { "completed": false, "state": "pre" } },
+                  "competitions": [{
+                    "competitors": [
+                      { "homeAway": "home", "team": { "id": "espn-home-001", "displayName": "Atlético-MG" } },
+                      { "homeAway": "away", "team": { "id": "espn-away-002", "displayName": "Cienciano del Cusco" } }
+                    ]
+                  }]
+                }
+                """);
+
+        MatchSchedule schedule = updater.parseEspnEvent(
+                event, Competition.CLUB_OFFICIAL_OTHER, ZoneId.of("UTC"));
+
+        assertNotNull(schedule);
+        assertEquals("ESPN", schedule.getHomeTeamProvider());
+        assertEquals("espn-home-001", schedule.getHomeTeamProviderId());
+        assertEquals("ESPN", schedule.getAwayTeamProvider());
+        assertEquals("espn-away-002", schedule.getAwayTeamProviderId());
+
+        String serialized = objectMapper.writeValueAsString(schedule);
+        MatchSchedule restored = objectMapper.readValue(serialized, MatchSchedule.class);
+        assertEquals("ESPN", restored.getHomeTeamProvider());
+        assertEquals("espn-home-001", restored.getHomeTeamProviderId());
+        assertEquals("ESPN", restored.getAwayTeamProvider());
+        assertEquals("espn-away-002", restored.getAwayTeamProviderId());
+    }
+
+    @Test
+    void shouldLoadLegacyScheduleJsonWithoutProviderTeamIds() throws Exception {
+        MatchSchedule restored = objectMapper.readValue("""
+                {
+                  "competition": "WORLD_CUP",
+                  "matchId": "legacy-001",
+                  "homeTeamEn": "Home",
+                  "awayTeamEn": "Away"
+                }
+                """, MatchSchedule.class);
+
+        assertEquals("legacy-001", restored.getMatchId());
+        assertNull(restored.getHomeTeamProvider());
+        assertNull(restored.getHomeTeamProviderId());
+        assertNull(restored.getAwayTeamProvider());
+        assertNull(restored.getAwayTeamProviderId());
+    }
+
+    @Test
+    void shouldRetainEspnProviderTeamIdsInWorldCupScheduleConversion() throws Exception {
+        JsonNode event = objectMapper.readTree("""
+                {
+                  "id": "401999002",
+                  "name": "Home vs Away",
+                  "date": "2026-12-14T18:00:00Z",
+                  "season": { "slug": "group-stage" },
+                  "status": { "type": { "completed": false, "state": "pre" } },
+                  "competitions": [{
+                    "competitors": [
+                      { "homeAway": "home", "team": { "id": "10001", "displayName": "Home" } },
+                      { "homeAway": "away", "team": { "id": "10002", "displayName": "Away" } }
+                    ]
+                  }]
+                }
+                """);
+        EspnScheduleUpdater espnUpdater = new EspnScheduleUpdater(objectMapper);
+        Object remote = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "parseEvent", event, ZoneId.of("UTC"));
+        MatchSchedule schedule = ReflectionTestUtils.invokeMethod(espnUpdater, "toSchedule", remote);
+
+        assertNotNull(schedule);
+        assertEquals("ESPN", schedule.getHomeTeamProvider());
+        assertEquals("10001", schedule.getHomeTeamProviderId());
+        assertEquals("ESPN", schedule.getAwayTeamProvider());
+        assertEquals("10002", schedule.getAwayTeamProviderId());
+
+        MatchSchedule championsLeagueSchedule = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "toChampionsLeagueSchedule", remote, "ESPN-UCL-401999002");
+        assertEquals("ESPN", championsLeagueSchedule.getHomeTeamProvider());
+        assertEquals("10001", championsLeagueSchedule.getHomeTeamProviderId());
+        assertEquals("ESPN", championsLeagueSchedule.getAwayTeamProvider());
+        assertEquals("10002", championsLeagueSchedule.getAwayTeamProviderId());
+
+        MatchSchedule existing = new MatchSchedule();
+        ReflectionTestUtils.invokeMethod(espnUpdater, "applyRemoteMatch", existing, remote);
+        assertEquals("ESPN", existing.getHomeTeamProvider());
+        assertEquals("10001", existing.getHomeTeamProviderId());
+        assertEquals("ESPN", existing.getAwayTeamProvider());
+        assertEquals("10002", existing.getAwayTeamProviderId());
+
+        JsonNode idlessEvent = objectMapper.readTree("""
+                {
+                  "id": "401999005",
+                  "date": "2026-12-14T18:00:00Z",
+                  "status": { "type": { "completed": false, "state": "pre" } },
+                  "competitions": [{
+                    "competitors": [
+                      { "homeAway": "home", "team": { "displayName": "Home" } },
+                      { "homeAway": "away", "team": { "displayName": "Away" } }
+                    ]
+                  }]
+                }
+                """);
+        Object idlessRemote = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "parseEvent", idlessEvent, ZoneId.of("UTC"));
+        ReflectionTestUtils.invokeMethod(espnUpdater, "applyRemoteMatch", existing, idlessRemote);
+        assertEquals("10001", existing.getHomeTeamProviderId());
+        assertEquals("10002", existing.getAwayTeamProviderId());
+    }
+
+
+    @Test
+    void shouldUseEspnCompetitorIdFallbackAndLeaveMissingIdsUnresolved() throws Exception {
+        EspnScheduleUpdater espnUpdater = new EspnScheduleUpdater(objectMapper);
+        JsonNode fallbackEvent = objectMapper.readTree("""
+                {
+                  "id": "401999003",
+                  "date": "2026-12-14T18:00:00Z",
+                  "status": { "type": { "completed": false, "state": "pre" } },
+                  "competitions": [{
+                    "competitors": [
+                      { "id": "fallback-home", "homeAway": "home", "team": { "displayName": "Home" } },
+                      { "id": "fallback-away", "homeAway": "away", "team": { "displayName": "Away" } }
+                    ]
+                  }]
+                }
+                """);
+        Object fallbackRemote = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "parseEvent", fallbackEvent, ZoneId.of("UTC"));
+        MatchSchedule fallbackSchedule = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "toSchedule", fallbackRemote);
+        assertEquals("fallback-home", fallbackSchedule.getHomeTeamProviderId());
+        assertEquals("fallback-away", fallbackSchedule.getAwayTeamProviderId());
+
+        JsonNode missingEvent = objectMapper.readTree("""
+                {
+                  "id": "401999004",
+                  "date": "2026-12-14T18:00:00Z",
+                  "status": { "type": { "completed": false, "state": "pre" } },
+                  "competitions": [{
+                    "competitors": [
+                      { "homeAway": "home", "team": { "displayName": "Home" } },
+                      { "homeAway": "away", "team": { "displayName": "Away" } }
+                    ]
+                  }]
+                }
+                """);
+        Object missingRemote = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "parseEvent", missingEvent, ZoneId.of("UTC"));
+        MatchSchedule missingSchedule = ReflectionTestUtils.invokeMethod(
+                espnUpdater, "toSchedule", missingRemote);
+        assertNull(missingSchedule.getHomeTeamProviderId());
+        assertNull(missingSchedule.getAwayTeamProviderId());
+    }
+
 }

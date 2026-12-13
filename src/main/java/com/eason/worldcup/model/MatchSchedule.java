@@ -25,6 +25,15 @@ public class MatchSchedule {
 
     private String awayTeamEn;
 
+    // Provider-scoped source identities; these are not canonical team IDs.
+    private String homeTeamProvider;
+
+    private String homeTeamProviderId;
+
+    private String awayTeamProvider;
+
+    private String awayTeamProviderId;
+
     private String venue;
 
     private boolean neutral;
@@ -126,6 +135,22 @@ public class MatchSchedule {
     public void setAwayTeamEn(String awayTeamEn) {
         this.awayTeamEn = awayTeamEn;
     }
+
+    public String getHomeTeamProvider() { return homeTeamProvider; }
+
+    public void setHomeTeamProvider(String homeTeamProvider) { this.homeTeamProvider = homeTeamProvider; }
+
+    public String getHomeTeamProviderId() { return homeTeamProviderId; }
+
+    public void setHomeTeamProviderId(String homeTeamProviderId) { this.homeTeamProviderId = homeTeamProviderId; }
+
+    public String getAwayTeamProvider() { return awayTeamProvider; }
+
+    public void setAwayTeamProvider(String awayTeamProvider) { this.awayTeamProvider = awayTeamProvider; }
+
+    public String getAwayTeamProviderId() { return awayTeamProviderId; }
+
+    public void setAwayTeamProviderId(String awayTeamProviderId) { this.awayTeamProviderId = awayTeamProviderId; }
 
     public String getVenue() {
         return venue;
