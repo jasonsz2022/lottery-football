@@ -131,9 +131,10 @@ public final class TeamIdentityRegistry {
                     .filter(a -> a.state() == VerificationState.VERIFIED)
                     .filter(a -> Objects.equals(a.providerNamespace(), query.providerNamespace()))
                     .filter(a -> Objects.equals(a.providerEntityId(), query.providerEntityId()))
+                    // Provider IDs are unique within provider namespace + entity type,
+                    // not within a competition/territory scope. Scope filtering here would
+                    // hide cross-competition identity collisions.
                     .filter(a -> a.entityType() == query.entityType())
-                    .filter(a -> scopeMatches(a.competitionScope(), query.competition()))
-                    .filter(a -> scopeMatches(a.territoryScope(), query.territory()))
                     .filter(a -> a.validFrom() == null || !query.eventDate().isBefore(a.validFrom()))
                     .filter(a -> a.validUntil() == null || !query.eventDate().isAfter(a.validUntil()))
                     .map(AliasAssertion::teamId).collect(java.util.stream.Collectors.toSet());
