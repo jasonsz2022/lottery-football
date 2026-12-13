@@ -153,27 +153,28 @@ class EuropeanOddsMovementInputAssemblerTest {
     @Test
     void conflictingValuesAtOneVerifiedSourceTimeFailClosedForThatBookmaker() throws Exception {
         var archive = new EuropeanOddsBatchArchive(mapper, directory);
-        List<EuropeanOddsQuoteRecord> quotes = new ArrayList<>();
-        quotes.add(quote("o1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.OPENING,
+        List<EuropeanOddsQuoteRecord> firstBatch = new ArrayList<>();
+        firstBatch.add(quote("o1", "bookmaker:betclic", "1", EuropeanOddsQuoteType.OPENING,
                 "2026-01-04T10:00:00Z", "2.10"));
-        quotes.add(quote("ox", "bookmaker:betclic", "X", EuropeanOddsQuoteType.OPENING,
+        firstBatch.add(quote("ox", "bookmaker:betclic", "X", EuropeanOddsQuoteType.OPENING,
                 "2026-01-04T10:00:00Z", "3.20"));
-        quotes.add(quote("o2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.OPENING,
+        firstBatch.add(quote("o2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.OPENING,
                 "2026-01-04T10:00:00Z", "3.50"));
-        quotes.add(quote("h1-a", "bookmaker:betclic", "1", EuropeanOddsQuoteType.HISTORY,
+        firstBatch.add(quote("h1-a", "bookmaker:betclic", "1", EuropeanOddsQuoteType.HISTORY,
                 "2026-01-04T11:00:00Z", "1.95"));
-        quotes.add(quote("h1-b", "bookmaker:betclic", "1", EuropeanOddsQuoteType.HISTORY,
-                "2026-01-04T11:00:00Z", "1.90"));
-        quotes.add(quote("hx", "bookmaker:betclic", "X", EuropeanOddsQuoteType.HISTORY,
+        firstBatch.add(quote("hx", "bookmaker:betclic", "X", EuropeanOddsQuoteType.HISTORY,
                 "2026-01-04T11:00:00Z", "3.30"));
-        quotes.add(quote("h2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.HISTORY,
+        firstBatch.add(quote("h2", "bookmaker:betclic", "2", EuropeanOddsQuoteType.HISTORY,
                 "2026-01-04T11:00:00Z", "3.80"));
-        archive.append(batch("batch-conflict", quotes));
+        archive.append(batch("batch-conflict-a", firstBatch));
+
+        archive.append(batch("batch-conflict-b", List.of(quote("h1-b", "bookmaker:betclic", "1",
+                EuropeanOddsQuoteType.HISTORY, "2026-01-04T11:00:00Z", "1.90"))));
 
         var result = new EuropeanOddsMovementInputAssembler(queryService()).assemble(
                 "APP-1", List.of(schedule()), List.of("bookmaker:betclic"));
-        assertFalse(result.bookmakerSeries().getFirst().openingTimeVerified());
+        assertFalse(result.bookmakerSeries().get(0).openingTimeVerified());
         assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.CONFLICTING_QUOTES,
-                result.evidence().getFirst().status());
+                result.evidence().get(0).status());
     }
 }
