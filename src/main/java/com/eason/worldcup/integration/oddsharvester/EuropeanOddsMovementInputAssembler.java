@@ -143,13 +143,14 @@ public final class EuropeanOddsMovementInputAssembler {
                     rows.size(), 0, "CONFLICTING_OPENING_VALUES_AT_SAME_VERIFIED_SOURCE_TIME"));
             return unverifiedSeries(bookmakerId);
         }
-        if (openingBuild.complete().isEmpty()) {
-            EvidenceStatus status = openingBuild.incomplete()
-                    ? EvidenceStatus.INCOMPLETE_OPENING : EvidenceStatus.OPENING_TIME_UNVERIFIED;
-            diagnostics.add(new BookmakerEvidence(bookmakerId, status, rows.size(), 0,
-                    openingBuild.incomplete()
-                            ? "NO_COMPLETE_THREE_OUTCOME_OPENING_SNAPSHOT"
-                            : "OPENING_SOURCE_TIME_NOT_VERIFIED"));
+        if (openingRows.stream().anyMatch(row -> row.normalizedSourceTime() == null)) {
+            diagnostics.add(new BookmakerEvidence(bookmakerId, EvidenceStatus.OPENING_TIME_UNVERIFIED,
+                    rows.size(), 0, "AT_LEAST_ONE_OPENING_QUOTE_HAS_UNVERIFIED_SOURCE_TIME"));
+            return unverifiedSeries(bookmakerId);
+        }
+        if (openingBuild.incomplete() || openingBuild.complete().isEmpty()) {
+            diagnostics.add(new BookmakerEvidence(bookmakerId, EvidenceStatus.INCOMPLETE_OPENING,
+                    rows.size(), 0, "OPENING_EVIDENCE_CONTAINS_AN_INCOMPLETE_THREE_OUTCOME_SNAPSHOT"));
             return unverifiedSeries(bookmakerId);
         }
 
