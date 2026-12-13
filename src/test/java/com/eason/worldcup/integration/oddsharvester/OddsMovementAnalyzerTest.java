@@ -24,6 +24,20 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void rejectsMoreThanFourSelectedCoreBookmakersInsteadOfSilentlyTruncating() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        var first = books.get(0);
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("Pinnacle", true,
+                Instant.parse("2026-01-01T00:04:00Z"), first.openingOdds(), first.observations()));
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.INSUFFICIENT_DATA, result.status());
+        assertEquals("MORE_THAN_FOUR_CORE_BOOKMAKERS_SUPPLIED", result.reason());
+        assertTrue(result.bookmakers().isEmpty());
+    }
+
+    @Test
     void discoversThreeQualifiedTargetBookmakersWithoutFixedProviderAllowlist() {
         var result = analyzer.analyze(series(3, 10, 10, true));
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
@@ -100,7 +114,7 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
-    void choosesDirectionByMaximumRelativeChangeRatherThanAbsoluteProbabilityPoints() {
+    void choosesDirectionByMaximumAbsoluteProbabilityChangeRatherThanRelativeChange() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>();
         for (var bookmaker : List.of("Betclic", "Bets.io", "bwin", "Unibet")) {
             List<OddsMovementAnalyzer.Observation> nodes = new ArrayList<>();
@@ -115,7 +129,7 @@ class OddsMovementAnalyzerTest {
         }
         var result = analyzer.analyze(books);
         assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(OddsMovementAnalyzer.Direction.HOME, result.direction());
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
     }
 
     @Test
