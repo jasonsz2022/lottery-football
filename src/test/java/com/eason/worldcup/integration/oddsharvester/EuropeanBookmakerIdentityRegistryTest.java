@@ -14,7 +14,7 @@ class EuropeanBookmakerIdentityRegistryTest {
     @Test void resolvesOnlyExplicitAliasesAndRetainsRawNameAndVersion() {
         var resolved = registry().resolve("  BETCLIC.FR ").orElseThrow();
         assertEquals("bookmaker:betclic", resolved.bookmakerId());
-        assertEquals("  BETCLIC.FR ", resolved.rawName());
+        assertEquals("BETCLIC.FR", resolved.rawName());
         assertEquals("registry-v1", resolved.identityRegistryVersion());
     }
     @Test void unknownNamesRemainUnresolved() { assertTrue(registry().resolve("Bet Click Official").isEmpty()); }

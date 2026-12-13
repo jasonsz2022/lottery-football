@@ -65,10 +65,12 @@ class EuropeanOddsBatchArchiveConcurrencyTest {
         var mapper = new ObjectMapper().registerModule(module);
         var archive = new EuropeanOddsBatchArchive(mapper, directory);
         assertThrows(IOException.class, () -> archive.append(batch()));
+        List<String> names;
         try (var files = Files.list(directory)) {
-            assertTrue(files.noneMatch(path -> path.getFileName().toString().endsWith(".json")));
-            assertTrue(files.noneMatch(path -> path.getFileName().toString().endsWith(".tmp")));
+            names = files.map(path -> path.getFileName().toString()).toList();
         }
+        assertTrue(names.stream().noneMatch(name -> name.endsWith(".json")));
+        assertTrue(names.stream().noneMatch(name -> name.endsWith(".tmp")));
         assertTrue(archive.readAll().isEmpty());
     }
 }
