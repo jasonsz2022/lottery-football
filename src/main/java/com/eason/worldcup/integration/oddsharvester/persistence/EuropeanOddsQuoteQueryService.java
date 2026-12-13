@@ -50,14 +50,21 @@ public final class EuropeanOddsQuoteQueryService {
      */
     public List<Observation> query(EuropeanOddsQuoteQuery query) throws IOException {
         Objects.requireNonNull(query, "query");
-        List<Observation> matches = new ArrayList<>();
+        return queryAll().stream()
+                .filter(observation -> matches(query, observation.quote()))
+                .toList();
+    }
+
+    /** Returns every archived observation in deterministic order, including rows without an application match ID. */
+    public List<Observation> queryAll() throws IOException {
+        List<Observation> observations = new ArrayList<>();
         for (EuropeanOddsImportBatch batch : archive.readAll()) {
             for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
-                if (matches(query, quote)) matches.add(new Observation(batch.batchId(), quote));
+                observations.add(new Observation(batch.batchId(), quote));
             }
         }
-        matches.sort(ORDER);
-        return List.copyOf(matches);
+        observations.sort(ORDER);
+        return List.copyOf(observations);
     }
 
     private static boolean matches(EuropeanOddsQuoteQuery query, EuropeanOddsQuoteRecord quote) {
