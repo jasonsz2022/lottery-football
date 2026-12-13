@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/oddsharvester-persistent-quote-store-pr-b-20261213
     paths:
       - .github/workflows/oddsharvester-pr-b-full-regression.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
