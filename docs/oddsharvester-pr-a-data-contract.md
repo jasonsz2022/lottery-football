@@ -22,7 +22,7 @@ Timezone-naive source timestamps remain unresolved and retain their exact raw va
 
 ## Batch integrity contract
 
-When raw payload JSON is present, SHA-256 is computed over its exact UTF-8 bytes. A supplied digest must match; a missing digest is populated from the payload. Reference-only imports must omit the digest because no payload bytes are available to verify it; a supplied digest without raw payload JSON is rejected. A batch must contain at least one quote, quote IDs must be unique, and duplicate logical observations for the same source match/bookmaker/market/period/line/outcome/type/source timestamp are rejected. The logical key is a typed tuple rather than delimiter-concatenated text, so field contents cannot create accidental key collisions. Batch capturedAt is the collector's batch-completion time; every quote capturedAt must be at or before it. importedAt must be at or after batch capturedAt.
+When raw payload JSON is present, SHA-256 is computed over its exact UTF-8 bytes. A supplied digest must match; a missing digest is populated from the payload. Reference-only imports must omit the digest because no payload bytes are available to verify it; a supplied digest without raw payload JSON is rejected. A batch must contain at least one quote, quote IDs must be unique, and duplicate logical observations for the same source match/bookmaker/market/period/line/outcome/type/source timestamp are rejected. The logical key is a typed tuple rather than delimiter-concatenated text, so field contents cannot create accidental key collisions. For CURRENT quotes without source timestamps, collector capturedAt distinguishes separate observations. Batch capturedAt is the collector's batch-completion time; every quote capturedAt must be at or before it. importedAt must be at or after batch capturedAt.
 
 ## Storage contract
 
@@ -46,7 +46,7 @@ It is not wired into Spring, DataRepository, scheduled jobs, controllers, predic
 - JSON read-back rejects normalized instants inconsistent with their raw timestamp and declared zone;
 - unknown bookmaker aliases remain unresolved; alias, ID and version conflicts are rejected;
 - raw payload SHA-256 is computed from UTF-8 and mismatches are rejected; reference-only imports cannot claim an unverifiable digest;
-- duplicate quote IDs and duplicate logical observations for the same source match are rejected, while otherwise identical quotes for different matches remain distinct;
+- duplicate quote IDs and duplicate logical observations for the same source match are rejected, while otherwise identical quotes for different matches or distinct CURRENT capture times remain distinct;
 - batch/quote capture-time ordering is enforced;
 - append is non-overwriting across separate archive instances under concurrent writes;
 - serialization failure leaves no JSON or temporary artifact;

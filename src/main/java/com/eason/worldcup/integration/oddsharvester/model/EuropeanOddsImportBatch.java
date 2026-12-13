@@ -14,7 +14,8 @@ public record EuropeanOddsImportBatch(String batchId, String sourceSystem, Strin
         String sourcePayloadSha256, String rawPayloadJson, List<EuropeanOddsQuoteRecord> quotes) {
     private record LogicalQuoteKey(String sourceMatchId, String bookmakerId, String sourceMarketKey,
             OddsMarketType marketType, OddsPeriod period, String marketLine, String outcomeKey,
-            EuropeanOddsQuoteType quoteType, String rawSourceTime, String sourceTimezone, Instant normalizedInstant) {}
+            EuropeanOddsQuoteType quoteType, String rawSourceTime, String sourceTimezone, Instant normalizedInstant,
+            Instant capturedAtForCurrent) {}
 
     public EuropeanOddsImportBatch {
         if (batchId == null || !batchId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))
@@ -53,7 +54,7 @@ public record EuropeanOddsImportBatch(String batchId, String sourceSystem, Strin
                     quote.sourceMarketKey(), quote.marketType(), quote.period(), quote.marketLine(), quote.outcomeKey(),
                     quote.quoteType(), timestamp == null ? null : timestamp.rawValue(),
                     timestamp == null ? null : timestamp.sourceTimezone(),
-                    timestamp == null ? null : timestamp.normalizedInstant());
+                    timestamp == null ? null : timestamp.normalizedInstant(), timestamp == null ? quote.capturedAt() : null);
             if (!logicalQuotes.add(key))
                 throw new IllegalArgumentException("duplicate logical quote observation in batch: " + quote.quoteId());
         }
