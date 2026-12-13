@@ -198,6 +198,20 @@ class TeamIdentityRegistryTest {
                 List.of(evidence("e1"))));
     }
 
+    @Test void providerIdReuseOutsideTheHistoricalValidityWindowDoesNotCreateFalseConflict() {
+        var oldAssignment = new TeamIdentityRegistry.AliasAssertion("old", "team-old", "provider-a", "77",
+                "Old FC", "en", "*", "GB", LocalDate.of(2020, 1, 1), LocalDate.of(2021, 12, 31),
+                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"));
+        var currentAssignment = new TeamIdentityRegistry.AliasAssertion("current", "team-current", "provider-a", "77",
+                "Current FC", "en", "*", "GB", LocalDate.of(2026, 1, 1), null,
+                TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e2"));
+        var r = registry(List.of(team("team-old", TeamIdentityRegistry.EntityType.SENIOR),
+                        team("team-current", TeamIdentityRegistry.EntityType.SENIOR)),
+                List.of(oldAssignment, currentAssignment), List.of(evidence("e1"), evidence("e2")));
+        assertEquals("team-current", r.resolve(query("Current FC", "provider-a", "77", "league-a", "GB",
+                TeamIdentityRegistry.EntityType.SENIOR)).teamId());
+    }
+
     @Test void duplicateAliasIdsAreRejected() {
         var a1 = alias("same-id", "team-A", "Alpha", null, null, "*", "*",
                 TeamIdentityRegistry.EntityType.SENIOR, TeamIdentityRegistry.VerificationState.VERIFIED, List.of("e1"));
