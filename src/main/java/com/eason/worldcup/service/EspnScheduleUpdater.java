@@ -450,10 +450,14 @@ public class EspnScheduleUpdater {
     }
 
     private void applyRemoteMatch(MatchSchedule schedule, RemoteMatch remoteMatch) {
-        schedule.setHomeTeamProvider("ESPN");
-        schedule.setHomeTeamProviderId(remoteMatch.homeTeamProviderId);
-        schedule.setAwayTeamProvider("ESPN");
-        schedule.setAwayTeamProviderId(remoteMatch.awayTeamProviderId);
+        if (remoteMatch.homeTeamProviderId != null && !remoteMatch.homeTeamProviderId.isBlank()) {
+            schedule.setHomeTeamProvider("ESPN");
+            schedule.setHomeTeamProviderId(remoteMatch.homeTeamProviderId);
+        }
+        if (remoteMatch.awayTeamProviderId != null && !remoteMatch.awayTeamProviderId.isBlank()) {
+            schedule.setAwayTeamProvider("ESPN");
+            schedule.setAwayTeamProviderId(remoteMatch.awayTeamProviderId);
+        }
         schedule.setMatchDate(remoteMatch.matchDate);
         schedule.setKickoffTime(remoteMatch.kickoffTime);
         schedule.setNeutral(remoteMatch.neutral);
