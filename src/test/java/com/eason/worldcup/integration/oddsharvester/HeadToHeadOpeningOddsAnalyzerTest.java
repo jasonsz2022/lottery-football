@@ -157,11 +157,35 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void excludesHistoryOlderThanTheTwentyFourMonthWindow() {
-        var old = history("old-1", "LEAGUE-1", LocalDate.of(2024, 12, 9),
+    void excludesHistoryOlderThanTheOneYearWindow() {
+        var old = history("old-1", "LEAGUE-1", LocalDate.of(2025, 12, 9),
                 "A", "B", 2, 1, openings());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
                 analyzer.analyze(current(), List.of(old)).status());
+    }
+
+    @Test
+    void includesHistoryExactlyOneYearBeforeCurrentFixtureDate() {
+        var baseline = history("one-year-boundary", "LEAGUE-1", LocalDate.of(2025, 12, 10),
+                "A", "B", 2, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+    }
+
+    @Test
+    void threeOrMoreInterveningMeetingsCannotTriggerH4EvenWhenAnEarlierMeetingWasADraw() {
+        var baseline = history("base", "LEAGUE-1", LocalDate.of(2026, 2, 1),
+                "A", "B", 2, 1, openings());
+        var draw = history("mid-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
+                "B", "A", 1, 1, openings());
+        var win2 = history("mid-2", "LEAGUE-1", LocalDate.of(2026, 6, 1),
+                "B", "A", 0, 2, openings());
+        var loss3 = history("mid-3", "LEAGUE-1", LocalDate.of(2026, 8, 1),
+                "B", "A", 1, 0, openings());
+        var result = analyzer.analyze(current(), List.of(baseline, draw, win2, loss3));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertNull(result.classification());
     }
 
     @Test
@@ -239,7 +263,7 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void threeOrMoreInterveningMeetingsStillApplyH4BeforeH3() {
+    void threeOrMoreInterveningMeetingsDoNotTriggerH4WhenLatestMeetingIsWonByBaselineWinner() {
         var baseline = history("base", "LEAGUE-1", LocalDate.of(2026, 2, 1),
                 "A", "B", 2, 1, openings());
         var draw = history("mid-1", "LEAGUE-1", LocalDate.of(2026, 4, 1),
@@ -247,10 +271,10 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var win2 = history("mid-2", "LEAGUE-1", LocalDate.of(2026, 6, 1),
                 "B", "A", 0, 2, openings());
         var win3 = history("mid-3", "LEAGUE-1", LocalDate.of(2026, 8, 1),
-                "B", "A", 1, 0, openings());
+                "B", "A", 0, 1, openings());
         var result = analyzer.analyze(current(), List.of(baseline, draw, win2, win3));
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H4, result.classification());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H3, result.classification());
     }
 
     @Test
