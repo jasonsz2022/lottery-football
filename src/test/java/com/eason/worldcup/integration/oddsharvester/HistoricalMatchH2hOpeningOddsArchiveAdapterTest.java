@@ -3,6 +3,7 @@ package com.eason.worldcup.integration.oddsharvester;
 import com.eason.worldcup.integration.oddsharvester.model.*;
 import com.eason.worldcup.integration.oddsharvester.persistence.*;
 import com.eason.worldcup.integration.teamidentity.HistoricalMatchIdentityProjection;
+import com.eason.worldcup.model.HistoricalMatchType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
