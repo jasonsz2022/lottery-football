@@ -13,13 +13,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Read-only runtime facade for the configured OddsHarvester archive.
- *
- * Historical identity resolution is deliberately reported as not configured until
- * a verified TeamIdentityRegistry source is supplied. Legacy alias CSVs are not
- * promoted into verification assertions.
- */
+/** Read-only runtime facade for the configured OddsHarvester archive. */
 @Service
 public final class OddsHarvesterArchiveCoverageService {
     public record Report(
@@ -35,6 +29,7 @@ public final class OddsHarvesterArchiveCoverageService {
             String detail) { }
 
     private final Path archiveDirectory;
+    private final EuropeanOddsBatchArchive archive;
     private final EuropeanOddsQuoteQueryService quoteQueryService;
     private final HistoricalMatchH2hOpeningOddsArchiveAdapter historicalOpeningAdapter;
 
@@ -43,11 +38,12 @@ public final class OddsHarvesterArchiveCoverageService {
             @Value("${oddsharvester.archive.directory:}") String configuredDirectory) {
         if (configuredDirectory == null || configuredDirectory.isBlank()) {
             this.archiveDirectory = null;
+            this.archive = null;
             this.quoteQueryService = null;
             this.historicalOpeningAdapter = null;
         } else {
             this.archiveDirectory = Path.of(configuredDirectory).toAbsolutePath().normalize();
-            EuropeanOddsBatchArchive archive = new EuropeanOddsBatchArchive(mapper, this.archiveDirectory);
+            this.archive = new EuropeanOddsBatchArchive(mapper, this.archiveDirectory);
             this.quoteQueryService = new EuropeanOddsQuoteQueryService(archive);
             this.historicalOpeningAdapter = new HistoricalMatchH2hOpeningOddsArchiveAdapter(quoteQueryService);
         }
@@ -68,18 +64,22 @@ public final class OddsHarvesterArchiveCoverageService {
                     "Configured archive directory is not readable");
         }
         try {
-            var observations = quoteQueryService.queryAll();
+            var batches = archive.readAll();
             Set<String> sourceMatchIds = new HashSet<>();
             Set<String> bookmakerIds = new HashSet<>();
-            observations.forEach(row -> {
-                sourceMatchIds.add(row.quote().sourceMatchId());
-                bookmakerIds.add(row.quote().bookmaker().bookmakerId());
-            });
-            String status = observations.isEmpty() ? "EMPTY_ARCHIVE" : "ARCHIVE_READABLE";
-            return new Report(status, "READABLE", countBatches(), observations.size(),
+            int quoteCount = 0;
+            for (var batch : batches) {
+                quoteCount += batch.quotes().size();
+                batch.quotes().forEach(quote -> {
+                    sourceMatchIds.add(quote.sourceMatchId());
+                    bookmakerIds.add(quote.bookmaker().bookmakerId());
+                });
+            }
+            String status = quoteCount == 0 ? "EMPTY_ARCHIVE" : "ARCHIVE_READABLE";
+            return new Report(status, "READABLE", batches.size(), quoteCount,
                     sourceMatchIds.size(), bookmakerIds.size(),
                     "NOT_CONFIGURED", "NO_VERIFIED_TEAM_IDENTITY_REGISTRY_RUNTIME_SOURCE",
-                    false, observations.isEmpty()
+                    false, quoteCount == 0
                     ? "Archive exists but contains no quote observations"
                     : "Archive inventory is available; historical match coverage is not evaluated");
         } catch (IOException | RuntimeException failure) {
@@ -88,10 +88,7 @@ public final class OddsHarvesterArchiveCoverageService {
         }
     }
 
-    /**
-     * Read-only bridge exposed for the next integration stage once a verified
-     * historical identity projection is available from an explicitly configured registry.
-     */
+    /** Read-only historical opening adapter; requires a verified identity projection from the caller. */
     public HistoricalMatchH2hOpeningOddsArchiveAdapter.AdaptationResult adaptHistoricalOpenings(
             HistoricalMatchIdentityProjection.Result projection) throws IOException {
         if (historicalOpeningAdapter == null) {
@@ -101,13 +98,6 @@ public final class OddsHarvesterArchiveCoverageService {
             throw new IOException("Configured OddsHarvester archive directory is unavailable");
         }
         return historicalOpeningAdapter.adapt(projection);
-    }
-
-    private int countBatches() throws IOException {
-        // Query observations are rebuilt from all batches; this count is kept separate
-        // from quote count and is obtained through the archive's deterministic reader.
-        return new EuropeanOddsBatchArchive(
-                new ObjectMapper().findAndRegisterModules(), archiveDirectory).readAll().size();
     }
 
     private static Report unavailable(String status, String directoryStatus, String detail) {
