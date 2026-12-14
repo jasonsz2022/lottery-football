@@ -2,6 +2,20 @@
 name: OddsHarvester PR B full Maven regression
 
 on:
+  push:
+    branches:
+      - feature/historical-match-h2h-opening-odds-archive-adapter-pr-o-20261214
+    paths:
+      - .github/workflows/oddsharvester-pr-b-full-regression.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/integration/teamidentity/**
+      - src/test/java/com/eason/worldcup/integration/teamidentity/**
+      - src/main/java/com/eason/worldcup/service/**
+      - src/test/java/com/eason/worldcup/service/**
+      - pom.xml
+      - frontend/package.json
+      - frontend/package-lock.json
   pull_request:
     branches:
       - main
