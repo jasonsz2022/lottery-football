@@ -1,7 +1,6 @@
 package com.eason.worldcup.integration.oddsharvester;
 
 import com.eason.worldcup.integration.teamidentity.HistoricalMatchIdentityProjection;
-import com.eason.worldcup.model.HistoricalMatchType;
 
 import java.util.ArrayList;
 import java.util.HashMap;
