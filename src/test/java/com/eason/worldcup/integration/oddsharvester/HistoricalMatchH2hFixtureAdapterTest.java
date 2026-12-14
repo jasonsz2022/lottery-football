@@ -46,7 +46,7 @@ class HistoricalMatchH2hFixtureAdapterTest {
     void quarantinesRowsWhoseIdentityProjectionIsNotResolved() {
         var unresolved = projected(2, "source-match-102",
                 HistoricalMatchIdentityProjection.Status.HOME_UNRESOLVED,
-                null, null, null, null, null, null);
+                null, null, null, null, null);
 
         var result = adapter.adapt(projection(unresolved), Map.of());
 
