@@ -6,6 +6,7 @@ on:
     branches:
       - review/oddsharvester-adapter-v1-20261212
       - feature/oddsharvester-data-foundation-pr-a-20261213
+      - feature/historical-match-h2h-opening-odds-archive-adapter-pr-o-20261214
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
