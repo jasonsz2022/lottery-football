@@ -138,4 +138,67 @@ class EuropeanOddsQuoteQueryServiceTest {
                 null, null, null, null, null, null, null,
                 Instant.parse("2026-01-02T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z")));
     }
+
+    @Test
+    void scheduleAwareQueryAssociatesUnlinkedQuoteBeforeFilteringByApplicationMatch() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        var quote = quote("q-associated", "", "SRC-ASSOC", "bookmaker:betclic",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                EuropeanOddsQuoteType.OPENING, null, captured);
+        String rawPayload = "[{\\"event_id\\":\\"SRC-ASSOC\\","
+                + "\\"league_name\\":\\"Premier League\\","
+                + "\\"season\\":\\"2025-2026\\","
+                + "\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\","
+                + "\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\","
+                + "\\"1x2_market\\":[]}]";
+        var batch = new EuropeanOddsImportBatch("batch-associated", "OddsHarvester", "test-version",
+                captured.plusSeconds(1), captured, "payload-associated.json", "", rawPayload, List.of(quote));
+        archive().append(batch);
+
+        var schedule = new com.eason.worldcup.model.MatchSchedule();
+        schedule.setMatchId("APP-ASSOC");
+        schedule.setMatchDate(java.time.LocalDate.parse("2026-01-04"));
+        schedule.setHomeTeamEn("Manchester City");
+        schedule.setAwayTeamEn("Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
+
+        var service = new EuropeanOddsQuoteQueryService(archive());
+        var result = service.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-ASSOC"),
+                List.of(schedule));
+
+        assertEquals(1, result.size());
+        assertEquals("q-associated", result.get(0).quote().quoteId());
+        assertEquals("", result.get(0).quote().applicationMatchId(),
+                "the query must not mutate the immutable archived quote");
+    }
+
+    @Test
+    void scheduleAwareQueryDoesNotAssociateWhenKickoffDiffersAndKeepsSourceQueryable() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        var quote = quote("q-kickoff-mismatch", "", "SRC-MISMATCH", "bookmaker:betclic",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                EuropeanOddsQuoteType.OPENING, null, captured);
+        String rawPayload = "[{\\"event_id\\":\\"SRC-MISMATCH\\","
+                + "\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\","
+                + "\\"match_date\\":\\"2026-01-04 17:31:00 UTC\\","
+                + "\\"1x2_market\\":[]}]";
+        archive().append(new EuropeanOddsImportBatch("batch-mismatch", "OddsHarvester", "test-version",
+                captured.plusSeconds(1), captured, "payload-mismatch.json", "", rawPayload, List.of(quote)));
+
+        var schedule = new com.eason.worldcup.model.MatchSchedule();
+        schedule.setMatchId("APP-MISMATCH");
+        schedule.setMatchDate(java.time.LocalDate.parse("2026-01-04"));
+        schedule.setHomeTeamEn("Manchester City");
+        schedule.setAwayTeamEn("Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
+
+        var service = new EuropeanOddsQuoteQueryService(archive());
+        assertTrue(service.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-MISMATCH"),
+                List.of(schedule)).isEmpty());
+        assertEquals(1, service.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-MISMATCH"),
+                List.of(schedule)).size());
+    }
+
 }
