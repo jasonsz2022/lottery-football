@@ -69,7 +69,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         }
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
-        LocalDate from = current.date().minusYears(1);
+        LocalDate from = current.date().minusYears(2);
         // Unknown competition identity cannot safely be assumed unrelated to the current competition.
         if (history.stream().anyMatch(f -> f != null && blank(f.competitionId()))) {
             return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
@@ -102,7 +102,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                     "A_MATCHING_HISTORICAL_FIXTURE_HAS_MISSING_ID_OR_RESULT");
         }
         if (matchingHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
-                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_ONE_YEAR");
+                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_ROLLING_24_MONTHS");
 
         // Composite match identity: competition + date + unordered team IDs.
         // Fixture ID is a consistency check, not the sole deduplication key.
