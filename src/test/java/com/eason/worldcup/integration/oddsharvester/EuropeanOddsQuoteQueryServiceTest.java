@@ -145,13 +145,13 @@ class EuropeanOddsQuoteQueryServiceTest {
         var quote = quote("q-associated", "", "SRC-ASSOC", "bookmaker:betclic",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
                 EuropeanOddsQuoteType.OPENING, null, captured);
-        String rawPayload = "[{\\"event_id\\":\\"SRC-ASSOC\\","
-                + "\\"league_name\\":\\"Premier League\\","
-                + "\\"season\\":\\"2025-2026\\","
-                + "\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\","
-                + "\\"match_date\\":\\"2026-01-04 09:30:00 UTC\\","
-                + "\\"1x2_market\\":[]}]";
+        String rawPayload = "[{\"event_id\":\"SRC-ASSOC\","
+                + "\"league_name\":\"Premier League\","
+                + "\"season\":\"2025-2026\","
+                + "\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\","
+                + "\"match_date\":\"2026-01-04 09:30:00 UTC\","
+                + "\"1x2_market\":[]}]";
         var batch = new EuropeanOddsImportBatch("batch-associated", "OddsHarvester", "test-version",
                 captured.plusSeconds(1), captured, "payload-associated.json", "", rawPayload, List.of(quote));
         archive().append(batch);
@@ -179,11 +179,11 @@ class EuropeanOddsQuoteQueryServiceTest {
         var quote = quote("q-kickoff-mismatch", "", "SRC-MISMATCH", "bookmaker:betclic",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
                 EuropeanOddsQuoteType.OPENING, null, captured);
-        String rawPayload = "[{\\"event_id\\":\\"SRC-MISMATCH\\","
-                + "\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\","
-                + "\\"match_date\\":\\"2026-01-04 09:31:00 UTC\\","
-                + "\\"1x2_market\\":[]}]";
+        String rawPayload = "[{\"event_id\":\"SRC-MISMATCH\","
+                + "\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\","
+                + "\"match_date\":\"2026-01-04 09:31:00 UTC\","
+                + "\"1x2_market\":[]}]";
         archive().append(new EuropeanOddsImportBatch("batch-mismatch", "OddsHarvester", "test-version",
                 captured.plusSeconds(1), captured, "payload-mismatch.json", "", rawPayload, List.of(quote)));
 
