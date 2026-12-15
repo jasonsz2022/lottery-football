@@ -172,10 +172,11 @@ class OddsHarvesterMatchMatcherTest {
 
     @Test
     void doesNotAssociateWhenScheduleKickoffTimeIsMissing() {
+        MatchSchedule schedule = schedule("APP-SCHEDULE-TIME-MISSING", "2026-01-04",
+                "Manchester City", "Chelsea");
+        schedule.setKickoffTime(null);
         var result = matcher.match(source("src-schedule-time-missing", "2026-01-04 17:30:00 UTC",
-                "Manchester City", "Chelsea"),
-                List.of(schedule("APP-SCHEDULE-TIME-MISSING", "2026-01-04",
-                        "Manchester City", "Chelsea")));
+                "Manchester City", "Chelsea"), List.of(schedule));
 
         assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
         assertNull(result.applicationMatchId());
@@ -222,6 +223,7 @@ class OddsHarvesterMatchMatcherTest {
         schedule.setMatchDate(LocalDate.parse(date));
         schedule.setHomeTeamEn(home);
         schedule.setAwayTeamEn(away);
+        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
         return schedule;
     }
 }
