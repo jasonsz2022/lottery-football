@@ -29,13 +29,13 @@ class EuropeanOddsMatchAssociationProjectionTest {
                 new EuropeanBookmakerIdentity("bookmaker:test", "Test", "Test", "", "registry-v1"),
                 "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
                 EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), null,
-                CAPTURED, "payload.json", "{\\"quote\\":\\"" + quoteId + "\\"}");
+                CAPTURED, "payload.json", "{\"quote\":\"" + quoteId + "\"}");
         return new EuropeanOddsQuoteQueryService.Observation(batchId, quote);
     }
 
     private static EuropeanOddsMatch source(String id, String kickoff) {
         return new EuropeanOddsMatch(id, "", "Premier League", "2025-2026",
-                "Manchester City", "Chelsea", kickoff, "", List.of(), "{\\"event\\":\\"" + id + "\\"}");
+                "Manchester City", "Chelsea", kickoff, "", List.of(), "{\"event\":\"" + id + "\"}");
     }
 
     private static MatchSchedule schedule(String id, String date) {
@@ -81,7 +81,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         assertTrue(result.subList(1, result.size()).stream()
                 .allMatch(row -> row.applicationMatchId().isBlank()));
         assertEquals("q-missing", result.get(4).observation().quote().quoteId());
-        assertEquals("{\\"quote\\":\\"q-missing\\"}", result.get(4).observation().quote().rawQuoteJson());
+        assertEquals("{\"quote\":\"q-missing\"}", result.get(4).observation().quote().rawQuoteJson());
     }
 
     @Test
