@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EuropeanOddsMatchAssociationProjectionTest {
     private final EuropeanOddsMatchAssociationProjection projection =
-            new EuropeanOddsMatchAssociationProjection(new OddsHarvesterMatchMatcher());
+            new EuropeanOddsMatchAssociationProjection(new OddsHarvesterMatchMatcher(java.time.ZoneId.of("UTC")));
     private static final Instant CAPTURED = Instant.parse("2026-01-04T18:00:00Z");
 
     private static EuropeanOddsQuoteQueryService.Observation observation(String sourceId, String quoteId) {
