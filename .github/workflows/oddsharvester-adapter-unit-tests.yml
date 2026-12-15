@@ -6,6 +6,7 @@ on:
       - review/oddsharvester-adapter-v1-20261212
       - feature/oddsharvester-data-foundation-pr-a-20261213
       - fix/oddsharvester-cross-batch-source-id-20261215
+      - feature/oddsharvester-persistent-quote-store-pr-b-20261213
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
