@@ -28,6 +28,32 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
+    void matchesEquivalentOffsetKickoffAsSameUtcInstant() {
+        MatchSchedule schedule = schedule("APP-OFFSET", "2026-01-04",
+                "Manchester City", "Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
+
+        var result = matcher.match(source("src-offset", "2026-01-04T18:30:00+01:00",
+                "Manchester City", "Chelsea"), List.of(schedule));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
+        assertEquals("APP-OFFSET", result.applicationMatchId());
+    }
+
+    @Test
+    void normalizesOffsetKickoffAcrossUtcDateBoundary() {
+        MatchSchedule schedule = schedule("APP-UTC-DAY", "2026-01-03",
+                "Manchester City", "Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(23, 30));
+
+        var result = matcher.match(source("src-offset-day", "2026-01-04T00:30:00+01:00",
+                "Manchester City", "Chelsea"), List.of(schedule));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
+        assertEquals("APP-UTC-DAY", result.applicationMatchId());
+    }
+
+    @Test
     void doesNotMatchReversedHomeAwayTeams() {
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Manchester City", "Chelsea"),
