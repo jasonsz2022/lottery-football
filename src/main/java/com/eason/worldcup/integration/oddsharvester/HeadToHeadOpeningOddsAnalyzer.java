@@ -58,7 +58,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     /**
-     * history must contain all known prior direct meetings in the one-year
+     * history must contain all known prior direct meetings in the rolling 24-month
      * window, in either venue orientation, so H4's intervening count is auditable.
      */
     public Evaluation analyze(Fixture current, List<Fixture> history) {
