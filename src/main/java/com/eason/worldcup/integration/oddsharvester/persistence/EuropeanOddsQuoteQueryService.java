@@ -1,22 +1,29 @@
 package com.eason.worldcup.integration.oddsharvester.persistence;
 
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterMatchMatcher;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsImportBatch;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteRecord;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsSourceTimestamp;
+import com.eason.worldcup.model.MatchSchedule;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * Read-only query projection over the append-only batch archive.
  *
- * The archive remains the durable source of truth. This service rebuilds its
- * result from archived batches on every query, so no in-memory state is needed
- * for correctness after a process restart.
+ * The archive remains the durable source of truth. The schedule-aware query
+ * rebuilds source fixtures and conservative match associations from each
+ * batch's retained raw payload before applying an application-match filter.
  */
 public final class EuropeanOddsQuoteQueryService {
     public record Observation(String batchId, EuropeanOddsQuoteRecord quote) {
@@ -39,30 +46,89 @@ public final class EuropeanOddsQuoteQueryService {
             .thenComparing(o -> o.quote().quoteId());
 
     private final EuropeanOddsBatchArchive archive;
+    private final ObjectMapper mapper;
+    private final OddsHarvesterJsonAdapter adapter;
+    private final EuropeanOddsMatchAssociationProjection associationProjection;
 
     public EuropeanOddsQuoteQueryService(EuropeanOddsBatchArchive archive) {
+        this(archive, new ObjectMapper().findAndRegisterModules());
+    }
+
+    public EuropeanOddsQuoteQueryService(EuropeanOddsBatchArchive archive, ObjectMapper mapper) {
         this.archive = Objects.requireNonNull(archive, "archive");
+        this.mapper = Objects.requireNonNull(mapper, "mapper").copy().findAndRegisterModules();
+        this.adapter = new OddsHarvesterJsonAdapter(this.mapper);
+        this.associationProjection = new EuropeanOddsMatchAssociationProjection(new OddsHarvesterMatchMatcher());
     }
 
     /**
-     * Reads every archived batch before returning. A corrupt/unreadable archive
-     * entry therefore fails the query instead of producing a silently partial result.
+     * Compatibility query using only associations already stored on quote records.
+     * New callers should use the schedule-aware overload so application-match
+     * filtering is based on a freshly rebuilt, exact fixture association.
      */
     public List<Observation> query(EuropeanOddsQuoteQuery query) throws IOException {
         Objects.requireNonNull(query, "query");
         List<Observation> matches = new ArrayList<>();
         for (EuropeanOddsImportBatch batch : archive.readAll()) {
             for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
-                if (matches(query, quote)) matches.add(new Observation(batch.batchId(), quote));
+                if (matches(query, quote, quote.applicationMatchId())) {
+                    matches.add(new Observation(batch.batchId(), quote));
+                }
             }
         }
         matches.sort(ORDER);
         return List.copyOf(matches);
     }
 
-    private static boolean matches(EuropeanOddsQuoteQuery query, EuropeanOddsQuoteRecord quote) {
+    /**
+     * Rebuilds fixture associations from each batch's retained OddsHarvester
+     * payload, then applies the query filters. Only a unique exact date,
+     * kickoff-time, and home/away match can satisfy applicationMatchId.
+     * Unmatched observations remain queryable by sourceMatchId and other
+     * quote dimensions; no raw quote evidence is discarded.
+     */
+    public List<Observation> query(
+            EuropeanOddsQuoteQuery query,
+            List<MatchSchedule> schedules) throws IOException {
+        Objects.requireNonNull(query, "query");
+        List<EuropeanOddsImportBatch> batches = archive.readAll();
+        List<Observation> observations = new ArrayList<>();
+        Map<String, List<EuropeanOddsMatch>> sourceMatchesByBatch = new HashMap<>();
+
+        for (EuropeanOddsImportBatch batch : batches) {
+            for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
+                observations.add(new Observation(batch.batchId(), quote));
+            }
+            if (batch.rawPayloadJson() == null || batch.rawPayloadJson().isBlank()) {
+                sourceMatchesByBatch.put(batch.batchId(), List.of());
+                continue;
+            }
+            var root = mapper.readTree(batch.rawPayloadJson());
+            sourceMatchesByBatch.put(batch.batchId(), adapter.parse(root));
+        }
+
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated =
+                associationProjection.projectByBatch(observations, sourceMatchesByBatch, schedules);
+
+        List<Observation> matches = new ArrayList<>();
+        for (var row : associated) {
+            String applicationMatchId = row.status()
+                    == EuropeanOddsMatchAssociationProjection.Status.MATCHED
+                    ? row.applicationMatchId() : "";
+            if (matches(query, row.observation().quote(), applicationMatchId)) {
+                matches.add(row.observation());
+            }
+        }
+        matches.sort(ORDER);
+        return List.copyOf(matches);
+    }
+
+    private static boolean matches(
+            EuropeanOddsQuoteQuery query,
+            EuropeanOddsQuoteRecord quote,
+            String applicationMatchId) {
         if (!query.applicationMatchId().isBlank()
-                && !query.applicationMatchId().equals(quote.applicationMatchId())) return false;
+                && !query.applicationMatchId().equals(applicationMatchId)) return false;
         if (!query.sourceMatchId().isBlank()
                 && !query.sourceMatchId().equals(quote.sourceMatchId())) return false;
         if (!query.bookmakerId().isBlank()
