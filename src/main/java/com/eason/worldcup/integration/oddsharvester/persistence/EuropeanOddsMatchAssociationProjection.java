@@ -22,6 +22,11 @@ import java.util.Locale;
 /**
  * Rebuildable, read-only association projection over archived quote observations.
  * Raw batches remain authoritative; this projection never edits or drops evidence.
+ *
+ * This is an explicit projection API, not yet wired into the quote query service
+ * or application read paths. Integrating it into those flows is a separate change
+ * requiring its own review; callers must supply quote observations and source
+ * events grouped by their original archive batch.
  */
 public final class EuropeanOddsMatchAssociationProjection {
     public enum Status {
