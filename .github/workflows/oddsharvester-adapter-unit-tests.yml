@@ -5,6 +5,7 @@ on:
     branches:
       - review/oddsharvester-adapter-v1-20261212
       - feature/oddsharvester-data-foundation-pr-a-20261213
+      - fix/oddsharvester-cross-batch-source-id-20261215
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
@@ -33,9 +34,9 @@ concurrency:
 
 jobs:
   adapter-unit-tests:
-    name: Maven adapter and data-foundation tests using checked-in fixtures only
+    name: Focused OddsHarvester tests and full Maven regression (offline fixtures)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -57,5 +58,8 @@ jobs:
       - name: Run league coverage analyzer tests
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
-      - name: Run adapter, data-integrity, archive, query and analyzer regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,OddsMovementAnalyzerTest,HeadToHeadOpeningOddsAnalyzerTest test
+      - name: Run focused adapter, query and association regression tests
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest test
+
+      - name: Run full Maven test suite
+        run: mvn -B test

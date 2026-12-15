@@ -6,20 +6,42 @@ import com.eason.worldcup.util.ClubTeamNameTranslator;
 
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Conservative, read-only bridge between OddsHarvester events and the
  * application's MatchSchedule records. Source event IDs are never treated as
  * application match IDs. A match is accepted only when date and both teams
  * agree in the same home/away orientation and exactly one schedule qualifies.
- * When both sides provide kickoff times, their wall-clock values must also agree.
+ * Zoned source kickoff values are converted to the configured schedule zone
+ * before comparison with the application's timezone-free schedule fields.
  */
 public final class OddsHarvesterMatchMatcher {
+    private static final DateTimeFormatter UTC_EXPORT =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss 'UTC'", Locale.ROOT);
+    private static final DateTimeFormatter LOCAL_EXPORT =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
+
+    private final ZoneId scheduleZone;
+
+    public OddsHarvesterMatchMatcher() {
+        this(ZoneOffset.UTC);
+    }
+
+    public OddsHarvesterMatchMatcher(ZoneId scheduleZone) {
+        this.scheduleZone = Objects.requireNonNull(scheduleZone, "scheduleZone");
+    }
+
     public enum Status { MATCHED, NO_MATCH, AMBIGUOUS, INVALID_SOURCE_DATE }
 
     public record Result(
@@ -37,7 +59,9 @@ public final class OddsHarvesterMatchMatcher {
         if (source == null) {
             throw new IllegalArgumentException("source match must not be null");
         }
-        LocalDate sourceDate = parseDate(source.kickoffRaw());
+        LocalDateTime sourceKickoff = parseKickoffDateTime(source.kickoffRaw());
+        LocalDate sourceDate = sourceKickoff == null ? parseDateOnly(source.kickoffRaw())
+                : sourceKickoff.toLocalDate();
         if (sourceDate == null) {
             return new Result(Status.INVALID_SOURCE_DATE, source.sourceMatchId(), null,
                     List.of(), "SOURCE_KICKOFF_DATE_UNPARSEABLE");
@@ -49,7 +73,7 @@ public final class OddsHarvesterMatchMatcher {
                     List.of(), "SOURCE_TEAM_NAME_MISSING");
         }
 
-        LocalTime sourceKickoff = parseKickoffTime(source.kickoffRaw());
+        LocalTime sourceTime = sourceKickoff == null ? null : sourceKickoff.toLocalTime();
         List<String> candidates = new ArrayList<>();
         boolean kickoffTimeMismatch = false;
         if (schedules != null) {
@@ -60,8 +84,8 @@ public final class OddsHarvesterMatchMatcher {
                 }
                 if (sameTeam(home, schedule.getHomeTeamEn(), schedule.getHomeTeamCn())
                         && sameTeam(away, schedule.getAwayTeamEn(), schedule.getAwayTeamCn())) {
-                    if (schedule.getKickoffTime() != null && sourceKickoff != null
-                            && !schedule.getKickoffTime().equals(sourceKickoff)) {
+                    if (schedule.getKickoffTime() != null && sourceTime != null
+                            && !schedule.getKickoffTime().equals(sourceTime)) {
                         kickoffTimeMismatch = true;
                         continue;
                     }
@@ -111,29 +135,40 @@ public final class OddsHarvesterMatchMatcher {
                 .replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
-    private static LocalTime parseKickoffTime(String raw) {
-        if (raw == null) return null;
+    private LocalDateTime parseKickoffDateTime(String raw) {
+        if (raw == null || raw.isBlank()) return null;
         String value = raw.trim();
-        if (value.length() < 16) return null;
         try {
-            return LocalTime.parse(value.substring(11, 16));
+            return OffsetDateTime.parse(value).atZoneSameInstant(scheduleZone).toLocalDateTime();
+        } catch (DateTimeParseException ignored) {
+            // Continue with the source's explicit UTC and local export formats.
+        }
+        try {
+            return LocalDateTime.parse(value, UTC_EXPORT)
+                    .atOffset(ZoneOffset.UTC).atZoneSameInstant(scheduleZone).toLocalDateTime();
+        } catch (DateTimeParseException ignored) {
+            // Continue with timezone-free ISO/local values without assigning a zone.
+        }
+        try {
+            return LocalDateTime.parse(value);
+        } catch (DateTimeParseException ignored) {
+            // Continue with the space-separated local export.
+        }
+        try {
+            return LocalDateTime.parse(value, LOCAL_EXPORT);
         } catch (DateTimeParseException ignored) {
             return null;
         }
     }
 
-    private static LocalDate parseDate(String raw) {
+    private static LocalDate parseDateOnly(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String value = raw.trim();
-        // OddsHarvester's documented export uses "yyyy-MM-dd HH:mm:ss UTC";
-        // its date component is explicit and must not be shifted by a host timezone.
-        if (value.length() >= 10) {
-            try {
-                return LocalDate.parse(value.substring(0, 10));
-            } catch (DateTimeParseException ignored) {
-                return null;
-            }
+        if (value.length() < 10) return null;
+        try {
+            return LocalDate.parse(value.substring(0, 10));
+        } catch (DateTimeParseException ignored) {
+            return null;
         }
-        return null;
     }
 }

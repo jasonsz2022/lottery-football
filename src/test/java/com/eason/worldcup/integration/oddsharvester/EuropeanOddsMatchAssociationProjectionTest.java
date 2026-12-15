@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,17 +20,22 @@ class EuropeanOddsMatchAssociationProjectionTest {
     private static final Instant CAPTURED = Instant.parse("2026-01-04T18:00:00Z");
 
     private static EuropeanOddsQuoteQueryService.Observation observation(String sourceId, String quoteId) {
+        return observation("batch-1", sourceId, quoteId);
+    }
+
+    private static EuropeanOddsQuoteQueryService.Observation observation(
+            String batchId, String sourceId, String quoteId) {
         var quote = new EuropeanOddsQuoteRecord(quoteId, "", sourceId,
                 new EuropeanBookmakerIdentity("bookmaker:test", "Test", "Test", "", "registry-v1"),
                 "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
                 EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), null,
-                CAPTURED, "payload.json", "{\"quote\":\""+quoteId+"\"}");
-        return new EuropeanOddsQuoteQueryService.Observation("batch-1", quote);
+                CAPTURED, "payload.json", "{\"quote\":\"" + quoteId + "\"}");
+        return new EuropeanOddsQuoteQueryService.Observation(batchId, quote);
     }
 
     private static EuropeanOddsMatch source(String id, String kickoff) {
         return new EuropeanOddsMatch(id, "", "Premier League", "2025-2026",
-                "Manchester City", "Chelsea", kickoff, "", List.of(), "{\"event\":\""+id+"\"}");
+                "Manchester City", "Chelsea", kickoff, "", List.of(), "{\"event\":\"" + id + "\"}");
     }
 
     private static MatchSchedule schedule(String id, String date) {
@@ -99,5 +105,114 @@ class EuropeanOddsMatchAssociationProjectionTest {
 
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, result.get(0).status());
         assertTrue(result.get(0).applicationMatchId().isBlank());
+    }
+
+    @Test
+    void acceptsSameSourceEventIdentityRepeatedAcrossDifferentArchiveBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-repeated", "q-batch-1"),
+                observation("batch-2", "src-repeated", "q-batch-2"));
+        var sourceInBatchOne = source("src-repeated", "2026-01-04 17:30:00 UTC");
+        var sourceInBatchTwo = source("src-repeated", "2026-01-04 17:30:00 UTC");
+
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(sourceInBatchOne),
+                "batch-2", List.of(sourceInBatchTwo)),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
+        assertEquals(List.of("q-batch-1", "q-batch-2"),
+                result.stream().map(row -> row.observation().quote().quoteId()).toList());
+    }
+
+    @Test
+    void acceptsEquivalentKickoffTimestampFormatsAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-equivalent-time", "q-utc-export"),
+                observation("batch-2", "src-equivalent-time", "q-iso-offset"));
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-equivalent-time", "2026-01-04 17:30:00 UTC")),
+                "batch-2", List.of(source("src-equivalent-time", "2026-01-04T17:30:00Z"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
+    }
+
+    @Test
+    void quarantinesRepeatedSourceEventIdWithinOneBatch() {
+        var observation = observation("batch-1", "src-duplicate", "q-duplicate");
+
+        var result = projection.projectByBatch(List.of(observation), Map.of(
+                "batch-1", List.of(
+                        source("src-duplicate", "2026-01-04 17:30:00 UTC"),
+                        source("src-duplicate", "2026-01-04 17:30:00 UTC"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID,
+                result.get(0).status());
+        assertEquals("SOURCE_EVENT_ID_IS_NOT_UNIQUE_WITHIN_BATCH", result.get(0).reason());
+        assertTrue(result.get(0).applicationMatchId().isBlank());
+        assertEquals("q-duplicate", result.get(0).observation().quote().quoteId());
+    }
+
+    @Test
+    void acceptsEquivalentNonZeroOffsetKickoffsAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-offset-equivalent", "q-offset"),
+                observation("batch-2", "src-offset-equivalent", "q-utc"));
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-offset-equivalent", "2026-01-04T18:30:00+01:00")),
+                "batch-2", List.of(source("src-offset-equivalent", "2026-01-04T17:30:00Z"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
+    }
+
+    @Test
+    void quarantinesSameSourceEventIdWhenKickoffInstantsDifferAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-time-conflict", "q-one"),
+                observation("batch-2", "src-time-conflict", "q-two"));
+
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-time-conflict", "2026-01-04T18:30:00+01:00")),
+                "batch-2", List.of(source("src-time-conflict", "2026-01-04T17:31:00Z"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID));
+        assertTrue(result.stream().allMatch(row ->
+                row.reason().equals("SOURCE_EVENT_ID_HAS_CONFLICTING_FIXTURE_IDENTITIES")));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().isBlank()));
+    }
+
+    @Test
+    void quarantinesSameSourceEventIdWhenFixtureIdentityConflictsAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-conflict", "q-one"),
+                observation("batch-2", "src-conflict", "q-two"));
+
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-conflict", "2026-01-04 17:30:00 UTC")),
+                "batch-2", List.of(new EuropeanOddsMatch("src-conflict", "", "Premier League", "2025-2026",
+                        "Arsenal", "Chelsea", "2026-01-04 17:30:00 UTC", "", List.of(), "{}"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID));
+        assertTrue(result.stream().allMatch(row ->
+                row.reason().equals("SOURCE_EVENT_ID_HAS_CONFLICTING_FIXTURE_IDENTITIES")));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().isBlank()));
     }
 }
