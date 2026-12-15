@@ -1,14 +1,19 @@
 package com.eason.worldcup.integration.oddsharvester.persistence;
 
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsImportBatch;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsMatch;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteRecord;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsSourceTimestamp;
+import com.eason.worldcup.model.MatchSchedule;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -39,9 +44,25 @@ public final class EuropeanOddsQuoteQueryService {
             .thenComparing(o -> o.quote().quoteId());
 
     private final EuropeanOddsBatchArchive archive;
+    private final OddsHarvesterJsonAdapter jsonAdapter;
+    private final EuropeanOddsMatchAssociationProjection associationProjection;
 
+    /** Legacy constructor. Existing quote-only query behavior remains unchanged. */
     public EuropeanOddsQuoteQueryService(EuropeanOddsBatchArchive archive) {
+        this(archive, null, null);
+    }
+
+    /** Enables explicit batch-aware association without changing the quote-only query contract. */
+    public EuropeanOddsQuoteQueryService(
+            EuropeanOddsBatchArchive archive,
+            OddsHarvesterJsonAdapter jsonAdapter,
+            EuropeanOddsMatchAssociationProjection associationProjection) {
         this.archive = Objects.requireNonNull(archive, "archive");
+        this.jsonAdapter = jsonAdapter;
+        this.associationProjection = associationProjection;
+        if ((jsonAdapter == null) != (associationProjection == null)) {
+            throw new IllegalArgumentException("JSON adapter and association projection must be supplied together");
+        }
     }
 
     /**
@@ -58,6 +79,38 @@ public final class EuropeanOddsQuoteQueryService {
         }
         matches.sort(ORDER);
         return List.copyOf(matches);
+    }
+
+    /**
+     * Queries archived quotes and associates them using source events parsed from
+     * each original batch payload. All batches are considered so conflicting
+     * cross-batch source identities cannot be hidden by quote filters.
+     *
+     * Reference-only batches remain represented as unassociated observations.
+     * Malformed stored source JSON fails closed. This method performs no network
+     * access and does not write or mutate the archive.
+     */
+    public List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> queryAssociated(
+            EuropeanOddsQuoteQuery query,
+            List<MatchSchedule> schedules) throws IOException {
+        Objects.requireNonNull(query, "query");
+        if (jsonAdapter == null || associationProjection == null) {
+            throw new IllegalStateException(
+                    "batch-aware association requires an OddsHarvesterJsonAdapter and projection");
+        }
+
+        List<Observation> matches = new ArrayList<>();
+        Map<String, List<EuropeanOddsMatch>> sourceMatchesByBatch = new LinkedHashMap<>();
+        for (EuropeanOddsImportBatch batch : archive.readAll()) {
+            for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
+                if (matches(query, quote)) matches.add(new Observation(batch.batchId(), quote));
+            }
+            String rawPayload = batch.rawPayloadJson();
+            sourceMatchesByBatch.put(batch.batchId(), rawPayload == null || rawPayload.isBlank()
+                    ? List.of() : jsonAdapter.parse(rawPayload));
+        }
+        matches.sort(ORDER);
+        return associationProjection.projectByBatch(matches, sourceMatchesByBatch, schedules);
     }
 
     private static boolean matches(EuropeanOddsQuoteQuery query, EuropeanOddsQuoteRecord quote) {

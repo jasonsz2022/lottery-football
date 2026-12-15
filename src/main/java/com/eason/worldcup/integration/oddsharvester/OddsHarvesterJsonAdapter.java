@@ -35,7 +35,19 @@ public class OddsHarvesterJsonAdapter {
     }
 
     public List<EuropeanOddsMatch> read(Path path) throws IOException {
-        return parse(mapper.readTree(path.toFile()));
+        return parseValidated(mapper.readTree(path.toFile()));
+    }
+
+    public List<EuropeanOddsMatch> parse(String json) throws IOException {
+        return parseValidated(mapper.readTree(json));
+    }
+
+    private List<EuropeanOddsMatch> parseValidated(JsonNode root) throws IOException {
+        try {
+            return parse(root);
+        } catch (IllegalArgumentException ex) {
+            throw new IOException("OddsHarvester source JSON has an invalid structure", ex);
+        }
     }
 
     public List<EuropeanOddsMatch> parse(JsonNode root) {

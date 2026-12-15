@@ -3,6 +3,7 @@ package com.eason.worldcup.integration.oddsharvester;
 import com.eason.worldcup.integration.oddsharvester.model.*;
 import com.eason.worldcup.integration.oddsharvester.persistence.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.eason.worldcup.model.MatchSchedule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,6 +11,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -31,15 +33,42 @@ class EuropeanOddsQuoteQueryServiceTest {
     }
 
     private EuropeanOddsImportBatch batch(String id, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes) {
+        return batch(id, capturedAt, quotes, "{\"batch\":\"" + id + "\"}");
+    }
+
+    private EuropeanOddsImportBatch batch(
+            String id, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes, String rawPayload) {
         return new EuropeanOddsImportBatch(id, "OddsHarvester", "test-version",
                 capturedAt.plusSeconds(1), capturedAt, "payload-" + id + ".json", "",
-                "{\"batch\":\"" + id + "\"}", quotes);
+                rawPayload, quotes);
     }
 
     private EuropeanOddsBatchArchive archive() {
         return new EuropeanOddsBatchArchive(new ObjectMapper(), directory);
     }
 
+
+    private EuropeanOddsQuoteQueryService associatedService() {
+        var projection = new EuropeanOddsMatchAssociationProjection(new OddsHarvesterMatchMatcher());
+        return new EuropeanOddsQuoteQueryService(archive(),
+                new OddsHarvesterJsonAdapter(new ObjectMapper()), projection);
+    }
+
+    private MatchSchedule schedule() {
+        var schedule = new MatchSchedule();
+        schedule.setMatchId("APP-1");
+        schedule.setMatchDate(LocalDate.parse("2026-01-04"));
+        schedule.setHomeTeamEn("Manchester City");
+        schedule.setAwayTeamEn("Chelsea");
+        return schedule;
+    }
+
+    private String sourcePayload(String homeTeam) {
+        return """
+                [{"event_id":"SRC-1","league_name":"Premier League","season":"2025-2026",
+                  "home_team":"%s","away_team":"Chelsea","match_date":"2026-01-04 17:30:00 UTC"}]
+                """.formatted(homeTeam);
+    }
     @Test
     void reconstructsQueryableQuotesAfterCreatingFreshArchiveAndService() throws Exception {
         Instant captured = Instant.parse("2026-01-01T11:00:00Z");
@@ -138,4 +167,114 @@ class EuropeanOddsQuoteQueryServiceTest {
                 null, null, null, null, null, null, null,
                 Instant.parse("2026-01-02T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z")));
     }
+
+    @Test
+    void queryAssociatedRebuildsSourceEventsFromEachArchivedBatchAndPreservesLegacyQuery() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive().append(batch("batch-associated", captured, List.of(quote(
+                "q-associated", "", "SRC-1", "bookmaker:test", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)),
+                sourcePayload("Manchester City")));
+
+        var service = associatedService();
+        var legacy = service.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"));
+        var associated = service.queryAssociated(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"), List.of(schedule()));
+
+        assertEquals(1, legacy.size());
+        assertEquals("q-associated", legacy.get(0).quote().quoteId());
+        assertEquals(1, associated.size());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, associated.get(0).status());
+        assertEquals("APP-1", associated.get(0).applicationMatchId());
+        assertEquals(legacy.get(0), associated.get(0).observation());
+    }
+
+    @Test
+    void queryAssociatedAcceptsConsistentSourceIdentityRepeatedAcrossBatches() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive().append(batch("batch-associated-a", captured, List.of(quote(
+                "q-associated-a", "", "SRC-1", "bookmaker:a", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)),
+                sourcePayload("Manchester City")));
+        archive().append(batch("batch-associated-b", captured, List.of(quote(
+                "q-associated-b", "", "SRC-1", "bookmaker:b", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)),
+                sourcePayload("Manchester City")));
+
+        var associated = associatedService().queryAssociated(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"), List.of(schedule()));
+
+        assertEquals(2, associated.size());
+        assertTrue(associated.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(associated.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
+    }
+
+    @Test
+    void queryAssociatedQuarantinesConflictingIdentityFoundInAnotherBatch() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive().append(batch("batch-conflict-a", captured, List.of(quote(
+                "q-conflict-a", "", "SRC-1", "bookmaker:a", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)),
+                sourcePayload("Manchester City")));
+        archive().append(batch("batch-conflict-b", captured, List.of(quote(
+                "q-conflict-b", "", "SRC-1", "bookmaker:b", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)),
+                sourcePayload("Arsenal")));
+
+        var associated = associatedService().queryAssociated(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"), List.of(schedule()));
+
+        assertEquals(2, associated.size());
+        assertTrue(associated.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID));
+        assertTrue(associated.stream().allMatch(row -> row.applicationMatchId().isBlank()));
+        assertTrue(associated.stream().allMatch(row ->
+                row.reason().equals("SOURCE_EVENT_ID_HAS_CONFLICTING_FIXTURE_IDENTITIES")));
+    }
+
+    @Test
+    void queryAssociatedKeepsReferenceOnlyBatchAsMissingSourceEvent() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        var referenceOnly = new EuropeanOddsImportBatch("batch-reference-only", "OddsHarvester",
+                "test-version", captured.plusSeconds(1), captured, "external-payload.json", "",
+                "", List.of(quote("q-reference-only", "", "SRC-1", "bookmaker:a",
+                        OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured)));
+        archive().append(referenceOnly);
+
+        var associated = associatedService().queryAssociated(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"), List.of(schedule()));
+
+        assertEquals(1, associated.size());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.MISSING_SOURCE_EVENT,
+                associated.get(0).status());
+        assertTrue(associated.get(0).applicationMatchId().isBlank());
+        assertEquals("q-reference-only", associated.get(0).observation().quote().quoteId());
+    }
+
+    @Test
+    void queryAssociatedFailsClosedWhenStoredSourcePayloadIsMalformed() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive().append(batch("batch-malformed-source", captured, List.of(quote(
+                "q-malformed-source", "", "SRC-1", "bookmaker:a", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)), "{not-json"));
+
+        assertThrows(java.io.IOException.class, () -> associatedService().queryAssociated(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"), List.of(schedule())));
+    }
+
+    @Test
+    void queryAssociatedRequiresAssociationDependenciesWithoutChangingLegacyConstructor() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive().append(batch("batch-no-dependencies", captured, List.of(quote(
+                "q-no-dependencies", "", "SRC-1", "bookmaker:a", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured))));
+        var legacyService = new EuropeanOddsQuoteQueryService(archive());
+
+        assertEquals(1, legacyService.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")).size());
+        assertThrows(IllegalStateException.class, () -> legacyService.queryAssociated(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"), List.of(schedule())));
+    }
+
 }
