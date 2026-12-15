@@ -220,7 +220,7 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
-    void allowsTwoMovementQualifiedBookmakersWhenThreeValidProvidersHaveDirectionalVotes() {
+    void unqualifiedBookmakerCannotContributeDirectionVoteEvenWhenItHasOneOutcomeDirection() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(2, 10, 10, true));
         List<OddsMovementAnalyzer.Observation> oneOutcomeNodes = new ArrayList<>();
         List<OddsMovementAnalyzer.Observation> stationaryNodes = new ArrayList<>();
@@ -240,12 +240,15 @@ class OddsMovementAnalyzerTest {
 
         var result = analyzer.analyze(books);
 
-        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
-        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, result.status());
+        assertEquals("FEWER_THAN_THREE_DIRECTIONAL_VOTES", result.reason());
+        assertNull(result.direction());
+        assertEquals(2, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        assertEquals(2, result.votes().values().stream().mapToInt(Integer::intValue).sum());
         var thirdBook = result.bookmakers().stream()
                 .filter(book -> book.bookmaker().equals("bwin")).findFirst().orElseThrow();
         assertFalse(thirdBook.movementQualified());
+        // The provider's diagnostic direction is retained, but it is not counted as a vote.
         assertEquals(OddsMovementAnalyzer.Direction.AWAY, thirdBook.direction());
         assertEquals(List.of("Betclic", "Bets.io"), result.earliestTwo());
     }
