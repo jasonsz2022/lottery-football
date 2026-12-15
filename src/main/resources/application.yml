@@ -1,6 +1,11 @@
 server:
   port: 8080
 
+# Optional read-only OddsHarvester batch archive; never created by application startup.
+oddsharvester:
+  archive:
+    directory: ${ODDSHARVESTER_ARCHIVE_DIRECTORY:}
+
 recommendation-backtest:
   parallelism: 4
 

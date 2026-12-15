@@ -1,16 +1,38 @@
+# Team identity prototype tests are included in this offline workflow.
 name: OddsHarvester PR B full Maven regression
 
 on:
-  pull_request:
+  push:
     branches:
-      - main
-      - feature/oddsharvester-persistent-quote-store-pr-b-20261213
+      - feature/historical-match-h2h-opening-odds-archive-adapter-pr-o-20261214
     paths:
       - .github/workflows/oddsharvester-pr-b-full-regression.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/integration/teamidentity/**
+      - src/test/java/com/eason/worldcup/integration/teamidentity/**
       - src/main/java/com/eason/worldcup/service/**
       - src/test/java/com/eason/worldcup/service/**
+      - pom.xml
+      - frontend/package.json
+      - frontend/package-lock.json
+  pull_request:
+    branches:
+      - main
+      - feature/oddsharvester-persistent-quote-store-pr-b-20261213
+      - feature/oddsharvester-associated-quote-query-pr-c-20261213
+      - feature/oddsharvester-movement-input-assembly-pr-d-20261213
+      - feature/historical-match-h2h-fixture-adapter-pr-n-20261214
+      - docs/oddsharvester-team-identity-contract-pr-e-20261214
+    paths:
+      - .github/workflows/oddsharvester-pr-b-full-regression.yml
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/integration/teamidentity/**
+      - src/test/java/com/eason/worldcup/integration/teamidentity/**
+      - src/main/java/com/eason/worldcup/service/**
+      - src/test/java/com/eason/worldcup/service/**
+      - src/test/resources/data/historical_match_identity_fixture.csv
       - pom.xml
       - frontend/package.json
       - frontend/package-lock.json

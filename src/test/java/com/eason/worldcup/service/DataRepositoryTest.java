@@ -4,6 +4,8 @@ import com.eason.worldcup.model.Competition;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.model.SportteryOdds;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -13,10 +15,41 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class DataRepositoryTest {
 
     private final DataRepository repository = new DataRepository(null, null, null, null, null, null);
+
+    @Test
+    void shouldPreserveHistoricalSourceMatchIdAsProvenanceOnly() {
+        DataRepository fixtureRepository = new DataRepository(
+                new org.springframework.core.io.DefaultResourceLoader(),
+                null, null, null, null, null);
+        ReflectionTestUtils.setField(
+                fixtureRepository,
+                "historicalMatchesPath",
+                "classpath:data/historical_match_identity_fixture.csv");
+
+        @SuppressWarnings("unchecked")
+        List<com.eason.worldcup.model.HistoricalMatch> matches =
+                ReflectionTestUtils.invokeMethod(fixtureRepository, "loadHistoricalMatches", false);
+
+        assertEquals(3, matches.size());
+        assertEquals("ESPN-430293", matches.get(0).getSourceMatchId());
+        assertEquals("EXCEL-9001", matches.get(1).getSourceMatchId());
+        assertEquals("", matches.get(2).getSourceMatchId());
+        // The original row ID is provenance only; no team identity is inferred.
+        assertEquals("主队甲", matches.get(0).getHomeTeam());
+        assertEquals("客队甲", matches.get(0).getAwayTeam());
+    }
 
     @Test
     void shouldMapClubCompetitionProgressIntoScheduleRefreshRange() {
@@ -340,6 +373,27 @@ class DataRepositoryTest {
         assertEquals(0, repository.findSchedulesByDate(
                 LocalDate.of(2026, 8, 8),
                 Competition.CHAMPIONS_LEAGUE).size());
+    }
+
+
+    @Test
+    void startupAndNormalReloadIncludeAllConfiguredSupplementalScheduleSources() {
+        ResourceLoader resourceLoader = mock(ResourceLoader.class);
+        when(resourceLoader.getResource(anyString())).thenReturn(new ByteArrayResource(new byte[0]));
+        OpenFootballScheduleUpdater openFootball = mock(OpenFootballScheduleUpdater.class);
+        EspnScheduleUpdater espn = mock(EspnScheduleUpdater.class);
+        ClubCompetitionScheduleUpdater clubCompetitions = mock(ClubCompetitionScheduleUpdater.class);
+        HistoricalOddsScheduleLoader historicalOdds = mock(HistoricalOddsScheduleLoader.class);
+        SportteryMarketSelectionService sporttery = mock(SportteryMarketSelectionService.class);
+
+        DataRepository repository = new DataRepository(
+                resourceLoader, openFootball, espn, clubCompetitions, historicalOdds, sporttery);
+        ReflectionTestUtils.setField(repository, "historicalMatchesPath", "classpath:data/historical_matches.csv");
+
+        repository.init();
+        repository.reloadData();
+
+        verify(clubCompetitions, times(2)).updateSchedules(anyList(), eq(true), isNull());
     }
 
     private MatchSchedule completedSchedule(String matchId, String homeTeam, String awayTeam) {
