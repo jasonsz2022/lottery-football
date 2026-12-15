@@ -35,7 +35,7 @@ public final class OddsHarvesterMatchMatcher {
     private final ZoneId scheduleZone;
 
     public OddsHarvesterMatchMatcher() {
-        this(ZoneOffset.UTC);
+        this(ZoneId.of("Asia/Shanghai"));
     }
 
     public OddsHarvesterMatchMatcher(ZoneId scheduleZone) {
