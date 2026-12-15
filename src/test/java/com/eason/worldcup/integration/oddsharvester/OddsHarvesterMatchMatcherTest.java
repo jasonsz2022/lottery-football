@@ -6,6 +6,7 @@ import com.eason.worldcup.model.MatchSchedule;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,29 +29,34 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
-    void matchesEquivalentOffsetKickoffAsSameUtcInstant() {
-        MatchSchedule schedule = schedule("APP-OFFSET", "2026-01-04",
+    void matchesEquivalentOffsetKickoffsInConfiguredScheduleZone() {
+        var configuredMatcher = new OddsHarvesterMatchMatcher(ZoneId.of("Asia/Shanghai"));
+        MatchSchedule schedule = schedule("APP-OFFSET", "2026-01-05",
                 "Manchester City", "Chelsea");
-        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
+        schedule.setKickoffTime(java.time.LocalTime.of(1, 30));
 
-        var result = matcher.match(source("src-offset", "2026-01-04T18:30:00+01:00",
-                "Manchester City", "Chelsea"), List.of(schedule));
+        var offsetResult = configuredMatcher.match(source("src-offset",
+                "2026-01-04T18:30:00+01:00", "Manchester City", "Chelsea"), List.of(schedule));
+        var utcResult = configuredMatcher.match(source("src-utc",
+                "2026-01-04T17:30:00Z", "Manchester City", "Chelsea"), List.of(schedule));
 
-        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
-        assertEquals("APP-OFFSET", result.applicationMatchId());
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, offsetResult.status());
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, utcResult.status());
+        assertEquals(offsetResult.applicationMatchId(), utcResult.applicationMatchId());
     }
 
     @Test
-    void normalizesOffsetKickoffAcrossUtcDateBoundary() {
-        MatchSchedule schedule = schedule("APP-UTC-DAY", "2026-01-03",
+    void normalizesOffsetKickoffAcrossScheduleLocalDateBoundary() {
+        var configuredMatcher = new OddsHarvesterMatchMatcher(ZoneId.of("Asia/Shanghai"));
+        MatchSchedule schedule = schedule("APP-LOCAL-DAY", "2026-01-05",
                 "Manchester City", "Chelsea");
-        schedule.setKickoffTime(java.time.LocalTime.of(23, 30));
+        schedule.setKickoffTime(java.time.LocalTime.of(0, 30));
 
-        var result = matcher.match(source("src-offset-day", "2026-01-04T00:30:00+01:00",
+        var result = configuredMatcher.match(source("src-offset-day", "2026-01-04T16:30:00Z",
                 "Manchester City", "Chelsea"), List.of(schedule));
 
         assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
-        assertEquals("APP-UTC-DAY", result.applicationMatchId());
+        assertEquals("APP-LOCAL-DAY", result.applicationMatchId());
     }
 
     @Test

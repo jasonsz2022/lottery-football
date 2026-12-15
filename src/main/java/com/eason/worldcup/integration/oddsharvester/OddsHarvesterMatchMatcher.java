@@ -9,26 +9,38 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Conservative, read-only bridge between OddsHarvester events and the
  * application's MatchSchedule records. Source event IDs are never treated as
  * application match IDs. A match is accepted only when date and both teams
  * agree in the same home/away orientation and exactly one schedule qualifies.
- * Zoned source kickoff values are normalized to UTC before comparing their
- * date/time with the application's timezone-free schedule fields.
+ * Zoned source kickoff values are converted to the configured schedule zone
+ * before comparison with the application's timezone-free schedule fields.
  */
 public final class OddsHarvesterMatchMatcher {
     private static final DateTimeFormatter UTC_EXPORT =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss 'UTC'", Locale.ROOT);
     private static final DateTimeFormatter LOCAL_EXPORT =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
+
+    private final ZoneId scheduleZone;
+
+    public OddsHarvesterMatchMatcher() {
+        this(ZoneOffset.UTC);
+    }
+
+    public OddsHarvesterMatchMatcher(ZoneId scheduleZone) {
+        this.scheduleZone = Objects.requireNonNull(scheduleZone, "scheduleZone");
+    }
 
     public enum Status { MATCHED, NO_MATCH, AMBIGUOUS, INVALID_SOURCE_DATE }
 
@@ -123,16 +135,17 @@ public final class OddsHarvesterMatchMatcher {
                 .replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
-    private static LocalDateTime parseKickoffDateTime(String raw) {
+    private LocalDateTime parseKickoffDateTime(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String value = raw.trim();
         try {
-            return OffsetDateTime.parse(value).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+            return OffsetDateTime.parse(value).atZoneSameInstant(scheduleZone).toLocalDateTime();
         } catch (DateTimeParseException ignored) {
             // Continue with the source's explicit UTC and local export formats.
         }
         try {
-            return LocalDateTime.parse(value, UTC_EXPORT);
+            return LocalDateTime.parse(value, UTC_EXPORT)
+                    .atOffset(ZoneOffset.UTC).atZoneSameInstant(scheduleZone).toLocalDateTime();
         } catch (DateTimeParseException ignored) {
             // Continue with timezone-free ISO/local values without assigning a zone.
         }
