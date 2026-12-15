@@ -144,7 +144,7 @@ class EuropeanOddsQuoteQueryServiceTest {
         Instant captured = Instant.parse("2026-01-04T18:00:00Z");
         var quote = quote("q-associated", "", "SRC-ASSOC", "bookmaker:betclic",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
-                EuropeanOddsQuoteType.OPENING, null, captured);
+                EuropeanOddsQuoteType.OPENING, "2026-01-04T09:30:00Z", captured);
         String rawPayload = "[{\"event_id\":\"SRC-ASSOC\","
                 + "\"league_name\":\"Premier League\","
                 + "\"season\":\"2025-2026\","
@@ -178,7 +178,7 @@ class EuropeanOddsQuoteQueryServiceTest {
         Instant captured = Instant.parse("2026-01-04T18:00:00Z");
         var quote = quote("q-kickoff-mismatch", "", "SRC-MISMATCH", "bookmaker:betclic",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
-                EuropeanOddsQuoteType.OPENING, null, captured);
+                EuropeanOddsQuoteType.OPENING, "2026-01-04T09:31:00Z", captured);
         String rawPayload = "[{\"event_id\":\"SRC-MISMATCH\","
                 + "\"home_team\":\"Manchester City\","
                 + "\"away_team\":\"Chelsea\","
