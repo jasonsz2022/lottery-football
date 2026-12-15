@@ -44,6 +44,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         schedule.setMatchDate(LocalDate.parse(date));
         schedule.setHomeTeamEn("Manchester City");
         schedule.setAwayTeamEn("Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
         return schedule;
     }
 
@@ -105,6 +106,37 @@ class EuropeanOddsMatchAssociationProjectionTest {
 
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, result.get(0).status());
         assertTrue(result.get(0).applicationMatchId().isBlank());
+    }
+
+    @Test
+    void preservesQuoteButDoesNotAssociateWhenSourceKickoffTimeIsMissing() {
+        var observation = observation("src-date-only", "q-date-only");
+        var result = projection.project(List.of(observation),
+                List.of(source("src-date-only", "2026-01-04")),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, result.get(0).status());
+        assertTrue(result.get(0).applicationMatchId().isBlank());
+        assertEquals("SOURCE_KICKOFF_TIME_MISSING_OR_UNPARSEABLE", result.get(0).reason());
+        assertSame(observation, result.get(0).observation());
+        assertEquals("{\\"quote\\":\\"q-date-only\\"}",
+                result.get(0).observation().quote().rawQuoteJson());
+    }
+
+    @Test
+    void preservesQuoteButDoesNotAssociateWhenScheduleKickoffTimeIsMissing() {
+        var observation = observation("src-schedule-time-missing", "q-schedule-time-missing");
+        MatchSchedule schedule = schedule("APP-1", "2026-01-04");
+        schedule.setKickoffTime(null);
+
+        var result = projection.project(List.of(observation),
+                List.of(source("src-schedule-time-missing", "2026-01-04 17:30:00 UTC")),
+                List.of(schedule));
+
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, result.get(0).status());
+        assertTrue(result.get(0).applicationMatchId().isBlank());
+        assertEquals("SCHEDULE_KICKOFF_TIME_MISSING", result.get(0).reason());
+        assertSame(observation, result.get(0).observation());
     }
 
     @Test
