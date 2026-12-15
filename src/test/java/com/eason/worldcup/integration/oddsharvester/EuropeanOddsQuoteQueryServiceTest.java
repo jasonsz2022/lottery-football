@@ -150,7 +150,7 @@ class EuropeanOddsQuoteQueryServiceTest {
                 + "\\"season\\":\\"2025-2026\\","
                 + "\\"home_team\\":\\"Manchester City\\","
                 + "\\"away_team\\":\\"Chelsea\\","
-                + "\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\","
+                + "\\"match_date\\":\\"2026-01-04 09:30:00 UTC\\","
                 + "\\"1x2_market\\":[]}]";
         var batch = new EuropeanOddsImportBatch("batch-associated", "OddsHarvester", "test-version",
                 captured.plusSeconds(1), captured, "payload-associated.json", "", rawPayload, List.of(quote));
@@ -182,7 +182,7 @@ class EuropeanOddsQuoteQueryServiceTest {
         String rawPayload = "[{\\"event_id\\":\\"SRC-MISMATCH\\","
                 + "\\"home_team\\":\\"Manchester City\\","
                 + "\\"away_team\\":\\"Chelsea\\","
-                + "\\"match_date\\":\\"2026-01-04 17:31:00 UTC\\","
+                + "\\"match_date\\":\\"2026-01-04 09:31:00 UTC\\","
                 + "\\"1x2_market\\":[]}]";
         archive().append(new EuropeanOddsImportBatch("batch-mismatch", "OddsHarvester", "test-version",
                 captured.plusSeconds(1), captured, "payload-mismatch.json", "", rawPayload, List.of(quote)));
