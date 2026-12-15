@@ -11,6 +11,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
 
 /**
  * Rebuildable, read-only association projection over archived quote observations.
@@ -44,13 +51,48 @@ public final class EuropeanOddsMatchAssociationProjection {
     }
 
     private record FixtureIdentity(String league, String season, String home, String away, String kickoff) {
+        private static final DateTimeFormatter UTC_EXPORT =
+                DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss 'UTC'", Locale.ROOT);
+        private static final DateTimeFormatter LOCAL_EXPORT =
+                DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
+
         static FixtureIdentity of(EuropeanOddsMatch source) {
             return new FixtureIdentity(clean(source.leagueName()), clean(source.season()),
-                    clean(source.homeTeam()), clean(source.awayTeam()), clean(source.kickoffRaw()));
+                    clean(source.homeTeam()), clean(source.awayTeam()), canonicalKickoff(source.kickoffRaw()));
+        }
+
+        private static String canonicalKickoff(String value) {
+            if (value == null || value.isBlank()) return "";
+            String raw = value.trim();
+            try {
+                return "instant:" + OffsetDateTime.parse(raw).toInstant();
+            } catch (DateTimeParseException ignored) {
+                // Try the source's documented UTC export and ISO instant forms.
+            }
+            try {
+                return "instant:" + Instant.parse(raw);
+            } catch (DateTimeParseException ignored) {
+                // Continue with the explicit UTC export format.
+            }
+            try {
+                return "instant:" + LocalDateTime.parse(raw, UTC_EXPORT).toInstant(ZoneOffset.UTC);
+            } catch (DateTimeParseException ignored) {
+                // A timestamp without a zone must not be assigned an assumed timezone.
+            }
+            try {
+                return "local:" + LocalDateTime.parse(raw);
+            } catch (DateTimeParseException ignored) {
+                // Support the documented export without its optional UTC suffix as local time.
+            }
+            try {
+                return "local:" + LocalDateTime.parse(raw, LOCAL_EXPORT);
+            } catch (DateTimeParseException ignored) {
+                return "raw:" + clean(raw);
+            }
         }
 
         private static String clean(String value) {
-            return value == null ? "" : value.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+            return value == null ? "" : value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
         }
     }
 
