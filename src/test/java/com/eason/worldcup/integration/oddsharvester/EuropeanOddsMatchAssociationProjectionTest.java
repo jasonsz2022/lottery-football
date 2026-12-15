@@ -29,13 +29,13 @@ class EuropeanOddsMatchAssociationProjectionTest {
                 new EuropeanBookmakerIdentity("bookmaker:test", "Test", "Test", "", "registry-v1"),
                 "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
                 EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), null,
-                CAPTURED, "payload.json", "raw-" + quoteId);
+                CAPTURED, "payload.json", "{\\"quote\\":\\"" + quoteId + "\\"}");
         return new EuropeanOddsQuoteQueryService.Observation(batchId, quote);
     }
 
     private static EuropeanOddsMatch source(String id, String kickoff) {
         return new EuropeanOddsMatch(id, "", "Premier League", "2025-2026",
-                "Manchester City", "Chelsea", kickoff, "", List.of(), "raw-" + id);
+                "Manchester City", "Chelsea", kickoff, "", List.of(), "{\\"event\\":\\"" + id + "\\"}");
     }
 
     private static MatchSchedule schedule(String id, String date) {
@@ -81,7 +81,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         assertTrue(result.subList(1, result.size()).stream()
                 .allMatch(row -> row.applicationMatchId().isBlank()));
         assertEquals("q-missing", result.get(4).observation().quote().quoteId());
-        assertEquals("raw-q-missing", result.get(4).observation().quote().rawQuoteJson());
+        assertEquals("{\\"quote\\":\\"q-missing\\"}", result.get(4).observation().quote().rawQuoteJson());
     }
 
     @Test
@@ -126,6 +126,22 @@ class EuropeanOddsMatchAssociationProjectionTest {
         assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
         assertEquals(List.of("q-batch-1", "q-batch-2"),
                 result.stream().map(row -> row.observation().quote().quoteId()).toList());
+    }
+
+    @Test
+    void acceptsEquivalentKickoffTimestampFormatsAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-equivalent-time", "q-utc-export"),
+                observation("batch-2", "src-equivalent-time", "q-iso-offset"));
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-equivalent-time", "2026-01-04 17:30:00 UTC")),
+                "batch-2", List.of(source("src-equivalent-time", "2026-01-04T17:30:00Z"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
     }
 
     @Test
