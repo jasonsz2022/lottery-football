@@ -99,23 +99,37 @@ public final class EuropeanOddsQuoteQueryService {
                     "batch-aware association requires an OddsHarvesterJsonAdapter and projection");
         }
 
-        List<Observation> matches = new ArrayList<>();
+        List<Observation> candidates = new ArrayList<>();
         Map<String, List<EuropeanOddsMatch>> sourceMatchesByBatch = new LinkedHashMap<>();
         for (EuropeanOddsImportBatch batch : archive.readAll()) {
             for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
-                if (matches(query, quote)) matches.add(new Observation(batch.batchId(), quote));
+                // applicationMatchId is resolved by the projection, so it must not
+                // be used as a pre-projection filter. All other quote filters remain
+                // safe to apply before association.
+                if (matchesAssociatedFilters(query, quote)) {
+                    candidates.add(new Observation(batch.batchId(), quote));
+                }
             }
             String rawPayload = batch.rawPayloadJson();
             sourceMatchesByBatch.put(batch.batchId(), rawPayload == null || rawPayload.isBlank()
                     ? List.of() : jsonAdapter.parse(rawPayload));
         }
-        matches.sort(ORDER);
-        return associationProjection.projectByBatch(matches, sourceMatchesByBatch, schedules);
+        candidates.sort(ORDER);
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated =
+                associationProjection.projectByBatch(candidates, sourceMatchesByBatch, schedules);
+        if (query.applicationMatchId().isBlank()) return associated;
+        return associated.stream()
+                .filter(row -> query.applicationMatchId().equals(row.applicationMatchId()))
+                .toList();
     }
 
     private static boolean matches(EuropeanOddsQuoteQuery query, EuropeanOddsQuoteRecord quote) {
-        if (!query.applicationMatchId().isBlank()
-                && !query.applicationMatchId().equals(quote.applicationMatchId())) return false;
+        return (query.applicationMatchId().isBlank()
+                || query.applicationMatchId().equals(quote.applicationMatchId()))
+                && matchesAssociatedFilters(query, quote);
+    }
+
+    private static boolean matchesAssociatedFilters(EuropeanOddsQuoteQuery query, EuropeanOddsQuoteRecord quote) {
         if (!query.sourceMatchId().isBlank()
                 && !query.sourceMatchId().equals(quote.sourceMatchId())) return false;
         if (!query.bookmakerId().isBlank()

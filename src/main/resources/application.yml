@@ -1,3 +1,12 @@
+oddsharvester:
+  association:
+    # Must match the timezone used to populate MatchSchedule date and kickoffTime.
+    # Defaults to the common schedule refresh target zone; override if schedules use another zone.
+    schedule-zone: ${data-refresh.target-zone:Asia/Shanghai}
+  archive:
+    # Set an explicit existing directory to enable the read-only archive query API.
+    # path: /absolute/path/to/oddsharvester/archive
+
 server:
   port: 8080
 
