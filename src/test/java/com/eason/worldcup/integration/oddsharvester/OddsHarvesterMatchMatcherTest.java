@@ -147,6 +147,42 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
+    void doesNotAssociateWhenSourceKickoffContainsDateOnly() {
+        var result = matcher.match(source("src-date-only", "2026-01-04",
+                "Manchester City", "Chelsea"),
+                List.of(schedule("APP-DATE-ONLY", "2026-01-04",
+                        "Manchester City", "Chelsea")));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+        assertNull(result.applicationMatchId());
+        assertEquals("SOURCE_KICKOFF_TIME_MISSING_OR_UNPARSEABLE", result.reason());
+    }
+
+    @Test
+    void doesNotAssociateWhenSourceKickoffTimeIsMalformedAfterValidDate() {
+        var result = matcher.match(source("src-malformed-time", "2026-01-04 not-a-time",
+                "Manchester City", "Chelsea"),
+                List.of(schedule("APP-MALFORMED-TIME", "2026-01-04",
+                        "Manchester City", "Chelsea")));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+        assertNull(result.applicationMatchId());
+        assertEquals("SOURCE_KICKOFF_TIME_MISSING_OR_UNPARSEABLE", result.reason());
+    }
+
+    @Test
+    void doesNotAssociateWhenScheduleKickoffTimeIsMissing() {
+        var result = matcher.match(source("src-schedule-time-missing", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"),
+                List.of(schedule("APP-SCHEDULE-TIME-MISSING", "2026-01-04",
+                        "Manchester City", "Chelsea")));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+        assertNull(result.applicationMatchId());
+        assertEquals("SCHEDULE_KICKOFF_TIME_MISSING", result.reason());
+    }
+
+    @Test
     void matchesKnownTeamAliasWithExplicitClubAliases() {
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Man City", "Chelsea"),
