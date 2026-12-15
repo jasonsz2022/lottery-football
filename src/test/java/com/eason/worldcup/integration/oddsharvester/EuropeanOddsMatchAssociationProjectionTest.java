@@ -119,8 +119,7 @@ class EuropeanOddsMatchAssociationProjectionTest {
         assertTrue(result.get(0).applicationMatchId().isBlank());
         assertEquals("SOURCE_KICKOFF_TIME_MISSING_OR_UNPARSEABLE", result.get(0).reason());
         assertSame(observation, result.get(0).observation());
-        assertEquals("{\\"quote\\":\\"q-date-only\\"}",
-                result.get(0).observation().quote().rawQuoteJson());
+        assertEquals("q-date-only", result.get(0).observation().quote().quoteId());
     }
 
     @Test
