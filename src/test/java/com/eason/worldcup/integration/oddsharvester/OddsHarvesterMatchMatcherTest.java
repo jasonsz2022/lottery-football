@@ -12,7 +12,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OddsHarvesterMatchMatcherTest {
-    private final OddsHarvesterMatchMatcher matcher = new OddsHarvesterMatchMatcher();
+    private final OddsHarvesterMatchMatcher matcher = new OddsHarvesterMatchMatcher(ZoneId.of("UTC"));
 
     @Test
     void matchesFixtureToApplicationIdWithoutReusingSourceId() {
@@ -26,6 +26,21 @@ class OddsHarvesterMatchMatcherTest {
         assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
         assertEquals("APP-2026-001", result.applicationMatchId());
         assertNotEquals(source.sourceMatchId(), result.applicationMatchId());
+    }
+
+
+    @Test
+    void defaultsToShanghaiScheduleZoneWhenNormalizingUtcKickoffAcrossLocalDateBoundary() {
+        var defaultMatcher = new OddsHarvesterMatchMatcher();
+        MatchSchedule schedule = schedule("APP-DEFAULT-SH", "2026-01-05",
+                "Manchester City", "Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(1, 30));
+
+        var result = defaultMatcher.match(source("src-default-sh", "2026-01-04T17:30:00Z",
+                "Manchester City", "Chelsea"), List.of(schedule));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.MATCHED, result.status());
+        assertEquals("APP-DEFAULT-SH", result.applicationMatchId());
     }
 
     @Test
