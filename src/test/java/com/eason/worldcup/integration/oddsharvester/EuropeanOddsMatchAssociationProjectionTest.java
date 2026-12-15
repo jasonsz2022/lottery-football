@@ -162,6 +162,41 @@ class EuropeanOddsMatchAssociationProjectionTest {
     }
 
     @Test
+    void acceptsEquivalentNonZeroOffsetKickoffsAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-offset-equivalent", "q-offset"),
+                observation("batch-2", "src-offset-equivalent", "q-utc"));
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-offset-equivalent", "2026-01-04T18:30:00+01:00")),
+                "batch-2", List.of(source("src-offset-equivalent", "2026-01-04T17:30:00Z"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-1")));
+    }
+
+    @Test
+    void quarantinesSameSourceEventIdWhenKickoffInstantsDifferAcrossBatches() {
+        var observations = List.of(
+                observation("batch-1", "src-time-conflict", "q-one"),
+                observation("batch-2", "src-time-conflict", "q-two"));
+
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-time-conflict", "2026-01-04T18:30:00+01:00")),
+                "batch-2", List.of(source("src-time-conflict", "2026-01-04T17:31:00Z"))),
+                List.of(schedule("APP-1", "2026-01-04")));
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID));
+        assertTrue(result.stream().allMatch(row ->
+                row.reason().equals("SOURCE_EVENT_ID_HAS_CONFLICTING_FIXTURE_IDENTITIES")));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().isBlank()));
+    }
+
+    @Test
     void quarantinesSameSourceEventIdWhenFixtureIdentityConflictsAcrossBatches() {
         var observations = List.of(
                 observation("batch-1", "src-conflict", "q-one"),
