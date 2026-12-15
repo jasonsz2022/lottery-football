@@ -21,8 +21,9 @@ import java.util.Objects;
 /**
  * Conservative, read-only bridge between OddsHarvester events and the
  * application's MatchSchedule records. Source event IDs are never treated as
- * application match IDs. A match is accepted only when date and both teams
- * agree in the same home/away orientation and exactly one schedule qualifies.
+ * application match IDs. A match is accepted only when date, kickoff time,
+ * and both teams agree in the same home/away orientation and exactly one
+ * schedule qualifies. Missing or unparseable kickoff times fail closed.
  * Zoned source kickoff values are converted to the configured schedule zone
  * before comparison with the application's timezone-free schedule fields.
  */
@@ -105,7 +106,7 @@ public final class OddsHarvesterMatchMatcher {
         }
         if (candidates.size() == 1) {
             return new Result(Status.MATCHED, source.sourceMatchId(), candidates.get(0),
-                    candidates, "EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
+                    candidates, "EXACT_DATE_KICKOFF_AND_HOME_AWAY_TEAM_MATCH");
         }
         if (candidates.size() > 1) {
             return new Result(Status.AMBIGUOUS, source.sourceMatchId(), null,
