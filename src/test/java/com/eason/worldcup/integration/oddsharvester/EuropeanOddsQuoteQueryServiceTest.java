@@ -146,6 +146,31 @@ class EuropeanOddsQuoteQueryServiceTest {
                 .stream().map(o -> o.quote().quoteId()).toList());
     }
 
+
+    @Test
+    void sourceTimeRangeIncludesFromBoundaryAndExcludesToBoundary() throws Exception {
+        Instant captured = Instant.parse("2026-01-01T12:00:00Z");
+        archive().append(batch("batch-time-boundaries", captured, List.of(
+                quote("q-from", "APP-1", "SRC-1", "bookmaker:a", OddsMarketType.ONE_X_TWO,
+                        OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-01T10:00:00Z", captured),
+                quote("q-middle", "APP-1", "SRC-1", "bookmaker:b", OddsMarketType.ONE_X_TWO,
+                        OddsPeriod.FULL_TIME, "X", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-01T10:30:00Z", captured),
+                quote("q-to", "APP-1", "SRC-1", "bookmaker:c", OddsMarketType.ONE_X_TWO,
+                        OddsPeriod.FULL_TIME, "2", EuropeanOddsQuoteType.CURRENT,
+                        "2026-01-01T11:00:00Z", captured))));
+        var service = new EuropeanOddsQuoteQueryService(archive());
+
+        var result = service.query(new EuropeanOddsQuoteQuery(
+                "APP-1", null, null, null, null, null, null,
+                Instant.parse("2026-01-01T10:00:00Z"),
+                Instant.parse("2026-01-01T11:00:00Z")));
+
+        assertEquals(List.of("q-from", "q-middle"),
+                result.stream().map(row -> row.quote().quoteId()).toList());
+    }
+
     @Test
     void failsClosedWhenAnyArchiveBatchIsCorrupt() throws Exception {
         Instant captured = Instant.parse("2026-01-01T11:00:00Z");
@@ -187,6 +212,23 @@ class EuropeanOddsQuoteQueryServiceTest {
         assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, associated.get(0).status());
         assertEquals("APP-1", associated.get(0).applicationMatchId());
         assertEquals(legacy.get(0), associated.get(0).observation());
+    }
+
+    @Test
+    void queryAssociatedFiltersByProjectedApplicationMatchIdWhenRawQuoteIdIsBlank() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive().append(batch("batch-projected-app-id", captured, List.of(quote(
+                "q-projected-app-id", "", "SRC-1", "bookmaker:test", OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME, "1", EuropeanOddsQuoteType.CURRENT, null, captured)),
+                sourcePayload("Manchester City")));
+
+        var associated = associatedService().queryAssociated(
+                EuropeanOddsQuoteQuery.forApplicationMatch("APP-1"), List.of(schedule()));
+
+        assertEquals(1, associated.size());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, associated.get(0).status());
+        assertEquals("APP-1", associated.get(0).applicationMatchId());
+        assertEquals("", associated.get(0).observation().quote().applicationMatchId());
     }
 
     @Test

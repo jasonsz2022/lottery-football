@@ -7,9 +7,15 @@ on:
       - feature/oddsharvester-data-foundation-pr-a-20261213
       - fix/oddsharvester-cross-batch-source-id-20261215
       - feature/oddsharvester-batch-query-integration-20261215
+      - feature/oddsharvester-application-query-api-20261215
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/controller/EuropeanOddsQueryController.java
+      - src/main/java/com/eason/worldcup/service/EuropeanOddsApplicationService.java
+      - src/main/java/com/eason/worldcup/model/EuropeanOddsQuoteQueryResponse.java
+      - src/test/java/com/eason/worldcup/controller/EuropeanOddsQueryControllerTest.java
+      - src/test/java/com/eason/worldcup/service/EuropeanOddsApplicationServiceTest.java
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
@@ -17,9 +23,15 @@ on:
   pull_request:
     branches:
       - main
+      - feature/oddsharvester-batch-query-integration-20261215
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
+      - src/main/java/com/eason/worldcup/controller/EuropeanOddsQueryController.java
+      - src/main/java/com/eason/worldcup/service/EuropeanOddsApplicationService.java
+      - src/main/java/com/eason/worldcup/model/EuropeanOddsQuoteQueryResponse.java
+      - src/test/java/com/eason/worldcup/controller/EuropeanOddsQueryControllerTest.java
+      - src/test/java/com/eason/worldcup/service/EuropeanOddsApplicationServiceTest.java
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
@@ -60,7 +72,7 @@ jobs:
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
 
       - name: Run focused adapter, query and association regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMalformedSourcePayloadTest test
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,EuropeanOddsMalformedSourcePayloadTest,EuropeanOddsApplicationServiceTest,EuropeanOddsQueryControllerTest,EuropeanOddsApplicationArchiveFailureTest test
 
       - name: Run full Maven test suite
         run: mvn -B test
