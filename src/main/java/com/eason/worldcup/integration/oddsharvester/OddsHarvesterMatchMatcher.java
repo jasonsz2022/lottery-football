@@ -74,8 +74,13 @@ public final class OddsHarvesterMatchMatcher {
         }
 
         LocalTime sourceTime = sourceKickoff == null ? null : sourceKickoff.toLocalTime();
+        if (sourceTime == null) {
+            return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
+                    List.of(), "SOURCE_KICKOFF_TIME_MISSING_OR_UNPARSEABLE");
+        }
         List<String> candidates = new ArrayList<>();
         boolean kickoffTimeMismatch = false;
+        boolean scheduleKickoffTimeMissing = false;
         if (schedules != null) {
             for (MatchSchedule schedule : schedules) {
                 if (schedule == null || schedule.getMatchDate() == null
@@ -84,8 +89,11 @@ public final class OddsHarvesterMatchMatcher {
                 }
                 if (sameTeam(home, schedule.getHomeTeamEn(), schedule.getHomeTeamCn())
                         && sameTeam(away, schedule.getAwayTeamEn(), schedule.getAwayTeamCn())) {
-                    if (schedule.getKickoffTime() != null && sourceTime != null
-                            && !schedule.getKickoffTime().equals(sourceTime)) {
+                    if (schedule.getKickoffTime() == null) {
+                        scheduleKickoffTimeMissing = true;
+                        continue;
+                    }
+                    if (!schedule.getKickoffTime().equals(sourceTime)) {
                         kickoffTimeMismatch = true;
                         continue;
                     }
@@ -104,9 +112,11 @@ public final class OddsHarvesterMatchMatcher {
                     candidates, "MULTIPLE_SCHEDULES_MATCH_EXACT_DATE_AND_TEAMS");
         }
         return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
-                List.of(), kickoffTimeMismatch
-                        ? "KICKOFF_TIME_MISMATCH_FOR_DATE_AND_HOME_AWAY_TEAMS"
-                        : "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
+                List.of(), scheduleKickoffTimeMissing
+                        ? "SCHEDULE_KICKOFF_TIME_MISSING"
+                        : kickoffTimeMismatch
+                                ? "KICKOFF_TIME_MISMATCH_FOR_DATE_AND_HOME_AWAY_TEAMS"
+                                : "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH");
     }
 
     private static boolean sameTeam(String sourceCanonical, String english, String chinese) {
