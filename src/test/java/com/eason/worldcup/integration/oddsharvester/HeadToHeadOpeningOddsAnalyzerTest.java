@@ -270,6 +270,38 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
+    void deduplicatesSameOrientationOddsWithDifferentBigDecimalScales() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var samePricesDifferentScale = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.00", "4.000", "3.000"));
+
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, samePricesDifferentScale));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
+    @Test
+    void deduplicatesReversedVenueOddsWithDifferentBigDecimalScales() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var reversed = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 1, 2, asymmetricOpenings("3.000", "4.00", "2.00"));
+
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, reversed));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
+    @Test
     void rejectsReversedVenueDuplicateWhenOpeningOddsAreNotTeamOrientedEquivalents() {
         var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
                 "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
