@@ -259,9 +259,17 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     private static boolean sameHistoricalRecord(Fixture a, Fixture b) {
-        return a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())
-                && a.homeScore().equals(b.homeScore()) && a.awayScore().equals(b.awayScore())
-                && a.bookmakerOpenings().equals(b.bookmakerOpenings());
+        boolean sameTeamOrientedResult;
+        if (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())) {
+            sameTeamOrientedResult = a.homeScore().equals(b.homeScore())
+                    && a.awayScore().equals(b.awayScore());
+        } else {
+            sameTeamOrientedResult = a.homeTeamId().equals(b.awayTeamId())
+                    && a.awayTeamId().equals(b.homeTeamId())
+                    && a.homeScore().equals(b.awayScore())
+                    && a.awayScore().equals(b.homeScore());
+        }
+        return sameTeamOrientedResult && a.bookmakerOpenings().equals(b.bookmakerOpenings());
     }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
