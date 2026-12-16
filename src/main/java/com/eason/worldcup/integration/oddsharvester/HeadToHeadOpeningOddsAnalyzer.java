@@ -260,16 +260,45 @@ public final class HeadToHeadOpeningOddsAnalyzer {
 
     private static boolean sameHistoricalRecord(Fixture a, Fixture b) {
         boolean sameTeamOrientedResult;
+        boolean reversedVenue;
         if (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())) {
+            reversedVenue = false;
             sameTeamOrientedResult = a.homeScore().equals(b.homeScore())
                     && a.awayScore().equals(b.awayScore());
         } else {
-            sameTeamOrientedResult = a.homeTeamId().equals(b.awayTeamId())
-                    && a.awayTeamId().equals(b.homeTeamId())
+            reversedVenue = a.homeTeamId().equals(b.awayTeamId())
+                    && a.awayTeamId().equals(b.homeTeamId());
+            sameTeamOrientedResult = reversedVenue
                     && a.homeScore().equals(b.awayScore())
                     && a.awayScore().equals(b.homeScore());
         }
-        return sameTeamOrientedResult && a.bookmakerOpenings().equals(b.bookmakerOpenings());
+        if (!sameTeamOrientedResult) return false;
+        Map<String, OpeningOdds> aOpenings = teamOrientedOpenings(a.bookmakerOpenings(), false);
+        Map<String, OpeningOdds> bOpenings = teamOrientedOpenings(b.bookmakerOpenings(), reversedVenue);
+        return aOpenings != null && bOpenings != null && aOpenings.equals(bOpenings);
+    }
+
+    private static Map<String, OpeningOdds> teamOrientedOpenings(
+            Map<String, OpeningOdds> source, boolean reversedVenue) {
+        Map<String, OpeningOdds> normalized = normalizeOpenings(source);
+        if (normalized == null || !reversedVenue) return normalized;
+        Map<String, OpeningOdds> oriented = new LinkedHashMap<>();
+        for (Map.Entry<String, OpeningOdds> entry : normalized.entrySet()) {
+            OpeningOdds opening = entry.getValue();
+            if (opening == null) {
+                oriented.put(entry.getKey(), null);
+                continue;
+            }
+            Map<String, BigDecimal> odds = new LinkedHashMap<>(opening.odds());
+            boolean hasHome = odds.containsKey("1");
+            boolean hasAway = odds.containsKey("2");
+            BigDecimal home = odds.remove("1");
+            BigDecimal away = odds.remove("2");
+            if (hasHome) odds.put("2", home);
+            if (hasAway) odds.put("1", away);
+            oriented.put(entry.getKey(), new OpeningOdds(odds, opening.openingTimeVerified()));
+        }
+        return oriented;
     }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
