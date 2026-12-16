@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/oddsharvester-analysis-principles-phase1-20261216
+      - fix/h2h-bigdecimal-scale-equality-20261216
     paths:
       - .github/workflows/oddsharvester-pr-b-full-regression.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
