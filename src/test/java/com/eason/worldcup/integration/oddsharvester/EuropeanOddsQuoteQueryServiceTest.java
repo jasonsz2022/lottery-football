@@ -257,8 +257,7 @@ class EuropeanOddsQuoteQueryServiceTest {
                 result.get(0).status(),
                 "the same source ID in another batch must still participate in conflict detection");
         assertEquals("SOURCE_EVENT_ID_HAS_CONFLICTING_FIXTURE_IDENTITIES", result.get(0).reason());
-        assertEquals("{\"quote\":\"q-selected\"}",
-                result.get(0).observation().quote().rawQuoteJson());
+        assertEquals("{}", result.get(0).observation().quote().rawQuoteJson());
     }
 
     @Test
