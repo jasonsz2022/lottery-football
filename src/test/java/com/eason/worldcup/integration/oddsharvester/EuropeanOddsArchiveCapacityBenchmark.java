@@ -5,6 +5,8 @@ import com.eason.worldcup.integration.oddsharvester.persistence.*;
 import com.eason.worldcup.model.MatchSchedule;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryType;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,6 +59,9 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     private static void run(Path root, int batchCount, int quoteCount) throws Exception {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         EuropeanOddsBatchArchive archive = new EuropeanOddsBatchArchive(mapper, root);
+        for (var pool : ManagementFactory.getMemoryPoolMXBeans()) {
+            if (pool.getType() == MemoryType.HEAP) pool.resetPeakUsage();
+        }
         long heapBefore = usedHeap();
         long appendStart = System.nanoTime();
         int remaining = quoteCount;
@@ -94,20 +99,22 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long associationQueryNanos = timed(() -> queryService.queryWithAssociations(
                 EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY"), List.of(schedule)));
 
-        long archiveBytes;
-        long jsonFiles;
+        long archiveBytes = 0L;
+        long jsonFiles = 0L;
+        long totalFiles = 0L;
         try (var paths = Files.list(root)) {
-            List<Path> files = paths.filter(path -> path.getFileName().toString().endsWith(".json")).toList();
-            jsonFiles = files.size();
-            archiveBytes = 0L;
-            for (Path file : files) archiveBytes += Files.size(file);
+            for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                totalFiles++;
+                archiveBytes += Files.size(file);
+                if (file.getFileName().toString().endsWith(".json")) jsonFiles++;
+            }
         }
-        System.out.printf("retentionDays=%d batches=%d quotes=%d jsonFiles=%d archiveBytes=%d%n",
-                RETENTION_DAYS, batchCount, quoteCount, jsonFiles, archiveBytes);
+        System.out.printf("retentionDays=%d batches=%d quotes=%d jsonFiles=%d totalFilesIncludingLocks=%d archiveBytesIncludingLocks=%d%n",
+                RETENTION_DAYS, batchCount, quoteCount, jsonFiles, totalFiles, archiveBytes);
         System.out.printf("appendMs=%.3f readAllMs=%.3f matchQueryMs=%.3f bookmakerQueryMs=%.3f timeRangeQueryMs=%.3f fullQueryMs=%.3f associationQueryMs=%.3f%n",
                 millis(appendNanos), millis(readNanos), millis(matchQueryNanos), millis(bookmakerQueryNanos),
                 millis(timeRangeQueryNanos), millis(fullQueryNanos), millis(associationQueryNanos));
-        System.out.printf("restoredBatches=%d heapDeltaBytes=%d%n", restored.size(), usedHeap() - heapBefore);
+        System.out.printf("restoredBatches=%d heapDeltaBytes=%d peakHeapBytes=%d%n", restored.size(), usedHeap() - heapBefore, peakHeapBytes());
         if (restored.size() != batchCount || jsonFiles != batchCount) {
             throw new AssertionError("Archive count mismatch: expected " + batchCount + ", restored="
                     + restored.size() + ", files=" + jsonFiles);
@@ -146,6 +153,13 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long start = System.nanoTime();
         action.run();
         return System.nanoTime() - start;
+    }
+
+    private static long peakHeapBytes() {
+        return ManagementFactory.getMemoryPoolMXBeans().stream()
+                .filter(pool -> pool.getType() == MemoryType.HEAP)
+                .mapToLong(pool -> pool.getPeakUsage().getUsed())
+                .sum();
     }
 
     private static long usedHeap() {
