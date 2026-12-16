@@ -213,6 +213,55 @@ class EuropeanOddsQuoteQueryServiceTest {
 
 
     @Test
+    void pushesQuoteFiltersBeforeAssociationButStillDetectsCrossBatchFixtureConflicts() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        var selected = quote("q-selected", "", "SRC-CONFLICT", "bookmaker:target",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                EuropeanOddsQuoteType.OPENING, null, captured);
+        var filteredOut = quote("q-filtered", "", "SRC-OTHER", "bookmaker:other",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                EuropeanOddsQuoteType.OPENING, null, captured);
+        var conflictInOtherBatch = quote("q-conflict", "", "SRC-CONFLICT", "bookmaker:other",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                EuropeanOddsQuoteType.OPENING, null, captured);
+
+        String firstPayload = "[{\"event_id\":\"SRC-CONFLICT\","
+                + "\"home_team\":\"Manchester City\",\"away_team\":\"Chelsea\","
+                + "\"match_date\":\"2026-01-04 17:30:00 UTC\"},"
+                + "{\"event_id\":\"SRC-OTHER\",\"home_team\":\"Arsenal\","
+                + "\"away_team\":\"Liverpool\",\"match_date\":\"2026-01-04 17:30:00 UTC\"}]";
+        String secondPayload = "[{\"event_id\":\"SRC-CONFLICT\","
+                + "\"home_team\":\"Arsenal\",\"away_team\":\"Chelsea\","
+                + "\"match_date\":\"2026-01-04 17:30:00 UTC\"}]";
+        archive().append(new EuropeanOddsImportBatch("batch-filter-one", "OddsHarvester", "test-version",
+                captured.plusSeconds(1), captured, "payload-one.json", "", firstPayload,
+                List.of(selected, filteredOut)));
+        archive().append(new EuropeanOddsImportBatch("batch-filter-two", "OddsHarvester", "test-version",
+                captured.plusSeconds(1), captured, "payload-two.json", "", secondPayload,
+                List.of(conflictInOtherBatch)));
+
+        var schedule = new com.eason.worldcup.model.MatchSchedule();
+        schedule.setMatchId("APP-CONFLICT");
+        schedule.setMatchDate(java.time.LocalDate.parse("2026-01-04"));
+        schedule.setHomeTeamEn("Manchester City");
+        schedule.setAwayTeamEn("Chelsea");
+        schedule.setKickoffTime(java.time.LocalTime.of(17, 30));
+
+        var result = new EuropeanOddsQuoteQueryService(archive()).queryWithAssociations(
+                new EuropeanOddsQuoteQuery(null, null, "bookmaker:target", null, null,
+                        null, null, null, null), List.of(schedule));
+
+        assertEquals(1, result.size(), "non-matching bookmaker quotes must be filtered before projection");
+        assertEquals("q-selected", result.get(0).observation().quote().quoteId());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID,
+                result.get(0).status(),
+                "the same source ID in another batch must still participate in conflict detection");
+        assertEquals("SOURCE_EVENT_ID_HAS_CONFLICTING_FIXTURE_IDENTITIES", result.get(0).reason());
+        assertEquals("{\\"quote\\":\\"q-selected\\"}",
+                result.get(0).observation().quote().rawQuoteJson());
+    }
+
+    @Test
     void detailedScheduleAwareQueryReturnsEveryAssociationClassification() throws Exception {
         Instant captured = Instant.parse("2026-01-04T18:00:00Z");
         List<EuropeanOddsQuoteRecord> quotes = List.of(
