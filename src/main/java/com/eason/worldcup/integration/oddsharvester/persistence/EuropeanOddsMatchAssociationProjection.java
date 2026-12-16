@@ -125,6 +125,8 @@ public final class EuropeanOddsMatchAssociationProjection {
             }
         }
 
+        OddsHarvesterMatchMatcher.ScheduleIndex scheduleIndex = matcher.indexSchedules(schedules);
+        Map<String, OddsHarvesterMatchMatcher.Result> matchResultsBySourceId = new HashMap<>();
         List<AssociatedObservation> result = new ArrayList<>(observations.size());
         for (var observation : observations) {
             String sourceId = observation.quote().sourceMatchId();
@@ -136,7 +138,9 @@ public final class EuropeanOddsMatchAssociationProjection {
                 result.add(classify(observation, Status.DUPLICATE_SOURCE_EVENT_ID, "", List.of(),
                         "SOURCE_EVENT_ID_IS_NOT_UNIQUE_WITHOUT_BATCH_PROVENANCE"));
             } else {
-                result.add(match(observation, matches.get(0), schedules));
+                OddsHarvesterMatchMatcher.Result matchResult = matchResultsBySourceId.computeIfAbsent(
+                        sourceId, ignored -> matcher.match(matches.get(0), scheduleIndex));
+                result.add(classify(observation, matchResult));
             }
         }
         return List.copyOf(result);
@@ -176,9 +180,10 @@ public final class EuropeanOddsMatchAssociationProjection {
             identitiesBySourceId.put(sourceId, identities);
         });
 
-        // A source ID with one consistent fixture identity has the same
-        // schedule association in every batch. Cache that expensive match once
-        // and reuse it for every quote observation for the fixture.
+        // Index schedules once for this projection. A source ID with one
+        // consistent fixture identity has the same association in every batch,
+        // so the expensive match is cached and reused for every quote.
+        OddsHarvesterMatchMatcher.ScheduleIndex scheduleIndex = matcher.indexSchedules(schedules);
         Map<String, OddsHarvesterMatchMatcher.Result> matchResultsBySourceId = new HashMap<>();
         List<AssociatedObservation> result = new ArrayList<>(observations.size());
         for (var observation : observations) {
@@ -204,18 +209,11 @@ public final class EuropeanOddsMatchAssociationProjection {
                         List.of(), "SOURCE_EVENT_ID_IS_NOT_UNIQUE_WITHIN_BATCH"));
             } else {
                 OddsHarvesterMatchMatcher.Result matchResult = matchResultsBySourceId.computeIfAbsent(
-                        sourceId, ignored -> matcher.match(matchingBatchEvents.get(0), schedules));
+                        sourceId, ignored -> matcher.match(matchingBatchEvents.get(0), scheduleIndex));
                 result.add(classify(observation, matchResult));
             }
         }
         return List.copyOf(result);
-    }
-
-    private AssociatedObservation match(
-            EuropeanOddsQuoteQueryService.Observation observation,
-            EuropeanOddsMatch source,
-            List<MatchSchedule> schedules) {
-        return classify(observation, matcher.match(source, schedules));
     }
 
     private static AssociatedObservation classify(
