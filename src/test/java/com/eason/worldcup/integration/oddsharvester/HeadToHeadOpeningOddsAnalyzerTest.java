@@ -254,17 +254,30 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void deduplicatesSameCompositeMatchIdentityWithReversedVenueAndScoreOrientation() {
+    void deduplicatesReversedVenueAndScoreWhenOpeningHomeAndAwayOddsAreAlsoReversed() {
         var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
-                "A", "B", 2, 1, openings());
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
         var reversed = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
-                "B", "A", 1, 2, openings());
+                "B", "A", 1, 2, asymmetricOpenings("3.0", "4.0", "2.0"));
 
         var result = analyzer.analyze(current(), List.of(original, reversed));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
         assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
+    @Test
+    void rejectsReversedVenueDuplicateWhenOpeningOddsAreNotTeamOrientedEquivalents() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var conflicting = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 1, 2, asymmetricOpenings("2.0", "4.0", "3.0"));
+
+        var result = analyzer.analyze(current(), List.of(original, conflicting));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("MULTIPLE_DIRECT_MEETINGS_ON_SAME_DATE_CANNOT_BE_ORDERED", result.reason());
     }
 
     @Test
@@ -377,6 +390,16 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
     private static HeadToHeadOpeningOddsAnalyzer.OpeningOdds opening() {
         return openingFromProbabilities("0.50", "0.25", "0.25");
+    }
+    private static Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> asymmetricOpenings(
+            String home, String draw, String away) {
+        var opening = new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(Map.of(
+                "1", new BigDecimal(home),
+                "X", new BigDecimal(draw),
+                "2", new BigDecimal(away)), true);
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> map = new LinkedHashMap<>();
+        for (String book : List.of("Betclic", "Bets.io", "bwin", "Unibet")) map.put(book, opening);
+        return map;
     }
     private static HeadToHeadOpeningOddsAnalyzer.OpeningOdds openingFromProbabilities(
             String home, String draw, String away) {
