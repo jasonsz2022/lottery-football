@@ -123,8 +123,6 @@ public final class EuropeanOddsQuoteQueryService {
                 if (!quote.sourceMatchId().isBlank()) relevantSourceIds.add(quote.sourceMatchId());
             }
         }
-        if (observations.isEmpty()) return List.of();
-
         Map<String, List<EuropeanOddsMatch>> sourceMatchesByBatch = new HashMap<>();
         for (EuropeanOddsImportBatch batch : batches) {
             if (batch.rawPayloadJson() == null || batch.rawPayloadJson().isBlank()) {
