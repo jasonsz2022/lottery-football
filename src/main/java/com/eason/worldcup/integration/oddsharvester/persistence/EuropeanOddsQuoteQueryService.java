@@ -111,18 +111,32 @@ public final class EuropeanOddsQuoteQueryService {
         Objects.requireNonNull(query, "query");
         List<EuropeanOddsImportBatch> batches = archive.readAll();
         List<Observation> observations = new ArrayList<>();
-        Map<String, List<EuropeanOddsMatch>> sourceMatchesByBatch = new HashMap<>();
+        java.util.Set<String> relevantSourceIds = new java.util.HashSet<>();
 
+        // Push quote-only predicates ahead of fixture parsing and association.
+        // Application-match filtering must remain after association because the
+        // archived quote's applicationMatchId is not authoritative.
         for (EuropeanOddsImportBatch batch : batches) {
             for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
+                if (!matchesNonAssociationFilters(query, quote)) continue;
                 observations.add(new Observation(batch.batchId(), quote));
+                if (!quote.sourceMatchId().isBlank()) relevantSourceIds.add(quote.sourceMatchId());
             }
+        }
+        if (observations.isEmpty()) return List.of();
+
+        Map<String, List<EuropeanOddsMatch>> sourceMatchesByBatch = new HashMap<>();
+        for (EuropeanOddsImportBatch batch : batches) {
             if (batch.rawPayloadJson() == null || batch.rawPayloadJson().isBlank()) {
                 sourceMatchesByBatch.put(batch.batchId(), List.of());
                 continue;
             }
+            // Parse every batch for the selected source IDs so cross-batch
+            // fixture-identity conflicts remain detectable. The adapter still
+            // validates each payload row but skips market/model construction for
+            // unrelated source fixtures.
             var root = mapper.readTree(batch.rawPayloadJson());
-            sourceMatchesByBatch.put(batch.batchId(), adapter.parse(root));
+            sourceMatchesByBatch.put(batch.batchId(), adapter.parse(root, relevantSourceIds));
         }
 
         List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated =
@@ -133,7 +147,8 @@ public final class EuropeanOddsQuoteQueryService {
             String applicationMatchId = row.status()
                     == EuropeanOddsMatchAssociationProjection.Status.MATCHED
                     ? row.applicationMatchId() : "";
-            if (matches(query, row.observation().quote(), applicationMatchId)) {
+            if (query.applicationMatchId().isBlank()
+                    || query.applicationMatchId().equals(applicationMatchId)) {
                 matches.add(row);
             }
         }
@@ -147,8 +162,14 @@ public final class EuropeanOddsQuoteQueryService {
             EuropeanOddsQuoteQuery query,
             EuropeanOddsQuoteRecord quote,
             String applicationMatchId) {
-        if (!query.applicationMatchId().isBlank()
-                && !query.applicationMatchId().equals(applicationMatchId)) return false;
+        return (query.applicationMatchId().isBlank()
+                || query.applicationMatchId().equals(applicationMatchId))
+                && matchesNonAssociationFilters(query, quote);
+    }
+
+    private static boolean matchesNonAssociationFilters(
+            EuropeanOddsQuoteQuery query,
+            EuropeanOddsQuoteRecord quote) {
         if (!query.sourceMatchId().isBlank()
                 && !query.sourceMatchId().equals(quote.sourceMatchId())) return false;
         if (!query.bookmakerId().isBlank()
