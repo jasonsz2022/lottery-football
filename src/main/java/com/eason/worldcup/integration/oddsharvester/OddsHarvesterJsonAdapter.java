@@ -39,6 +39,15 @@ public class OddsHarvesterJsonAdapter {
     }
 
     public List<EuropeanOddsMatch> parse(JsonNode root) {
+        return parse(root, null);
+    }
+
+    /**
+     * Parses only requested source fixtures while still validating the complete
+     * top-level payload shape. A null filter preserves the full-parse contract;
+     * an empty filter returns no fixtures.
+     */
+    public List<EuropeanOddsMatch> parse(JsonNode root, java.util.Set<String> sourceMatchIds) {
         if (root == null || !root.isArray()) {
             throw new IllegalArgumentException("OddsHarvester root must be a JSON array");
         }
@@ -50,6 +59,7 @@ public class OddsHarvesterJsonAdapter {
             String link = text(match, "match_link");
             String sourceId = firstText(match, "event_id");
             if (sourceId.isBlank()) sourceId = fragmentId(link);
+            if (sourceMatchIds != null && !sourceMatchIds.contains(sourceId)) continue;
             List<EuropeanBookmakerMarket> markets = new ArrayList<>();
             JsonNode marketContainer = match.get("1x2_market");
             if (marketContainer == null || marketContainer.isNull()) {
