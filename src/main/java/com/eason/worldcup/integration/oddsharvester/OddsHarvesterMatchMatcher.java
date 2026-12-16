@@ -79,7 +79,7 @@ public final class OddsHarvesterMatchMatcher {
             return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
                     List.of(), "SOURCE_KICKOFF_TIME_MISSING_OR_UNPARSEABLE");
         }
-        List<String> candidates = new ArrayList<>();
+        List<MatchSchedule> exactCandidates = new ArrayList<>();
         boolean kickoffTimeMismatch = false;
         boolean scheduleKickoffTimeMissing = false;
         if (schedules != null) {
@@ -98,19 +98,28 @@ public final class OddsHarvesterMatchMatcher {
                         kickoffTimeMismatch = true;
                         continue;
                     }
-                    if (schedule.getMatchId() != null && !schedule.getMatchId().isBlank()) {
-                        candidates.add(schedule.getMatchId());
-                    }
+                    // Every exact schedule participates in uniqueness checks, even
+                    // when its application ID is missing or blank.
+                    exactCandidates.add(schedule);
                 }
             }
         }
-        if (candidates.size() == 1) {
-            return new Result(Status.MATCHED, source.sourceMatchId(), candidates.get(0),
-                    candidates, "EXACT_DATE_KICKOFF_AND_HOME_AWAY_TEAM_MATCH");
+        List<String> candidateIds = exactCandidates.stream()
+                .map(MatchSchedule::getMatchId)
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+        if (exactCandidates.size() == 1) {
+            String applicationMatchId = exactCandidates.get(0).getMatchId();
+            if (applicationMatchId != null && !applicationMatchId.isBlank()) {
+                return new Result(Status.MATCHED, source.sourceMatchId(), applicationMatchId,
+                        candidateIds, "EXACT_DATE_KICKOFF_AND_HOME_AWAY_TEAM_MATCH");
+            }
+            return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
+                    List.of(), "EXACT_SCHEDULE_MATCH_MISSING_APPLICATION_ID");
         }
-        if (candidates.size() > 1) {
+        if (exactCandidates.size() > 1) {
             return new Result(Status.AMBIGUOUS, source.sourceMatchId(), null,
-                    candidates, "MULTIPLE_SCHEDULES_MATCH_EXACT_DATE_AND_TEAMS");
+                    candidateIds, "MULTIPLE_SCHEDULES_MATCH_EXACT_DATE_AND_TEAMS");
         }
         return new Result(Status.NO_MATCH, source.sourceMatchId(), null,
                 List.of(), scheduleKickoffTimeMissing
