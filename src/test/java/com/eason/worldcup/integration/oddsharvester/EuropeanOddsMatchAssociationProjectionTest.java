@@ -160,6 +160,27 @@ class EuropeanOddsMatchAssociationProjectionTest {
     }
 
     @Test
+    void reusesOneFixtureAssociationForManyQuotesAcrossRepeatedBatches() {
+        var observations = new java.util.ArrayList<EuropeanOddsQuoteQueryService.Observation>();
+        for (int i = 0; i < 100; i++) {
+            observations.add(observation("batch-1", "src-many-quotes", "q-one-" + i));
+            observations.add(observation("batch-2", "src-many-quotes", "q-two-" + i));
+        }
+
+        var result = projection.projectByBatch(observations, Map.of(
+                "batch-1", List.of(source("src-many-quotes", "2026-01-04 17:30:00 UTC")),
+                "batch-2", List.of(source("src-many-quotes", "2026-01-04 17:30:00 UTC"))),
+                List.of(schedule("APP-MANY", "2026-01-04")));
+
+        assertEquals(200, result.size());
+        assertTrue(result.stream().allMatch(row ->
+                row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED));
+        assertTrue(result.stream().allMatch(row -> row.applicationMatchId().equals("APP-MANY")));
+        assertEquals(200, result.stream()
+                .map(row -> row.observation().quote().quoteId()).distinct().count());
+    }
+
+    @Test
     void acceptsEquivalentKickoffTimestampFormatsAcrossBatches() {
         var observations = List.of(
                 observation("batch-1", "src-equivalent-time", "q-utc-export"),
