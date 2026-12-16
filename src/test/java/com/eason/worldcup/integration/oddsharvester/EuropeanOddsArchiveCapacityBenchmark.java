@@ -36,27 +36,29 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     private EuropeanOddsArchiveCapacityBenchmark() {}
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("Usage: EuropeanOddsArchiveCapacityBenchmark <batchesPerDay:1|4|24> <quotesPerDay:100|200|400>");
+        if (args.length < 2 || args.length > 3) {
+            throw new IllegalArgumentException("Usage: EuropeanOddsArchiveCapacityBenchmark <batchesPerDay:1|4|24> <quotesPerDay:100|200|400> [retentionDays:positive]");
         }
         int batchesPerDay = Integer.parseInt(args[0]);
         int quotesPerDay = Integer.parseInt(args[1]);
+        int retentionDays = args.length == 3 ? Integer.parseInt(args[2]) : RETENTION_DAYS;
+        if (retentionDays <= 0) throw new IllegalArgumentException("retentionDays must be positive");
         if (!List.of(1, 4, 24).contains(batchesPerDay)
                 || !List.of(100, 200, 400).contains(quotesPerDay)) {
             throw new IllegalArgumentException("Unsupported scenario; batches/day must be 1, 4, or 24 and quotes/day 100, 200, or 400");
         }
 
-        int batchCount = Math.multiplyExact(RETENTION_DAYS, batchesPerDay);
-        int quoteCount = Math.multiplyExact(RETENTION_DAYS, quotesPerDay);
+        int batchCount = Math.multiplyExact(retentionDays, batchesPerDay);
+        int quoteCount = Math.multiplyExact(retentionDays, quotesPerDay);
         Path root = Files.createTempDirectory("oddsharvester-five-year-capacity-");
         try {
-            run(root, batchCount, quoteCount);
+            run(root, batchCount, quoteCount, retentionDays);
         } finally {
             deleteTree(root);
         }
     }
 
-    private static void run(Path root, int batchCount, int quoteCount) throws Exception {
+    private static void run(Path root, int batchCount, int quoteCount, int retentionDays) throws Exception {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         EuropeanOddsBatchArchive archive = new EuropeanOddsBatchArchive(mapper, root);
         for (var pool : ManagementFactory.getMemoryPoolMXBeans()) {
@@ -69,7 +71,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         for (int batchIndex = 0; batchIndex < batchCount; batchIndex++) {
             int remainingBatches = batchCount - batchIndex;
             int quotesInBatch = (remaining + remainingBatches - 1) / remainingBatches;
-            Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / RETENTION_DAYS));
+            Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / retentionDays));
             List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, quotesInBatch, quoteSequence, capturedAt);
             archive.append(batch(batchIndex, capturedAt, quotes));
             quoteSequence += quotesInBatch;
@@ -110,7 +112,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             }
         }
         System.out.printf("retentionDays=%d batches=%d quotes=%d jsonFiles=%d totalFilesIncludingLocks=%d archiveBytesIncludingLocks=%d%n",
-                RETENTION_DAYS, batchCount, quoteCount, jsonFiles, totalFiles, archiveBytes);
+                retentionDays, batchCount, quoteCount, jsonFiles, totalFiles, archiveBytes);
         System.out.printf("appendMs=%.3f readAllMs=%.3f matchQueryMs=%.3f bookmakerQueryMs=%.3f timeRangeQueryMs=%.3f fullQueryMs=%.3f associationQueryMs=%.3f%n",
                 millis(appendNanos), millis(readNanos), millis(matchQueryNanos), millis(bookmakerQueryNanos),
                 millis(timeRangeQueryNanos), millis(fullQueryNanos), millis(associationQueryNanos));
