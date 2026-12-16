@@ -144,6 +144,27 @@ class OddsHarvesterJsonAdapterTest {
     }
 
     @Test
+    void selectivelyParsesRequestedSourceFixturesAndStillValidatesEveryPayloadRow() throws Exception {
+        String json = """
+                [
+                  {"event_id":"wanted","home_team":"A","away_team":"B",
+                   "1x2_market":[{"bookmaker_name":"Book A","1":"2.10","X":"3.20","2":"3.60"}]},
+                  {"event_id":"ignored","home_team":"C","away_team":"D",
+                   "1x2_market":[{"bookmaker_name":"Book B","1":"2.20","X":"3.10","2":"3.50"}]}
+                ]
+                """;
+        var root = new ObjectMapper().readTree(json);
+        var selected = adapter.parse(root, java.util.Set.of("wanted"));
+        assertEquals(1, selected.size());
+        assertEquals("wanted", selected.get(0).sourceMatchId());
+        assertEquals(1, selected.get(0).markets().size());
+        assertTrue(adapter.parse(root, java.util.Set.of()).isEmpty());
+        assertThrows(IllegalArgumentException.class, () ->
+                adapter.parse(new ObjectMapper().readTree("[{\"event_id\":\"wanted\"},7]"),
+                        java.util.Set.of("wanted")));
+    }
+
+    @Test
     void acceptsEmptyMarketArrayWithoutInventingOdds() throws Exception {
         var parsed = adapter.parse(new ObjectMapper().readTree(
                 "[{\"home_team\":\"A\",\"away_team\":\"B\",\"1x2_market\":[]}]"));
