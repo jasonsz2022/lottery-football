@@ -75,6 +75,26 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
+    void indexedScheduleLookupPreservesExactMatchAndAmbiguityResults() {
+        MatchSchedule first = schedule("APP-INDEX-1", "2026-01-04",
+                "Manchester City", "Chelsea");
+        MatchSchedule second = schedule("APP-INDEX-2", "2026-01-04",
+                "Manchester City", "Chelsea");
+        MatchSchedule otherDate = schedule("APP-OTHER-DATE", "2026-01-05",
+                "Manchester City", "Chelsea");
+        List<MatchSchedule> schedules = List.of(first, second, otherDate);
+        var source = source("src-index", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea");
+
+        var direct = matcher.match(source, schedules);
+        var indexed = matcher.match(source, matcher.indexSchedules(schedules));
+
+        assertEquals(direct, indexed);
+        assertEquals(OddsHarvesterMatchMatcher.Status.AMBIGUOUS, indexed.status());
+        assertEquals(List.of("APP-INDEX-1", "APP-INDEX-2"), indexed.candidateMatchIds());
+    }
+
+    @Test
     void doesNotMatchReversedHomeAwayTeams() {
         var result = matcher.match(source("src", "2026-01-04 17:30:00 UTC",
                 "Manchester City", "Chelsea"),
