@@ -233,7 +233,7 @@ class EuropeanOddsQuoteQueryServiceTest {
                         EuropeanOddsQuoteType.CURRENT, null, captured));
         String rawPayload = "["
                 + "{\"event_id\":\"SRC-AMBIG\",\"home_team\":\"Manchester City\","
-                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-05 17:30:00 UTC\"},"
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-05 09:30:00 UTC\"},"
                 + "{\"event_id\":\"SRC-NONE\",\"home_team\":\"Manchester City\","
                 + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-06 17:30:00 UTC\"},"
                 + "{\"event_id\":\"SRC-INVALID\",\"home_team\":\"Manchester City\","
