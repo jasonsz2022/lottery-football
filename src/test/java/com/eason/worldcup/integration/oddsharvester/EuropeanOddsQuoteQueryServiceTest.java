@@ -169,6 +169,12 @@ class EuropeanOddsQuoteQueryServiceTest {
 
         assertEquals(1, result.size());
         assertEquals("q-associated", result.get(0).quote().quoteId());
+        var detailed = service.queryWithAssociations(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-ASSOC"), List.of(schedule));
+        assertEquals(1, detailed.size());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.MATCHED, detailed.get(0).status());
+        assertEquals("APP-ASSOC", detailed.get(0).applicationMatchId());
+        assertEquals("EXACT_DATE_KICKOFF_AND_HOME_AWAY_TEAM_MATCH", detailed.get(0).reason());
         assertEquals("", result.get(0).quote().applicationMatchId(),
                 "the query must not mutate the immutable archived quote");
     }
@@ -199,6 +205,82 @@ class EuropeanOddsQuoteQueryServiceTest {
                 List.of(schedule)).isEmpty());
         assertEquals(1, service.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-MISMATCH"),
                 List.of(schedule)).size());
+        var detailed = service.queryWithAssociations(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-MISMATCH"), List.of(schedule));
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH, detailed.get(0).status());
+        assertEquals("KICKOFF_TIME_MISMATCH_FOR_DATE_AND_HOME_AWAY_TEAMS", detailed.get(0).reason());
+    }
+
+
+    @Test
+    void detailedScheduleAwareQueryReturnsEveryAssociationClassification() throws Exception {
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        List<EuropeanOddsQuoteRecord> quotes = List.of(
+                quote("q-ambiguous", "", "SRC-AMBIG", "bookmaker:test",
+                        OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured),
+                quote("q-no-match", "", "SRC-NONE", "bookmaker:test",
+                        OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured),
+                quote("q-invalid", "", "SRC-INVALID", "bookmaker:test",
+                        OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured),
+                quote("q-missing", "", "SRC-MISSING", "bookmaker:test",
+                        OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured),
+                quote("q-duplicate", "", "SRC-DUP", "bookmaker:test",
+                        OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured));
+        String rawPayload = "["
+                + "{\\"event_id\\":\\"SRC-AMBIG\\",\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-05 17:30:00 UTC\\"},"
+                + "{\\"event_id\\":\\"SRC-NONE\\",\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-06 17:30:00 UTC\\"},"
+                + "{\\"event_id\\":\\"SRC-INVALID\\",\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"not-a-date\\"},"
+                + "{\\"event_id\\":\\"SRC-DUP\\",\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\"},"
+                + "{\\"event_id\\":\\"SRC-DUP\\",\\"home_team\\":\\"Manchester City\\","
+                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\"}"
+                + "]";
+        archive().append(new EuropeanOddsImportBatch("batch-classifications", "OddsHarvester",
+                "test-version", captured.plusSeconds(1), captured, "payload-classifications.json",
+                "", rawPayload, quotes));
+
+        var ambiguousOne = new com.eason.worldcup.model.MatchSchedule();
+        ambiguousOne.setMatchId("APP-AMBIG-1");
+        ambiguousOne.setMatchDate(java.time.LocalDate.parse("2026-01-05"));
+        ambiguousOne.setHomeTeamEn("Manchester City");
+        ambiguousOne.setAwayTeamEn("Chelsea");
+        ambiguousOne.setKickoffTime(java.time.LocalTime.of(17, 30));
+        var ambiguousTwo = new com.eason.worldcup.model.MatchSchedule();
+        ambiguousTwo.setMatchId("APP-AMBIG-2");
+        ambiguousTwo.setMatchDate(java.time.LocalDate.parse("2026-01-05"));
+        ambiguousTwo.setHomeTeamEn("Manchester City");
+        ambiguousTwo.setAwayTeamEn("Chelsea");
+        ambiguousTwo.setKickoffTime(java.time.LocalTime.of(17, 30));
+        var schedules = List.of(ambiguousOne, ambiguousTwo);
+
+        var service = new EuropeanOddsQuoteQueryService(archive());
+        var result = service.queryWithAssociations(new EuropeanOddsQuoteQuery(
+                null, null, "bookmaker:test", null, null, null, null, null, null), schedules);
+
+        assertEquals(5, result.size());
+        var byQuoteId = result.stream().collect(java.util.stream.Collectors.toMap(
+                row -> row.observation().quote().quoteId(), row -> row));
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.AMBIGUOUS,
+                byQuoteId.get("q-ambiguous").status());
+        assertEquals(2, byQuoteId.get("q-ambiguous").candidateMatchIds().size());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.NO_MATCH,
+                byQuoteId.get("q-no-match").status());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.INVALID_SOURCE_DATE,
+                byQuoteId.get("q-invalid").status());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.MISSING_SOURCE_EVENT,
+                byQuoteId.get("q-missing").status());
+        assertEquals(EuropeanOddsMatchAssociationProjection.Status.DUPLICATE_SOURCE_EVENT_ID,
+                byQuoteId.get("q-duplicate").status());
+        assertTrue(result.stream().allMatch(row ->
+                row.applicationMatchId().isBlank() && row.observation().quote().rawQuoteJson().equals("{}")));
     }
 
 }
