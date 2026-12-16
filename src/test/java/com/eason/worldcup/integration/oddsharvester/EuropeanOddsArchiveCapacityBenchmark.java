@@ -72,7 +72,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             int remainingBatches = batchCount - batchIndex;
             int quotesInBatch = (remaining + remainingBatches - 1) / remainingBatches;
             Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / retentionDays));
-             int matchIndex = batchIndex % 10;
+            int matchIndex = batchIndex % 10;
             List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, matchIndex, quotesInBatch, quoteSequence, capturedAt);
             archive.append(batch(batchIndex, matchIndex, capturedAt, quotes));
             quoteSequence += quotesInBatch;
@@ -147,10 +147,11 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     }
 
     private static EuropeanOddsImportBatch batch(
-            int index, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes) {
-        String rawPayload = "[{\"event_id\":\"SRC-CAPACITY\",\"league_name\":\"Premier League\","
+            int index, int matchIndex, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes) {
+        String matchDate = LocalDate.parse("2026-01-04").plusDays(matchIndex) + " 09:30:00 UTC";
+        String rawPayload = "[{\"event_id\":\"SRC-CAPACITY-" + matchIndex + "\",\"league_name\":\"Premier League\","
                 + "\"season\":\"2025-2026\",\"home_team\":\"Manchester City\","
-                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-04 09:30:00 UTC\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"" + matchDate + "\","
                 + "\"1x2_market\":[]}]";
         return new EuropeanOddsImportBatch("capacity-" + index, "OddsHarvester", "synthetic-capacity-v1",
                 capturedAt.plusSeconds(1), capturedAt, "synthetic-capacity-payload.json",
