@@ -57,8 +57,8 @@ public final class OddsHarvesterMatchMatcher {
 
     public ScheduleIndex indexSchedules(List<MatchSchedule> schedules) {
         Map<LocalDate, List<MatchSchedule>> byDate = new HashMap<>();
-        {
-            for (MatchSchedule schedule : schedules.onDate(sourceDate)) {
+        if (schedules != null) {
+            for (MatchSchedule schedule : schedules) {
                 if (schedule == null || schedule.getMatchDate() == null) continue;
                 byDate.computeIfAbsent(schedule.getMatchDate(), ignored -> new ArrayList<>()).add(schedule);
             }
@@ -118,8 +118,7 @@ public final class OddsHarvesterMatchMatcher {
         List<MatchSchedule> exactCandidates = new ArrayList<>();
         boolean kickoffTimeMismatch = false;
         boolean scheduleKickoffTimeMissing = false;
-        if (schedules != null) {
-            for (MatchSchedule schedule : schedules) {
+        for (MatchSchedule schedule : schedules.onDate(sourceDate)) {
                 if (schedule == null) continue;
                 if (sameTeam(home, schedule.getHomeTeamEn(), schedule.getHomeTeamCn())
                         && sameTeam(away, schedule.getAwayTeamEn(), schedule.getAwayTeamCn())) {
@@ -135,7 +134,6 @@ public final class OddsHarvesterMatchMatcher {
                     // when its application ID is missing or blank.
                     exactCandidates.add(schedule);
                 }
-            }
         }
         List<String> candidateIds = exactCandidates.stream()
                 .map(MatchSchedule::getMatchId)
