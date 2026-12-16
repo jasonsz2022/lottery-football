@@ -90,6 +90,24 @@ public final class EuropeanOddsQuoteQueryService {
     public List<Observation> query(
             EuropeanOddsQuoteQuery query,
             List<MatchSchedule> schedules) throws IOException {
+        return queryWithAssociations(query, schedules).stream()
+                .map(EuropeanOddsMatchAssociationProjection.AssociatedObservation::observation)
+                .toList();
+    }
+
+    /**
+     * Schedule-aware query that preserves the complete association classification
+     * for every returned quote. Callers can distinguish matched, unmatched,
+     * ambiguous, invalid-date, missing-event, and duplicate-event observations
+     * without rebuilding the projection themselves.
+     *
+     * Application-match filtering includes only MATCHED observations for the
+     * requested application ID. Other query dimensions remain available for
+     * retrieving and auditing unassociated observations.
+     */
+    public List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> queryWithAssociations(
+            EuropeanOddsQuoteQuery query,
+            List<MatchSchedule> schedules) throws IOException {
         Objects.requireNonNull(query, "query");
         List<EuropeanOddsImportBatch> batches = archive.readAll();
         List<Observation> observations = new ArrayList<>();
@@ -110,16 +128,18 @@ public final class EuropeanOddsQuoteQueryService {
         List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated =
                 associationProjection.projectByBatch(observations, sourceMatchesByBatch, schedules);
 
-        List<Observation> matches = new ArrayList<>();
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> matches = new ArrayList<>();
         for (var row : associated) {
             String applicationMatchId = row.status()
                     == EuropeanOddsMatchAssociationProjection.Status.MATCHED
                     ? row.applicationMatchId() : "";
             if (matches(query, row.observation().quote(), applicationMatchId)) {
-                matches.add(row.observation());
+                matches.add(row);
             }
         }
-        matches.sort(ORDER);
+        matches.sort(Comparator
+                .comparing((EuropeanOddsMatchAssociationProjection.AssociatedObservation row) ->
+                        row.observation(), ORDER));
         return List.copyOf(matches);
     }
 
