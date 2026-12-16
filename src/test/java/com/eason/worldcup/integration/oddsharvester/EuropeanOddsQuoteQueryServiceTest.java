@@ -217,13 +217,13 @@ class EuropeanOddsQuoteQueryServiceTest {
         Instant captured = Instant.parse("2026-01-04T18:00:00Z");
         var selected = quote("q-selected", "", "SRC-CONFLICT", "bookmaker:target",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
-                EuropeanOddsQuoteType.OPENING, null, captured);
+                EuropeanOddsQuoteType.OPENING, "2026-01-04T17:00:00Z", captured);
         var filteredOut = quote("q-filtered", "", "SRC-OTHER", "bookmaker:other",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
-                EuropeanOddsQuoteType.OPENING, null, captured);
+                EuropeanOddsQuoteType.OPENING, "2026-01-04T17:00:00Z", captured);
         var conflictInOtherBatch = quote("q-conflict", "", "SRC-CONFLICT", "bookmaker:other",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
-                EuropeanOddsQuoteType.OPENING, null, captured);
+                EuropeanOddsQuoteType.OPENING, "2026-01-04T17:00:00Z", captured);
 
         String firstPayload = "[{\"event_id\":\"SRC-CONFLICT\","
                 + "\"home_team\":\"Manchester City\",\"away_team\":\"Chelsea\","
