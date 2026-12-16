@@ -254,6 +254,20 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
+    void deduplicatesSameCompositeMatchIdentityWithReversedVenueAndScoreOrientation() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var reversed = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 1, 2, openings());
+
+        var result = analyzer.analyze(current(), List.of(original, reversed));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
+    @Test
     void deduplicatesSameCompositeMatchIdentityEvenWhenFixtureIdsDiffer() {
         var first = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
                 "A", "B", 2, 1, openings());
