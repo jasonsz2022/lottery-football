@@ -275,7 +275,42 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         if (!sameTeamOrientedResult) return false;
         Map<String, OpeningOdds> aOpenings = teamOrientedOpenings(a.bookmakerOpenings(), false);
         Map<String, OpeningOdds> bOpenings = teamOrientedOpenings(b.bookmakerOpenings(), reversedVenue);
-        return aOpenings != null && bOpenings != null && aOpenings.equals(bOpenings);
+        return openingMapsEquivalent(aOpenings, bOpenings);
+    }
+
+    /**
+     * Odds are decimal measurements: 2.0 and 2.00 represent the same price.
+     * BigDecimal.equals() also compares scale, so compare values numerically.
+     */
+    private static boolean openingMapsEquivalent(
+            Map<String, OpeningOdds> first, Map<String, OpeningOdds> second) {
+        if (first == null || second == null || !first.keySet().equals(second.keySet())) return false;
+        for (String bookmaker : first.keySet()) {
+            OpeningOdds a = first.get(bookmaker);
+            OpeningOdds b = second.get(bookmaker);
+            if (a == null || b == null) {
+                if (a != b) return false;
+                continue;
+            }
+            if (a.openingTimeVerified() != b.openingTimeVerified()
+                    || !oddsEquivalent(a.odds(), b.odds())) return false;
+        }
+        return true;
+    }
+
+    private static boolean oddsEquivalent(
+            Map<String, BigDecimal> first, Map<String, BigDecimal> second) {
+        if (first == null || second == null || !first.keySet().equals(second.keySet())) return false;
+        for (String outcome : first.keySet()) {
+            BigDecimal a = first.get(outcome);
+            BigDecimal b = second.get(outcome);
+            if (a == null || b == null) {
+                if (a != b) return false;
+            } else if (a.compareTo(b) != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Map<String, OpeningOdds> teamOrientedOpenings(
