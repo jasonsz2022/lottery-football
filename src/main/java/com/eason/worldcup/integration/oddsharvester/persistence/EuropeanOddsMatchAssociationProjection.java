@@ -154,13 +154,18 @@ public final class EuropeanOddsMatchAssociationProjection {
             List<MatchSchedule> schedules) {
         Objects.requireNonNull(observations, "observations");
         Map<String, List<EuropeanOddsMatch>> bySourceId = new HashMap<>();
+        Map<String, Map<String, List<EuropeanOddsMatch>>> eventsByBatch = new HashMap<>();
         if (sourceMatchesByBatch != null) {
-            for (List<EuropeanOddsMatch> batchMatches : sourceMatchesByBatch.values()) {
+            for (Map.Entry<String, List<EuropeanOddsMatch>> batchEntry : sourceMatchesByBatch.entrySet()) {
+                List<EuropeanOddsMatch> batchMatches = batchEntry.getValue();
                 if (batchMatches == null) continue;
+                Map<String, List<EuropeanOddsMatch>> eventsBySourceId = new HashMap<>();
                 for (EuropeanOddsMatch source : batchMatches) {
                     if (source == null || source.sourceMatchId() == null || source.sourceMatchId().isBlank()) continue;
                     bySourceId.computeIfAbsent(source.sourceMatchId(), ignored -> new ArrayList<>()).add(source);
+                    eventsBySourceId.computeIfAbsent(source.sourceMatchId(), ignored -> new ArrayList<>()).add(source);
                 }
+                eventsByBatch.put(batchEntry.getKey(), eventsBySourceId);
             }
         }
 
@@ -171,6 +176,10 @@ public final class EuropeanOddsMatchAssociationProjection {
             identitiesBySourceId.put(sourceId, identities);
         });
 
+        // A source ID with one consistent fixture identity has the same
+        // schedule association in every batch. Cache that expensive match once
+        // and reuse it for every quote observation for the fixture.
+        Map<String, OddsHarvesterMatchMatcher.Result> matchResultsBySourceId = new HashMap<>();
         List<AssociatedObservation> result = new ArrayList<>(observations.size());
         for (var observation : observations) {
             String sourceId = observation.quote().sourceMatchId();
@@ -181,13 +190,9 @@ public final class EuropeanOddsMatchAssociationProjection {
                 continue;
             }
 
-            List<EuropeanOddsMatch> batchMatches = sourceMatchesByBatch == null
-                    ? List.of()
-                    : sourceMatchesByBatch.getOrDefault(observation.batchId(), List.of());
-            List<EuropeanOddsMatch> matchingBatchEvents = batchMatches == null ? List.of()
-                    : batchMatches.stream()
-                    .filter(source -> source != null && sourceId.equals(source.sourceMatchId()))
-                    .toList();
+            Map<String, List<EuropeanOddsMatch>> batchEvents = eventsByBatch.get(observation.batchId());
+            List<EuropeanOddsMatch> matchingBatchEvents = batchEvents == null
+                    ? List.of() : batchEvents.getOrDefault(sourceId, List.of());
 
             if (matchingBatchEvents.isEmpty()) {
                 result.add(classify(observation, Status.MISSING_SOURCE_EVENT, "",
@@ -198,7 +203,9 @@ public final class EuropeanOddsMatchAssociationProjection {
                 result.add(classify(observation, Status.DUPLICATE_SOURCE_EVENT_ID, "",
                         List.of(), "SOURCE_EVENT_ID_IS_NOT_UNIQUE_WITHIN_BATCH"));
             } else {
-                result.add(match(observation, matchingBatchEvents.get(0), schedules));
+                OddsHarvesterMatchMatcher.Result matchResult = matchResultsBySourceId.computeIfAbsent(
+                        sourceId, ignored -> matcher.match(matchingBatchEvents.get(0), schedules));
+                result.add(classify(observation, matchResult));
             }
         }
         return List.copyOf(result);
@@ -208,7 +215,12 @@ public final class EuropeanOddsMatchAssociationProjection {
             EuropeanOddsQuoteQueryService.Observation observation,
             EuropeanOddsMatch source,
             List<MatchSchedule> schedules) {
-        OddsHarvesterMatchMatcher.Result match = matcher.match(source, schedules);
+        return classify(observation, matcher.match(source, schedules));
+    }
+
+    private static AssociatedObservation classify(
+            EuropeanOddsQuoteQueryService.Observation observation,
+            OddsHarvesterMatchMatcher.Result match) {
         Status status = switch (match.status()) {
             case MATCHED -> Status.MATCHED;
             case NO_MATCH -> Status.NO_MATCH;
