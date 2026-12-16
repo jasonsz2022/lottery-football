@@ -22,6 +22,11 @@ class EuropeanOddsArchiveCapacityPlanTest {
     }
 
     @Test
+    void runsTheBenchmarkEndToEndAgainstAnIsolatedShortSyntheticArchive() throws Exception {
+        EuropeanOddsArchiveCapacityBenchmark.main(new String[]{"1", "100", "2"});
+    }
+
+    @Test
     void keepsBaselineAndStressScenariosWithinExplicitSupportedInputs() {
         assertTrue(java.util.List.of(1, 4, 24).contains(4));
         assertTrue(java.util.List.of(100, 200, 400).contains(200));
