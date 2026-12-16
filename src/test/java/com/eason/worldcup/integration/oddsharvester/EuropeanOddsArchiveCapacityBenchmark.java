@@ -72,8 +72,9 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             int remainingBatches = batchCount - batchIndex;
             int quotesInBatch = (remaining + remainingBatches - 1) / remainingBatches;
             Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / retentionDays));
-            List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, quotesInBatch, quoteSequence, capturedAt);
-            archive.append(batch(batchIndex, capturedAt, quotes));
+             int matchIndex = batchIndex % 10;
+            List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, matchIndex, quotesInBatch, quoteSequence, capturedAt);
+            archive.append(batch(batchIndex, matchIndex, capturedAt, quotes));
             quoteSequence += quotesInBatch;
             remaining -= quotesInBatch;
         }
@@ -84,22 +85,27 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long readNanos = System.nanoTime() - readStart;
 
         EuropeanOddsQuoteQueryService queryService = new EuropeanOddsQuoteQueryService(archive, mapper);
-        long matchQueryNanos = timed(() -> queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY")));
+        long matchQueryNanos = timed(() -> queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY-0")));
         long bookmakerQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, "bookmaker:capacity-0", null, null, null, null, null, null)));
         long timeRangeQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, null, null, null, null, null,
                 BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount))));
-        long fullQueryNanos = timed(() -> queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY")));
+        long fullQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
+                null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null)));
 
-        MatchSchedule schedule = new MatchSchedule();
-        schedule.setMatchId("APP-CAPACITY");
-        schedule.setMatchDate(LocalDate.parse("2026-01-04"));
-        schedule.setHomeTeamEn("Manchester City");
-        schedule.setAwayTeamEn("Chelsea");
-        schedule.setKickoffTime(LocalTime.of(17, 30));
+        List<MatchSchedule> schedules = new ArrayList<>();
+        for (int matchIndex = 0; matchIndex < 10; matchIndex++) {
+            MatchSchedule schedule = new MatchSchedule();
+            schedule.setMatchId("APP-CAPACITY-" + matchIndex);
+            schedule.setMatchDate(LocalDate.parse("2026-01-04").plusDays(matchIndex));
+            schedule.setHomeTeamEn("Manchester City");
+            schedule.setAwayTeamEn("Chelsea");
+            schedule.setKickoffTime(LocalTime.of(17, 30));
+            schedules.add(schedule);
+        }
         long associationQueryNanos = timed(() -> queryService.queryWithAssociations(
-                EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY"), List.of(schedule)));
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY-0"), schedules));
 
         long archiveBytes = 0L;
         long jsonFiles = 0L;
@@ -124,7 +130,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     }
 
     private static List<EuropeanOddsQuoteRecord> quotes(
-            int batchIndex, int count, long globalOffset, Instant capturedAt) {
+            int batchIndex, int matchIndex, int count, long globalOffset, Instant capturedAt) {
         List<EuropeanOddsQuoteRecord> result = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             long sequence = globalOffset + i;
@@ -132,7 +138,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             var bookmaker = new EuropeanBookmakerIdentity(bookmakerId, bookmakerId, bookmakerId, "", "capacity-v1");
             var timestamp = new EuropeanOddsTimestampParser(Set.of("UTC"))
                     .parse(BASE_SOURCE.plusSeconds(sequence).toString(), "UTC");
-            result.add(new EuropeanOddsQuoteRecord("q-" + batchIndex + "-" + i, "APP-CAPACITY", "SRC-CAPACITY",
+            result.add(new EuropeanOddsQuoteRecord("q-" + batchIndex + "-" + i, "APP-CAPACITY-" + matchIndex, "SRC-CAPACITY-" + matchIndex,
                     bookmaker, "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
                     EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), timestamp, capturedAt,
                     "synthetic-capacity-payload.json", "{\"synthetic\":true}"));
