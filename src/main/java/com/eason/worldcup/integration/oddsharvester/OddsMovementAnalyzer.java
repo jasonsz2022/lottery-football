@@ -128,7 +128,9 @@ public final class OddsMovementAnalyzer {
         long booksAtOrBeforeSecondOpening = secondOpeningAt == null ? 0
                 : orderedQualifiedBooks.stream()
                         .filter(book -> !book.actualOpeningAt().isAfter(secondOpeningAt)).count();
-        if (booksAtOrBeforeSecondOpening > 2) {
+        boolean earliestTwoShareOpeningTime = openers.size() == 2
+                && openers.get(0).actualOpeningAt().equals(openers.get(1).actualOpeningAt());
+        if (earliestTwoShareOpeningTime || booksAtOrBeforeSecondOpening > 2) {
             return result(Status.DIRECTION_UNRESOLVED, null, evaluated, List.of(), Map.of(),
                     "TIED_OPENING_TIME_AT_SECOND_QUALIFIED_OPENER");
         }
