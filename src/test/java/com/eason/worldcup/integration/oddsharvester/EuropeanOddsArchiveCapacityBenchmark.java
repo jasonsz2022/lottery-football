@@ -121,7 +121,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             var bookmaker = new EuropeanBookmakerIdentity(bookmakerId, bookmakerId, bookmakerId, "", "capacity-v1");
             var timestamp = new EuropeanOddsTimestampParser(Set.of("UTC"))
                     .parse(BASE_SOURCE.plusSeconds(sequence).toString(), "UTC");
-            result.add(new EuropeanOddsQuoteRecord("q-" + batchIndex + "-" + i, "", "SRC-CAPACITY",
+            result.add(new EuropeanOddsQuoteRecord("q-" + batchIndex + "-" + i, "APP-CAPACITY", "SRC-CAPACITY",
                     bookmaker, "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
                     EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), timestamp, capturedAt,
                     "synthetic-capacity-payload.json", "{\"synthetic\":true}"));
