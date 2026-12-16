@@ -276,7 +276,9 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var samePricesDifferentScale = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
                 "A", "B", 2, 1, asymmetricOpenings("2.00", "4.000", "3.000"));
 
-        var result = analyzer.analyze(current(), List.of(original, samePricesDifferentScale));
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, samePricesDifferentScale));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
