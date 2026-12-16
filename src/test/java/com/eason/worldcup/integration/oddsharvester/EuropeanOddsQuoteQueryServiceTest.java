@@ -232,16 +232,16 @@ class EuropeanOddsQuoteQueryServiceTest {
                         OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "1",
                         EuropeanOddsQuoteType.CURRENT, null, captured));
         String rawPayload = "["
-                + "{\\"event_id\\":\\"SRC-AMBIG\\",\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-05 17:30:00 UTC\\"},"
-                + "{\\"event_id\\":\\"SRC-NONE\\",\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-06 17:30:00 UTC\\"},"
-                + "{\\"event_id\\":\\"SRC-INVALID\\",\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"not-a-date\\"},"
-                + "{\\"event_id\\":\\"SRC-DUP\\",\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\"},"
-                + "{\\"event_id\\":\\"SRC-DUP\\",\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\",\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\"}"
+                + "{\"event_id\":\"SRC-AMBIG\",\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-05 17:30:00 UTC\"},"
+                + "{\"event_id\":\"SRC-NONE\",\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-06 17:30:00 UTC\"},"
+                + "{\"event_id\":\"SRC-INVALID\",\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"not-a-date\"},"
+                + "{\"event_id\":\"SRC-DUP\",\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-04 17:30:00 UTC\"},"
+                + "{\"event_id\":\"SRC-DUP\",\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-04 17:30:00 UTC\"}"
                 + "]";
         archive().append(new EuropeanOddsImportBatch("batch-classifications", "OddsHarvester",
                 "test-version", captured.plusSeconds(1), captured, "payload-classifications.json",
