@@ -152,6 +152,28 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
+    void rejectsTieBetweenExactlyTwoEarliestQualifiedOpeners() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        for (int i = 0; i < books.size(); i++) {
+            var book = books.get(i);
+            Instant opening = switch (i) {
+                case 0, 1 -> Instant.parse("2026-01-01T00:00:00Z");
+                case 2 -> Instant.parse("2026-01-01T00:01:00Z");
+                default -> Instant.parse("2026-01-01T00:02:00Z");
+            };
+            books.set(i, new OddsMovementAnalyzer.BookmakerSeries(book.bookmaker(), true,
+                    opening, book.openingOdds(), book.observations()));
+        }
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, result.status());
+        assertEquals("TIED_OPENING_TIME_AT_SECOND_QUALIFIED_OPENER", result.reason());
+        assertTrue(result.earliestTwo().isEmpty());
+        assertNull(result.direction());
+    }
+
+    @Test
     void deduplicatesCaptureTimesAndExcludesPreOpeningAndUntimestampedNodes() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 7, true));
         for (int i = 0; i < books.size(); i++) {
