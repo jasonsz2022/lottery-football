@@ -14,7 +14,9 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -34,6 +36,35 @@ public final class OddsHarvesterMatchMatcher {
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
 
     private final ZoneId scheduleZone;
+
+    /**
+     * Immutable date index for reusing one schedule scan across many source fixtures.
+     * The original schedule objects and their order are preserved within each date.
+     */
+    public static final class ScheduleIndex {
+        private final Map<LocalDate, List<MatchSchedule>> byDate;
+
+        private ScheduleIndex(Map<LocalDate, List<MatchSchedule>> byDate) {
+            Map<LocalDate, List<MatchSchedule>> copy = new HashMap<>();
+            byDate.forEach((date, matches) -> copy.put(date, List.copyOf(matches)));
+            this.byDate = Map.copyOf(copy);
+        }
+
+        private List<MatchSchedule> onDate(LocalDate date) {
+            return byDate.getOrDefault(date, List.of());
+        }
+    }
+
+    public ScheduleIndex indexSchedules(List<MatchSchedule> schedules) {
+        Map<LocalDate, List<MatchSchedule>> byDate = new HashMap<>();
+        {
+            for (MatchSchedule schedule : schedules.onDate(sourceDate)) {
+                if (schedule == null || schedule.getMatchDate() == null) continue;
+                byDate.computeIfAbsent(schedule.getMatchDate(), ignored -> new ArrayList<>()).add(schedule);
+            }
+        }
+        return new ScheduleIndex(byDate);
+    }
 
     public OddsHarvesterMatchMatcher() {
         this(ZoneId.of("Asia/Shanghai"));
@@ -57,9 +88,14 @@ public final class OddsHarvesterMatchMatcher {
     }
 
     public Result match(EuropeanOddsMatch source, List<MatchSchedule> schedules) {
+        return match(source, indexSchedules(schedules));
+    }
+
+    public Result match(EuropeanOddsMatch source, ScheduleIndex schedules) {
         if (source == null) {
             throw new IllegalArgumentException("source match must not be null");
         }
+        Objects.requireNonNull(schedules, "schedules");
         LocalDateTime sourceKickoff = parseKickoffDateTime(source.kickoffRaw());
         LocalDate sourceDate = sourceKickoff == null ? parseDateOnly(source.kickoffRaw())
                 : sourceKickoff.toLocalDate();
@@ -84,10 +120,7 @@ public final class OddsHarvesterMatchMatcher {
         boolean scheduleKickoffTimeMissing = false;
         if (schedules != null) {
             for (MatchSchedule schedule : schedules) {
-                if (schedule == null || schedule.getMatchDate() == null
-                        || !sourceDate.equals(schedule.getMatchDate())) {
-                    continue;
-                }
+                if (schedule == null) continue;
                 if (sameTeam(home, schedule.getHomeTeamEn(), schedule.getHomeTeamCn())
                         && sameTeam(away, schedule.getAwayTeamEn(), schedule.getAwayTeamCn())) {
                     if (schedule.getKickoffTime() == null) {
