@@ -1,0 +1,171 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.eason.worldcup.integration.oddsharvester.model.*;
+import com.eason.worldcup.integration.oddsharvester.persistence.*;
+import com.eason.worldcup.model.MatchSchedule;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Opt-in, offline five-year archive benchmark.
+ *
+ * Run from the repository root after test compilation:
+ *   java -cp "target/test-classes;target/classes;<dependency classpath>" \
+ *     com.eason.worldcup.integration.oddsharvester.EuropeanOddsArchiveCapacityBenchmark 4 200
+ *
+ * Arguments are batches per day (1, 4, or 24) and quotes per day (100, 200, or 400).
+ * All files are written beneath a fresh temporary directory and deleted on exit.
+ * No live OddsHarvester calls or production paths are used.
+ */
+public final class EuropeanOddsArchiveCapacityBenchmark {
+    private static final int RETENTION_DAYS = 1_827;
+    private static final Instant BASE_CAPTURE = Instant.parse("2026-01-04T18:00:00Z");
+    private static final Instant BASE_SOURCE = Instant.parse("2026-01-04T09:30:00Z");
+
+    private EuropeanOddsArchiveCapacityBenchmark() {}
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 2) {
+            throw new IllegalArgumentException("Usage: EuropeanOddsArchiveCapacityBenchmark <batchesPerDay:1|4|24> <quotesPerDay:100|200|400>");
+        }
+        int batchesPerDay = Integer.parseInt(args[0]);
+        int quotesPerDay = Integer.parseInt(args[1]);
+        if (!List.of(1, 4, 24).contains(batchesPerDay)
+                || !List.of(100, 200, 400).contains(quotesPerDay)) {
+            throw new IllegalArgumentException("Unsupported scenario; batches/day must be 1, 4, or 24 and quotes/day 100, 200, or 400");
+        }
+
+        int batchCount = Math.multiplyExact(RETENTION_DAYS, batchesPerDay);
+        int quoteCount = Math.multiplyExact(RETENTION_DAYS, quotesPerDay);
+        Path root = Files.createTempDirectory("oddsharvester-five-year-capacity-");
+        try {
+            run(root, batchCount, quoteCount);
+        } finally {
+            deleteTree(root);
+        }
+    }
+
+    private static void run(Path root, int batchCount, int quoteCount) throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        EuropeanOddsBatchArchive archive = new EuropeanOddsBatchArchive(mapper, root);
+        long heapBefore = usedHeap();
+        long appendStart = System.nanoTime();
+        int remaining = quoteCount;
+        for (int batchIndex = 0; batchIndex < batchCount; batchIndex++) {
+            int remainingBatches = batchCount - batchIndex;
+            int quotesInBatch = (remaining + remainingBatches - 1) / remainingBatches;
+            Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / RETENTION_DAYS));
+            List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, quotesInBatch, batchIndex * 1_000_000L, capturedAt);
+            archive.append(batch(batchIndex, capturedAt, quotes));
+            remaining -= quotesInBatch;
+        }
+        long appendNanos = System.nanoTime() - appendStart;
+
+        long readStart = System.nanoTime();
+        List<EuropeanOddsImportBatch> restored = archive.readAll();
+        long readNanos = System.nanoTime() - readStart;
+
+        EuropeanOddsQuoteQueryService queryService = new EuropeanOddsQuoteQueryService(archive, mapper);
+        long matchQueryNanos = timed(() -> queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY")));
+        long bookmakerQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
+                null, null, "bookmaker:capacity-0", null, null, null, null, null, null)));
+        long timeRangeQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
+                null, null, null, null, null, null, null,
+                BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount))));
+        long fullQueryNanos = timed(() -> queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY")));
+
+        MatchSchedule schedule = new MatchSchedule();
+        schedule.setMatchId("APP-CAPACITY");
+        schedule.setMatchDate(LocalDate.parse("2026-01-04"));
+        schedule.setHomeTeamEn("Manchester City");
+        schedule.setAwayTeamEn("Chelsea");
+        schedule.setKickoffTime(LocalTime.of(17, 30));
+        long associationQueryNanos = timed(() -> queryService.queryWithAssociations(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY"), List.of(schedule)));
+
+        long archiveBytes;
+        long jsonFiles;
+        try (var paths = Files.list(root)) {
+            List<Path> files = paths.filter(path -> path.getFileName().toString().endsWith(".json")).toList();
+            jsonFiles = files.size();
+            archiveBytes = 0L;
+            for (Path file : files) archiveBytes += Files.size(file);
+        }
+        System.out.printf("retentionDays=%d batches=%d quotes=%d jsonFiles=%d archiveBytes=%d%n",
+                RETENTION_DAYS, batchCount, quoteCount, jsonFiles, archiveBytes);
+        System.out.printf("appendMs=%.3f readAllMs=%.3f matchQueryMs=%.3f bookmakerQueryMs=%.3f timeRangeQueryMs=%.3f fullQueryMs=%.3f associationQueryMs=%.3f%n",
+                millis(appendNanos), millis(readNanos), millis(matchQueryNanos), millis(bookmakerQueryNanos),
+                millis(timeRangeQueryNanos), millis(fullQueryNanos), millis(associationQueryNanos));
+        System.out.printf("restoredBatches=%d heapDeltaBytes=%d%n", restored.size(), usedHeap() - heapBefore);
+        if (restored.size() != batchCount || jsonFiles != batchCount) {
+            throw new AssertionError("Archive count mismatch: expected " + batchCount + ", restored="
+                    + restored.size() + ", files=" + jsonFiles);
+        }
+    }
+
+    private static List<EuropeanOddsQuoteRecord> quotes(
+            int batchIndex, int count, long globalOffset, Instant capturedAt) {
+        List<EuropeanOddsQuoteRecord> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            long sequence = globalOffset + i;
+            String bookmakerId = "bookmaker:capacity-" + (sequence % 4);
+            var bookmaker = new EuropeanBookmakerIdentity(bookmakerId, bookmakerId, bookmakerId, "", "capacity-v1");
+            var timestamp = new EuropeanOddsTimestampParser(Set.of("UTC"))
+                    .parse(BASE_SOURCE.plusSeconds(sequence).toString(), "UTC");
+            result.add(new EuropeanOddsQuoteRecord("q-" + batchIndex + "-" + i, "", "SRC-CAPACITY",
+                    bookmaker, "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
+                    EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), timestamp, capturedAt,
+                    "synthetic-capacity-payload.json", "{\"synthetic\":true}"));
+        }
+        return result;
+    }
+
+    private static EuropeanOddsImportBatch batch(
+            int index, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes) {
+        String rawPayload = "[{\"event_id\":\"SRC-CAPACITY\",\"league_name\":\"Premier League\","
+                + "\"season\":\"2025-2026\",\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\",\"match_date\":\"2026-01-04 09:30:00 UTC\","
+                + "\"1x2_market\":[]}]";
+        return new EuropeanOddsImportBatch("capacity-" + index, "OddsHarvester", "synthetic-capacity-v1",
+                capturedAt.plusSeconds(1), capturedAt, "synthetic-capacity-payload.json",
+                "", rawPayload, quotes);
+    }
+
+    private static long timed(ThrowingRunnable action) throws Exception {
+        long start = System.nanoTime();
+        action.run();
+        return System.nanoTime() - start;
+    }
+
+    private static long usedHeap() {
+        Runtime runtime = Runtime.getRuntime();
+        return runtime.totalMemory() - runtime.freeMemory();
+    }
+
+    private static double millis(long nanos) {
+        return nanos / 1_000_000.0;
+    }
+
+    private static void deleteTree(Path root) throws Exception {
+        if (!Files.exists(root)) return;
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+}
