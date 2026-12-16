@@ -260,7 +260,9 @@ class HeadToHeadOpeningOddsAnalyzerTest {
         var reversed = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
                 "B", "A", 1, 2, asymmetricOpenings("3.0", "4.0", "2.0"));
 
-        var result = analyzer.analyze(current(), List.of(original, reversed));
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, reversed));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
