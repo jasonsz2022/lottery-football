@@ -60,12 +60,14 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long heapBefore = usedHeap();
         long appendStart = System.nanoTime();
         int remaining = quoteCount;
+        long quoteSequence = 0L;
         for (int batchIndex = 0; batchIndex < batchCount; batchIndex++) {
             int remainingBatches = batchCount - batchIndex;
             int quotesInBatch = (remaining + remainingBatches - 1) / remainingBatches;
             Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / RETENTION_DAYS));
-            List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, quotesInBatch, batchIndex * 1_000_000L, capturedAt);
+            List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, quotesInBatch, quoteSequence, capturedAt);
             archive.append(batch(batchIndex, capturedAt, quotes));
+            quoteSequence += quotesInBatch;
             remaining -= quotesInBatch;
         }
         long appendNanos = System.nanoTime() - appendStart;
