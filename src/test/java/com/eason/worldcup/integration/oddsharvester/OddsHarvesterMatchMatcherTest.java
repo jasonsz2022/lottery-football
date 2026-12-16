@@ -102,6 +102,36 @@ class OddsHarvesterMatchMatcherTest {
     }
 
     @Test
+    void treatsExactScheduleWithoutApplicationIdAsAmbiguousAlongsideValidCandidate() {
+        MatchSchedule identified = schedule("APP-IDENTIFIED", "2026-01-04",
+                "Manchester City", "Chelsea");
+        MatchSchedule missingId = schedule(null, "2026-01-04",
+                "Manchester City", "Chelsea");
+
+        var result = matcher.match(source("src-missing-id-candidate", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"), List.of(identified, missingId));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.AMBIGUOUS, result.status());
+        assertNull(result.applicationMatchId());
+        assertEquals(List.of("APP-IDENTIFIED"), result.candidateMatchIds());
+        assertEquals("MULTIPLE_SCHEDULES_MATCH_EXACT_DATE_AND_TEAMS", result.reason());
+    }
+
+    @Test
+    void doesNotMatchUniqueExactScheduleWhenApplicationIdIsMissing() {
+        MatchSchedule missingId = schedule(" ", "2026-01-04",
+                "Manchester City", "Chelsea");
+
+        var result = matcher.match(source("src-only-missing-id", "2026-01-04 17:30:00 UTC",
+                "Manchester City", "Chelsea"), List.of(missingId));
+
+        assertEquals(OddsHarvesterMatchMatcher.Status.NO_MATCH, result.status());
+        assertNull(result.applicationMatchId());
+        assertTrue(result.candidateMatchIds().isEmpty());
+        assertEquals("EXACT_SCHEDULE_MATCH_MISSING_APPLICATION_ID", result.reason());
+    }
+
+    @Test
     void treatsSameTeamsAndDateAcrossDifferentCompetitionsAsAmbiguous() {
         MatchSchedule league = schedule("APP-LEAGUE", "2026-01-04",
                 "Manchester City", "Chelsea");
