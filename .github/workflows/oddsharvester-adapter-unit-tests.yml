@@ -1,4 +1,5 @@
 # SQLite derived-index and composite-ordering experiments: offline adapter regression only.
+# Source-index replacement experiment CI trigger alignment.
 name: OddsHarvester adapter and data foundation tests (offline fixtures)
 
 on:

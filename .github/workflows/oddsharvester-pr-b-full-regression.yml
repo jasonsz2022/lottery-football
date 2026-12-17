@@ -1,3 +1,4 @@
+# Source-index replacement experiment CI trigger alignment.
 name: OddsHarvester PR B full Maven regression
 
 on:
