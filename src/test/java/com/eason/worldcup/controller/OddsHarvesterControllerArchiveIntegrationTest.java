@@ -126,15 +126,15 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .build();
 
-        String request = "{\\"current\\":{" 
-                + "\\"fixtureId\\":\\"current-event\\",\\"competitionId\\":\\"league-1\\","
-                + "\\"date\\":\\"2026-01-04\\",\\"homeTeamId\\":\\"team-a\\","
-                + "\\"awayTeamId\\":\\"team-b\\",\\"homeScore\\":null,\\"awayScore\\":null,"
-                + "\\"bookmakerOpenings\\":{}},\\"verifiedHistory\\":[{"
-                + "\\"fixtureId\\":\\"history-event\\",\\"competitionId\\":\\"league-1\\","
-                + "\\"date\\":\\"2025-06-04\\",\\"homeTeamId\\":\\"team-a\\","
-                + "\\"awayTeamId\\":\\"team-b\\",\\"homeScore\\":2,\\"awayScore\\":0,"
-                + "\\"bookmakerOpenings\\":{}}]}";
+        String request = "{\"current\":{" 
+                + "\"fixtureId\":\"current-event\",\"competitionId\":\"league-1\","
+                + "\"date\":\"2026-01-04\",\"homeTeamId\":\"team-a\","
+                + "\"awayTeamId\":\"team-b\",\"homeScore\":null,\"awayScore\":null,"
+                + "\"bookmakerOpenings\":{}},\"verifiedHistory\":[{"
+                + "\"fixtureId\":\"history-event\",\"competitionId\":\"league-1\","
+                + "\"date\":\"2025-06-04\",\"homeTeamId\":\"team-a\","
+                + "\"awayTeamId\":\"team-b\",\"homeScore\":2,\"awayScore\":0,"
+                + "\"bookmakerOpenings\":{}}]}";
 
         h2hMvc.perform(post(BASE + "/analysis/head-to-head")
                         .contentType(MediaType.APPLICATION_JSON).content(request))
@@ -202,7 +202,7 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                         bookmaker, "1x2_market", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME,
                         "", outcomes[i], EuropeanOddsQuoteType.OPENING, odds[i],
                         timestamps.parse(sourceTime.toString(), "UTC"), capturedAt,
-                        batchId + ".json", "{\\"odds\\":\\"" + odds[i].toPlainString() + "\\"}"));
+                        batchId + ".json", "{\"odds\":\"" + odds[i].toPlainString() + "\"}"));
             }
         }
         return new EuropeanOddsImportBatch(batchId, "OddsHarvester", "integration-test",
