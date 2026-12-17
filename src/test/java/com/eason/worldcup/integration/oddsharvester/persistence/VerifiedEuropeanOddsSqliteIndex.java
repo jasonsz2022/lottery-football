@@ -35,12 +35,12 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         Files.deleteIfExists(building);
         Class.forName("org.sqlite.JDBC");
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + building)) {
-            connection.setAutoCommit(false);
             try (Statement pragma = connection.createStatement()) {
                 pragma.execute("PRAGMA journal_mode=DELETE");
                 pragma.execute("PRAGMA synchronous=FULL");
                 pragma.execute("PRAGMA foreign_keys=ON");
             }
+            connection.setAutoCommit(false);
             createSchema(connection);
             OddsHarvesterJsonAdapter adapter = new OddsHarvesterJsonAdapter(mapper);
             try (PreparedStatement batchInsert = connection.prepareStatement(
