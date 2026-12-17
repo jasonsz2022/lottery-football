@@ -1,0 +1,209 @@
+package com.eason.worldcup.integration.oddsharvester.persistence;
+
+import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsImportBatch;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteRecord;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.sql.*;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * Test-only prototype: validates the complete immutable JSON archive before
+ * building a disposable SQLite quote index. It is not wired into production.
+ */
+public final class VerifiedEuropeanOddsSqliteIndex {
+    private final Path archiveDirectory;
+    private final Path database;
+    private final ObjectMapper mapper;
+
+    public VerifiedEuropeanOddsSqliteIndex(Path archiveDirectory, Path database, ObjectMapper mapper) {
+        this.archiveDirectory = archiveDirectory.toAbsolutePath().normalize();
+        this.database = database.toAbsolutePath().normalize();
+        this.mapper = Objects.requireNonNull(mapper).copy().findAndRegisterModules();
+    }
+
+    /** Full cold verification: model/SHA-256 checks, raw JSON shape and full adapter parse. */
+    public void buildFromFullyVerifiedArchive() throws Exception {
+        Files.createDirectories(database.getParent());
+        List<Path> files = jsonFiles();
+        Path building = database.resolveSibling(database.getFileName() + ".building");
+        Files.deleteIfExists(building);
+        Class.forName("org.sqlite.JDBC");
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + building)) {
+            connection.setAutoCommit(false);
+            try (Statement pragma = connection.createStatement()) {
+                pragma.execute("PRAGMA journal_mode=DELETE");
+                pragma.execute("PRAGMA synchronous=FULL");
+                pragma.execute("PRAGMA foreign_keys=ON");
+            }
+            createSchema(connection);
+            OddsHarvesterJsonAdapter adapter = new OddsHarvesterJsonAdapter(mapper);
+            try (PreparedStatement batchInsert = connection.prepareStatement(
+                         "INSERT INTO batches(batch_id,file_name,file_size,modified_millis,file_sha256,payload_sha256) VALUES(?,?,?,?,?,?)");
+                 PreparedStatement quoteInsert = connection.prepareStatement(
+                         "INSERT INTO quotes(batch_id,quote_id,application_match_id,source_match_id,bookmaker_id,market_type,period,outcome_key,quote_type,normalized_source_time,captured_at,quote_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+                 PreparedStatement fixtureInsert = connection.prepareStatement(
+                         "INSERT INTO source_fixtures(batch_id,source_match_id,fixture_json) VALUES(?,?,?)")) {
+                for (Path file : files) {
+                    byte[] bytes = Files.readAllBytes(file);
+                    EuropeanOddsImportBatch batch = mapper.readValue(bytes, EuropeanOddsImportBatch.class);
+                    String expectedId = file.getFileName().toString().replaceFirst("\\.json$", "");
+                    if (!expectedId.equals(batch.batchId())) throw new IOException("Batch filename/id mismatch: " + file);
+                    if (batch.rawPayloadJson().isBlank()) throw new IOException("Raw payload missing: " + batch.batchId());
+                    var root = mapper.readTree(batch.rawPayloadJson());
+                    var fixtures = adapter.parse(root); // validates every top-level row and fully parses all fixtures
+                    long modified = Files.getLastModifiedTime(file).toMillis();
+                    batchInsert.setString(1, batch.batchId());
+                    batchInsert.setString(2, file.getFileName().toString());
+                    batchInsert.setLong(3, bytes.length);
+                    batchInsert.setLong(4, modified);
+                    batchInsert.setString(5, sha256(bytes));
+                    batchInsert.setString(6, batch.sourcePayloadSha256());
+                    batchInsert.addBatch();
+                    for (var fixture : fixtures) {
+                        fixtureInsert.setString(1, batch.batchId());
+                        fixtureInsert.setString(2, fixture.sourceMatchId());
+                        fixtureInsert.setString(3, mapper.writeValueAsString(fixture));
+                        fixtureInsert.addBatch();
+                    }
+                    for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
+                        quoteInsert.setString(1, batch.batchId());
+                        quoteInsert.setString(2, quote.quoteId());
+                        quoteInsert.setString(3, quote.applicationMatchId());
+                        quoteInsert.setString(4, quote.sourceMatchId());
+                        quoteInsert.setString(5, quote.bookmaker().bookmakerId());
+                        quoteInsert.setString(6, quote.marketType().name());
+                        quoteInsert.setString(7, quote.period().name());
+                        quoteInsert.setString(8, quote.outcomeKey());
+                        quoteInsert.setString(9, quote.quoteType().name());
+                        var timestamp = quote.sourceTimestamp();
+                        quoteInsert.setString(10, timestamp != null && timestamp.isUsableForChronologicalAnalysis()
+                                ? timestamp.normalizedInstant().toString() : null);
+                        quoteInsert.setString(11, quote.capturedAt().toString());
+                        quoteInsert.setString(12, mapper.writeValueAsString(quote));
+                        quoteInsert.addBatch();
+                    }
+                }
+                batchInsert.executeBatch();
+                quoteInsert.executeBatch();
+                fixtureInsert.executeBatch();
+            }
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('schema_version','1')");
+                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('validation_mode','FULL_ARCHIVE_SHA256_AND_PAYLOAD_PARSE')");
+                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('batch_count',(SELECT COUNT(*) FROM batches))");
+                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('quote_count',(SELECT COUNT(*) FROM quotes))");
+                statement.executeUpdate("CREATE INDEX idx_quotes_source ON quotes(source_match_id)");
+                statement.executeUpdate("CREATE INDEX idx_quotes_bookmaker_time ON quotes(bookmaker_id,normalized_source_time)");
+                statement.executeUpdate("CREATE INDEX idx_quotes_market_dims ON quotes(market_type,period,outcome_key,quote_type)");
+                statement.executeUpdate("CREATE INDEX idx_quotes_batch_source ON quotes(batch_id,source_match_id)");
+                statement.executeUpdate("CREATE INDEX idx_fixtures_source ON source_fixtures(source_match_id)");
+            }
+            connection.commit();
+        } catch (Exception failure) {
+            Files.deleteIfExists(building);
+            throw failure;
+        }
+        try {
+            Files.move(building, database, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.deleteIfExists(building);
+            throw new IOException("Atomic publication of the derived index is required", unsupported);
+        }
+    }
+
+    /** Fast quote candidate lookup. Association projection remains outside this prototype. */
+    public List<EuropeanOddsQuoteQueryService.Observation> query(EuropeanOddsQuoteQuery query) throws Exception {
+        Objects.requireNonNull(query);
+        assertArchiveManifestUnchanged();
+        List<String> clauses = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        add(clauses, parameters, "application_match_id", query.applicationMatchId());
+        add(clauses, parameters, "source_match_id", query.sourceMatchId());
+        add(clauses, parameters, "bookmaker_id", query.bookmakerId());
+        add(clauses, parameters, "market_type", query.marketType() == null ? null : query.marketType().name());
+        add(clauses, parameters, "period", query.period() == null ? null : query.period().name());
+        add(clauses, parameters, "outcome_key", query.outcomeKey());
+        add(clauses, parameters, "quote_type", query.quoteType() == null ? null : query.quoteType().name());
+        if (query.sourceTimeFromInclusive() != null) {
+            clauses.add("normalized_source_time >= ?");
+            parameters.add(query.sourceTimeFromInclusive().toString());
+        }
+        if (query.sourceTimeToExclusive() != null) {
+            clauses.add("normalized_source_time < ?");
+            parameters.add(query.sourceTimeToExclusive().toString());
+        }
+        String sql = "SELECT batch_id,quote_json FROM quotes"
+                + (clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses))
+                + " ORDER BY normalized_source_time IS NULL, normalized_source_time, captured_at, batch_id, quote_id";
+        List<EuropeanOddsQuoteQueryService.Observation> result = new ArrayList<>();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < parameters.size(); i++) statement.setObject(i + 1, parameters.get(i));
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    EuropeanOddsQuoteRecord quote = mapper.readValue(rows.getString("quote_json"),
+                            EuropeanOddsQuoteRecord.class);
+                    result.add(new EuropeanOddsQuoteQueryService.Observation(rows.getString("batch_id"), quote));
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private void assertArchiveManifestUnchanged() throws Exception {
+        if (!Files.isRegularFile(database)) throw new IOException("Verified SQLite index is missing");
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT file_name,file_size,modified_millis FROM batches ORDER BY file_name");
+             ResultSet rows = statement.executeQuery()) {
+            List<Path> current = jsonFiles();
+            int count = 0;
+            while (rows.next()) {
+                if (count >= current.size()) throw new IOException("Archive manifest changed; rebuild index");
+                Path file = current.get(count++);
+                if (!rows.getString(1).equals(file.getFileName().toString())
+                        || rows.getLong(2) != Files.size(file)
+                        || rows.getLong(3) != Files.getLastModifiedTime(file).toMillis()) {
+                    throw new IOException("Archive manifest changed; rebuild index");
+                }
+            }
+            if (count != current.size()) throw new IOException("Archive manifest changed; rebuild index");
+        }
+    }
+
+    private List<Path> jsonFiles() throws IOException {
+        if (!Files.isDirectory(archiveDirectory)) return List.of();
+        try (var stream = Files.list(archiveDirectory)) {
+            return stream.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
+        }
+    }
+
+    private static void createSchema(Connection connection) throws SQLException {
+        try (Statement s = connection.createStatement()) {
+            s.execute("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+            s.execute("CREATE TABLE batches(batch_id TEXT PRIMARY KEY,file_name TEXT NOT NULL UNIQUE,file_size INTEGER NOT NULL,modified_millis INTEGER NOT NULL,file_sha256 TEXT NOT NULL,payload_sha256 TEXT NOT NULL)");
+            s.execute("CREATE TABLE quotes(batch_id TEXT NOT NULL,quote_id TEXT NOT NULL,application_match_id TEXT NOT NULL,source_match_id TEXT NOT NULL,bookmaker_id TEXT NOT NULL,market_type TEXT NOT NULL,period TEXT NOT NULL,outcome_key TEXT NOT NULL,quote_type TEXT NOT NULL,normalized_source_time TEXT,captured_at TEXT NOT NULL,quote_json TEXT NOT NULL,PRIMARY KEY(batch_id,quote_id),FOREIGN KEY(batch_id) REFERENCES batches(batch_id))");
+            s.execute("CREATE TABLE source_fixtures(batch_id TEXT NOT NULL,source_match_id TEXT NOT NULL,fixture_json TEXT NOT NULL,FOREIGN KEY(batch_id) REFERENCES batches(batch_id))");
+        }
+    }
+
+    private static void add(List<String> clauses, List<Object> parameters, String column, String value) {
+        if (value != null && !value.isBlank()) {
+            clauses.add(column + " = ?");
+            parameters.add(value);
+        }
+    }
+
+    private static String sha256(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        return HexFormat.of().formatHex(digest);
+    }
+}
