@@ -108,6 +108,45 @@ class OddsHarvesterControllerArchiveIntegrationTest {
     }
 
     @Test
+    void headToHeadEndpointHydratesOpeningOddsFromTheRealJsonArchive() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        EuropeanOddsBatchArchive h2hArchive =
+                new EuropeanOddsBatchArchive(mapper, archiveDirectory.resolve("head-to-head"));
+        h2hArchive.append(headToHeadBatch("h2h-current-batch", "current-event",
+                Instant.parse("2026-01-04T08:00:00Z")));
+        h2hArchive.append(headToHeadBatch("h2h-history-batch", "history-event",
+                Instant.parse("2025-06-04T08:00:00Z")));
+        EuropeanOddsQuoteQueryService h2hQuery = new EuropeanOddsQuoteQueryService(h2hArchive, mapper);
+        DataRepository h2hRepository = mock(DataRepository.class);
+        when(h2hRepository.getSchedules()).thenReturn(List.of());
+        var productionService = new OddsHarvesterProductionService(
+                h2hArchive, h2hQuery, new OddsHarvesterJsonAdapter(mapper), h2hRepository, mapper);
+        var analysisService = new OddsHarvesterAnalysisService(h2hQuery, h2hRepository);
+        MockMvc h2hMvc = standaloneSetup(new OddsHarvesterController(productionService, analysisService))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+                .build();
+
+        String request = "{\\"current\\":{" 
+                + "\\"fixtureId\\":\\"current-event\\",\\"competitionId\\":\\"league-1\\","
+                + "\\"date\\":\\"2026-01-04\\",\\"homeTeamId\\":\\"team-a\\","
+                + "\\"awayTeamId\\":\\"team-b\\",\\"homeScore\\":null,\\"awayScore\\":null,"
+                + "\\"bookmakerOpenings\\":{}},\\"verifiedHistory\\":[{"
+                + "\\"fixtureId\\":\\"history-event\\",\\"competitionId\\":\\"league-1\\","
+                + "\\"date\\":\\"2025-06-04\\",\\"homeTeamId\\":\\"team-a\\","
+                + "\\"awayTeamId\\":\\"team-b\\",\\"homeScore\\":2,\\"awayScore\\":0,"
+                + "\\"bookmakerOpenings\\":{}}]}";
+
+        h2hMvc.perform(post(BASE + "/analysis/head-to-head")
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("QUALIFIED"))
+                .andExpect(jsonPath("$.classification").value("H2"))
+                .andExpect(jsonPath("$.direction").value("HOME"))
+                .andExpect(jsonPath("$.comparisons.length()").value(3))
+                .andExpect(jsonPath("$.votes.HOME").value(3));
+    }
+
+    @Test
     void qualifiedMovementEndpointUsesArchivedQuotesAndExactScheduleAssociation() throws Exception {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         EuropeanOddsBatchArchive movementArchive =
@@ -145,6 +184,29 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 .andExpect(jsonPath("$.bookmakers[0].valid").value(true))
                 .andExpect(jsonPath("$.bookmakers[1].valid").value(true))
                 .andExpect(jsonPath("$.bookmakers[2].valid").value(true));
+    }
+
+    private static EuropeanOddsImportBatch headToHeadBatch(
+            String batchId, String sourceMatchId, Instant capturedAt) {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteRecord> quotes = new ArrayList<>();
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] odds = {new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        for (String bookmakerId : List.of("book-a", "book-b", "book-c")) {
+            var bookmaker = new EuropeanBookmakerIdentity(
+                    bookmakerId, bookmakerId, bookmakerId, "integration-test", "registry-v1");
+            for (int i = 0; i < outcomes.length; i++) {
+                Instant sourceTime = capturedAt.minusSeconds(3600);
+                quotes.add(new EuropeanOddsQuoteRecord(
+                        batchId + "-" + bookmakerId + "-" + outcomes[i], "", sourceMatchId,
+                        bookmaker, "1x2_market", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME,
+                        "", outcomes[i], EuropeanOddsQuoteType.OPENING, odds[i],
+                        timestamps.parse(sourceTime.toString(), "UTC"), capturedAt,
+                        batchId + ".json", "{\\"odds\\":\\"" + odds[i].toPlainString() + "\\"}"));
+            }
+        }
+        return new EuropeanOddsImportBatch(batchId, "OddsHarvester", "integration-test",
+                capturedAt.plusSeconds(1), capturedAt, batchId + ".json", "", "[]", quotes);
     }
 
     private static EuropeanOddsImportBatch qualifiedMovementBatch() {
