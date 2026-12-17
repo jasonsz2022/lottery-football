@@ -89,7 +89,12 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                         .param("evaluatedAt", "2026-01-04T18:00:00Z"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.archivedBatchCount").value(1))
-                .andExpect(jsonPath("$.evaluation.rawMatchRecords").value(1));
+                .andExpect(jsonPath("$.evaluation.rawMatchRecords").value(1))
+                .andExpect(jsonPath("$.evaluation.uniqueIdentifiableMatches").value(1))
+                .andExpect(jsonPath("$.evaluation.rankedRows.length()").value(1))
+                .andExpect(jsonPath("$.evaluation.rankedRows[0].bookmakerKey").value("betclic"))
+                .andExpect(jsonPath("$.evaluation.rankedRows[0].marketCoverage").value(1.0))
+                .andExpect(jsonPath("$.evaluation.rankedRows[0].currentOddsCoverage").value(1.0));
     }
 
     @Test
@@ -276,7 +281,16 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 + "\"home_team\":\"Manchester City\","
                 + "\"away_team\":\"Chelsea\","
                 + "\"match_date\":\"2026-01-04 17:30:00 UTC\","
-                + "\"1x2_market\":[]"
+                + "\"1x2_market\":[{"
+                + "\"1\":\"2.10\",\"X\":\"3.20\",\"2\":\"4.00\","
+                + "\"bookmaker_name\":\"Betclic.fr\",\"period\":\"FullTime\","
+                + "\"submarket_name\":\"1X2\",\"odds_history_data\":["
+                + "{\"opening_odds\":{\"timestamp\":\"2026-01-03T10:00:00Z\",\"odds\":2.20},"
+                + "\"odds_history\":[{\"timestamp\":\"2026-01-04T17:00:00Z\",\"odds\":2.10}]},"
+                + "{\"opening_odds\":{\"timestamp\":\"2026-01-03T10:00:00Z\",\"odds\":3.30},"
+                + "\"odds_history\":[{\"timestamp\":\"2026-01-04T17:00:00Z\",\"odds\":3.20}]},"
+                + "{\"opening_odds\":{\"timestamp\":\"2026-01-03T10:00:00Z\",\"odds\":4.10},"
+                + "\"odds_history\":[{\"timestamp\":\"2026-01-04T17:00:00Z\",\"odds\":4.00}]}]}]"
                 + "}]";
         var bookmaker = new EuropeanBookmakerIdentity(
                 "bookmaker:betclic", "Betclic", "Betclic.fr", "", "registry-v1");
