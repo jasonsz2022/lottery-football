@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -160,7 +161,7 @@ class OddsHarvesterControllerTest {
     @Test
     void headToHeadEndpointAcceptsExplicitEvidenceAndReturnsConservativeEvaluation() throws Exception {
         var evaluation = new HeadToHeadOpeningOddsAnalyzer().analyze(null, null);
-        when(analysisService.analyzeHeadToHead(any(), any())).thenReturn(evaluation);
+        when(analysisService.analyzeHeadToHead(isNull(), isNull())).thenReturn(evaluation);
 
         mvc.perform(post(BASE + "/analysis/head-to-head")
                         .contentType(MediaType.APPLICATION_JSON)
