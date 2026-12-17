@@ -120,6 +120,10 @@ public final class VerifiedEuropeanOddsSqliteIndex {
     /** Fast quote candidate lookup. Association projection remains outside this prototype. */
     public List<EuropeanOddsQuoteQueryService.Observation> query(EuropeanOddsQuoteQuery query) throws Exception {
         Objects.requireNonNull(query);
+        if (!query.applicationMatchId().isBlank()) {
+            throw new IllegalArgumentException(
+                    "applicationMatchId filtering requires association projection and is not supported by the quote-only index prototype");
+        }
         assertArchiveManifestUnchanged();
         List<String> clauses = new ArrayList<>();
         List<Object> parameters = new ArrayList<>();
