@@ -102,6 +102,33 @@ class VerifiedEuropeanOddsSqliteIndexTest {
     }
 
     @Test
+    void fastManifestLookupIsCheapButExplicitShaAuditDetectsMetadataPreservingTampering() throws Exception {
+        Path archivePath = directory.resolve("fast-check-archive");
+        var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), archivePath);
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive.append(batch("batch-001", captured, List.of(
+                quote("q-1", "SRC-1", "bookmaker:a", "1", EuropeanOddsQuoteType.CURRENT, null, captured))));
+        Path database = directory.resolve("fast-check-index.sqlite");
+        var index = new VerifiedEuropeanOddsSqliteIndex(archivePath, database, new ObjectMapper());
+        index.buildFromFullyVerifiedArchive();
+
+        Path archiveFile = archivePath.resolve("batch-001.json");
+        String original = Files.readString(archiveFile);
+        String tampered = original.replaceFirst("Premier League", "Premier Leagux");
+        assertNotEquals(original, tampered);
+        var originalModifiedTime = Files.getLastModifiedTime(archiveFile);
+        Files.writeString(archiveFile, tampered);
+        Files.setLastModifiedTime(archiveFile, originalModifiedTime);
+
+        // A metadata-only check is intentionally not a content-integrity audit.
+        assertEquals(1, index.queryWithFastManifestCheck(
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")).size());
+        assertThrows(java.io.IOException.class, index::auditArchiveSha256);
+        assertThrows(java.io.IOException.class,
+                () -> index.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")));
+    }
+
+    @Test
     void refusesQueriesWhenArchiveManifestChangesAfterValidation() throws Exception {
         Path archivePath = directory.resolve("mutable-archive");
         var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), archivePath);

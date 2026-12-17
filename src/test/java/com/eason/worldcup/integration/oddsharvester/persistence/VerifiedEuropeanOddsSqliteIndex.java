@@ -116,14 +116,44 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         }
     }
 
-    /** Fast quote candidate lookup. Association projection remains outside this prototype. */
+    /**
+     * Quote lookup with a full SHA-256 audit on every call. Kept as the conservative
+     * reference path for correctness and performance comparison.
+     */
     public List<EuropeanOddsQuoteQueryService.Observation> query(EuropeanOddsQuoteQuery query) throws Exception {
+        validateQuery(query);
+        assertArchiveManifest(true);
+        return executeQuery(query);
+    }
+
+    /**
+     * Quote lookup after a metadata-only manifest check. This detects additions,
+     * removals, renames, size changes and mtime changes, but deliberately cannot
+     * detect content tampering that preserves both size and mtime. Call
+     * auditArchiveSha256() periodically or on demand for that stronger guarantee.
+     */
+    public List<EuropeanOddsQuoteQueryService.Observation> queryWithFastManifestCheck(
+            EuropeanOddsQuoteQuery query) throws Exception {
+        validateQuery(query);
+        assertArchiveManifest(false);
+        return executeQuery(query);
+    }
+
+    /** Performs the explicit full-content integrity audit against the indexed SHA-256 values. */
+    public void auditArchiveSha256() throws Exception {
+        assertArchiveManifest(true);
+    }
+
+    private static void validateQuery(EuropeanOddsQuoteQuery query) {
         Objects.requireNonNull(query);
         if (!query.applicationMatchId().isBlank()) {
             throw new IllegalArgumentException(
                     "applicationMatchId filtering requires association projection and is not supported by the quote-only index prototype");
         }
-        assertArchiveManifestUnchanged();
+    }
+
+    private List<EuropeanOddsQuoteQueryService.Observation> executeQuery(
+            EuropeanOddsQuoteQuery query) throws Exception {
         List<String> clauses = new ArrayList<>();
         List<Object> parameters = new ArrayList<>();
         add(clauses, parameters, "application_match_id", query.applicationMatchId());
@@ -159,7 +189,7 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         return List.copyOf(result);
     }
 
-    private void assertArchiveManifestUnchanged() throws Exception {
+    private void assertArchiveManifest(boolean verifyContentHash) throws Exception {
         if (!Files.isRegularFile(database)) throw new IOException("Verified SQLite index is missing");
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
              PreparedStatement statement = connection.prepareStatement(
@@ -170,12 +200,17 @@ public final class VerifiedEuropeanOddsSqliteIndex {
             while (rows.next()) {
                 if (count >= current.size()) throw new IOException("Archive manifest changed; rebuild index");
                 Path file = current.get(count++);
-                byte[] currentBytes = Files.readAllBytes(file);
+                long currentSize = Files.size(file);
                 if (!rows.getString(1).equals(file.getFileName().toString())
-                        || rows.getLong(2) != currentBytes.length
-                        || rows.getLong(3) != Files.getLastModifiedTime(file).toMillis()
-                        || !rows.getString(4).equals(sha256(currentBytes))) {
-                    throw new IOException("Archive content or manifest changed; rebuild index");
+                        || rows.getLong(2) != currentSize
+                        || rows.getLong(3) != Files.getLastModifiedTime(file).toMillis()) {
+                    throw new IOException("Archive manifest changed; rebuild index");
+                }
+                if (verifyContentHash) {
+                    byte[] currentBytes = Files.readAllBytes(file);
+                    if (!rows.getString(4).equals(sha256(currentBytes))) {
+                        throw new IOException("Archive content changed; rebuild index");
+                    }
                 }
             }
             if (count != current.size()) throw new IOException("Archive manifest changed; rebuild index");

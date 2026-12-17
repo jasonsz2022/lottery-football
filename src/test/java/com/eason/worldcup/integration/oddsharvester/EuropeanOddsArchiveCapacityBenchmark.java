@@ -86,6 +86,14 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         }
         long appendNanos = System.nanoTime() - appendStart;
 
+        Path indexDirectory = root.resolve("sqlite-index");
+        Files.createDirectories(indexDirectory);
+        Path indexDatabase = indexDirectory.resolve("quotes.sqlite");
+        VerifiedEuropeanOddsSqliteIndex sqliteIndex =
+                new VerifiedEuropeanOddsSqliteIndex(root, indexDatabase, mapper);
+        long sqliteBuildNanos = timed(sqliteIndex::buildFromFullyVerifiedArchive);
+        long sqliteIndexBytes = Files.size(indexDatabase);
+
         long readStart = System.nanoTime();
         List<EuropeanOddsImportBatch> restored = archive.readAll();
         long readNanos = System.nanoTime() - readStart;
@@ -100,6 +108,22 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount))));
         long fullQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null)));
+
+        EuropeanOddsQuoteQuery sqliteSourceQuery = EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY-0");
+        EuropeanOddsQuoteQuery sqliteBookmakerQuery = new EuropeanOddsQuoteQuery(
+                null, null, "bookmaker:capacity-0", null, null, null, null, null, null);
+        EuropeanOddsQuoteQuery sqliteTimeRangeQuery = new EuropeanOddsQuoteQuery(
+                null, null, null, null, null, null, null, BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount));
+        EuropeanOddsQuoteQuery sqliteMarketQuery = new EuropeanOddsQuoteQuery(
+                null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null);
+
+        benchmarkIndexQuery("source", queryService, sqliteIndex, sqliteSourceQuery);
+        benchmarkIndexQuery("bookmaker", queryService, sqliteIndex, sqliteBookmakerQuery);
+        benchmarkIndexQuery("time-range", queryService, sqliteIndex, sqliteTimeRangeQuery);
+        benchmarkIndexQuery("market", queryService, sqliteIndex, sqliteMarketQuery);
+        long fullShaAuditNanos = medianNanos(sqliteIndex::auditArchiveSha256);
+        System.out.printf("sqliteBuildMs=%.3f sqliteIndexBytes=%d fullShaAuditMedianMs=%.3f%n",
+                millis(sqliteBuildNanos), sqliteIndexBytes, millis(fullShaAuditNanos));
 
         List<MatchSchedule> schedules = schedules();
         EuropeanOddsQuoteQuery sourceAssociationQuery =
@@ -297,6 +321,34 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             if (predicate.test(sequence)) count++;
         }
         return count;
+    }
+
+    private static void benchmarkIndexQuery(
+            String label,
+            EuropeanOddsQuoteQueryService jsonService,
+            VerifiedEuropeanOddsSqliteIndex sqliteIndex,
+            EuropeanOddsQuoteQuery query) throws Exception {
+        List<EuropeanOddsQuoteQueryService.Observation> expected = jsonService.query(query);
+        List<EuropeanOddsQuoteQueryService.Observation> full =
+                sqliteIndex.query(query);
+        List<EuropeanOddsQuoteQueryService.Observation> fast =
+                sqliteIndex.queryWithFastManifestCheck(query);
+        if (!expected.equals(full) || !expected.equals(fast)) {
+            throw new AssertionError(label + " query results differ between JSON and SQLite paths");
+        }
+        long jsonNanos = medianNanos(() -> jsonService.query(query));
+        long fullShaNanos = medianNanos(() -> sqliteIndex.query(query));
+        long fastManifestNanos = medianNanos(() -> sqliteIndex.queryWithFastManifestCheck(query));
+        System.out.printf("indexQuery=%s resultCount=%d jsonMedianMs=%.3f sqliteFullShaMedianMs=%.3f sqliteFastManifestMedianMs=%.3f%n",
+                label, expected.size(), millis(jsonNanos), millis(fullShaNanos), millis(fastManifestNanos));
+    }
+
+    private static long medianNanos(ThrowingRunnable action) throws Exception {
+        action.run(); // warm-up
+        long[] samples = new long[3];
+        for (int i = 0; i < samples.length; i++) samples[i] = timed(action);
+        java.util.Arrays.sort(samples);
+        return samples[samples.length / 2];
     }
 
     private static long timed(ThrowingRunnable action) throws Exception {
