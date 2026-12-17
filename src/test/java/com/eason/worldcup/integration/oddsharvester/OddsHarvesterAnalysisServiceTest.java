@@ -1,0 +1,245 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanBookmakerIdentity;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteRecord;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteType;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsSourceTimestamp;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsTimestampParser;
+import com.eason.worldcup.integration.oddsharvester.model.OddsMarketType;
+import com.eason.worldcup.integration.oddsharvester.model.OddsPeriod;
+import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsBatchArchive;
+import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsMatchAssociationProjection;
+import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQueryService;
+import com.eason.worldcup.model.MatchSchedule;
+import com.eason.worldcup.service.DataRepository;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class OddsHarvesterAnalysisServiceTest {
+
+    private final EuropeanOddsBatchArchive archive = mock(EuropeanOddsBatchArchive.class);
+    private final EuropeanOddsQuoteQueryService queryService = mock(EuropeanOddsQuoteQueryService.class);
+    private final DataRepository dataRepository = mock(DataRepository.class);
+    private final OddsHarvesterAnalysisService service =
+            new OddsHarvesterAnalysisService(queryService, dataRepository);
+
+    @Test
+    void movementUsesOnlyMatchedQuotesAndVerifiedSourceTimes() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> rows = new ArrayList<>();
+        List<String> bookmakerIds = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] openingOdds = {new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        BigDecimal[] historyOdds = {new BigDecimal("1.5"), new BigDecimal("4.0"), new BigDecimal("6.0")};
+
+        for (int bookIndex = 0; bookIndex < bookmakerIds.size(); bookIndex++) {
+            String bookmakerId = bookmakerIds.get(bookIndex);
+            EuropeanBookmakerIdentity identity = identity(bookmakerId);
+            Instant openingAt = Instant.parse("2026-01-01T10:0" + bookIndex + ":00Z");
+            Instant historyAt = openingAt.plusSeconds(3600);
+            for (int outcomeIndex = 0; outcomeIndex < outcomes.length; outcomeIndex++) {
+                rows.add(matched(quote(timestamps, identity, bookmakerId + "-open-" + outcomes[outcomeIndex],
+                        outcomes[outcomeIndex], openingOdds[outcomeIndex], EuropeanOddsQuoteType.OPENING, openingAt)));
+                rows.add(matched(quote(timestamps, identity, bookmakerId + "-history-" + outcomes[outcomeIndex],
+                        outcomes[outcomeIndex], historyOdds[outcomeIndex], EuropeanOddsQuoteType.HISTORY, historyAt)));
+            }
+        }
+
+        when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+
+        OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", bookmakerIds);
+
+        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(OddsMovementAnalyzer.Direction.HOME, result.direction());
+    }
+
+    @Test
+    void movementNeverCombinesPartialOpeningSnapshotsAcrossBatches() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> rows = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            Instant at = Instant.parse("2026-01-01T10:00:00Z");
+            rows.add(matched("batch-a", quote(timestamps, identity, book+"-a-1", "1",
+                    new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, at)));
+            rows.add(matched("batch-a", quote(timestamps, identity, book+"-a-x", "X",
+                    new BigDecimal("3.2"), EuropeanOddsQuoteType.OPENING, at)));
+            rows.add(matched("batch-b", quote(timestamps, identity, book+"-b-x", "X",
+                    new BigDecimal("3.2"), EuropeanOddsQuoteType.OPENING, at)));
+            rows.add(matched("batch-b", quote(timestamps, identity, book+"-b-2", "2",
+                    new BigDecimal("4.0"), EuropeanOddsQuoteType.OPENING, at)));
+            Instant historyAt = at.plusSeconds(3600);
+            for (int i = 0; i < outcomes.length; i++) {
+                rows.add(matched("batch-c", quote(timestamps, identity, book+"-h-"+outcomes[i],
+                        outcomes[i], new BigDecimal[] {new BigDecimal("1.5"), new BigDecimal("4.0"),
+                                new BigDecimal("6.0")}[i], EuropeanOddsQuoteType.HISTORY, historyAt)));
+            }
+        }
+        when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+        OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", books);
+        assertEquals(false, result.status() == OddsMovementAnalyzer.Status.QUALIFIED);
+    }
+
+    @Test
+    void movementRejectsConflictingOutcomeInsideOneSnapshot() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> rows = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            Instant at = Instant.parse("2026-01-01T10:00:00Z");
+            rows.add(matched("batch-a", quote(timestamps, identity, book+"-1", "1",
+                    new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, at)));
+            rows.add(matched("batch-a", quote(timestamps, identity, book+"-1-conflict", "1",
+                    new BigDecimal("2.2"), EuropeanOddsQuoteType.OPENING, at)));
+            rows.add(matched("batch-a", quote(timestamps, identity, book+"-x", "X",
+                    new BigDecimal("3.2"), EuropeanOddsQuoteType.OPENING, at)));
+            rows.add(matched("batch-a", quote(timestamps, identity, book+"-2", "2",
+                    new BigDecimal("4.0"), EuropeanOddsQuoteType.OPENING, at)));
+        }
+        when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+        OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", books);
+        assertEquals(false, result.status() == OddsMovementAnalyzer.Status.QUALIFIED);
+    }
+
+    @Test
+    void timezoneNaiveOpeningQuotesNeverEnterChronologicalAnalysis() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> rows = new ArrayList<>();
+        List<String> bookmakerIds = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] openingOdds = {new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        BigDecimal[] historyOdds = {new BigDecimal("1.5"), new BigDecimal("4.0"), new BigDecimal("6.0")};
+
+        for (int bookIndex = 0; bookIndex < bookmakerIds.size(); bookIndex++) {
+            String bookmakerId = bookmakerIds.get(bookIndex);
+            EuropeanBookmakerIdentity identity = identity(bookmakerId);
+            Instant openingAt = Instant.parse("2026-01-01T10:0" + bookIndex + ":00Z");
+            Instant historyAt = openingAt.plusSeconds(3600);
+            for (int outcomeIndex = 0; outcomeIndex < outcomes.length; outcomeIndex++) {
+                rows.add(matched(unresolvedOpeningQuote(identity,
+                        bookmakerId + "-open-" + outcomes[outcomeIndex], outcomes[outcomeIndex],
+                        openingOdds[outcomeIndex], "2026-01-01T10:00:00")));
+                rows.add(matched(quote(timestamps, identity, bookmakerId + "-history-" + outcomes[outcomeIndex],
+                        outcomes[outcomeIndex], historyOdds[outcomeIndex], EuropeanOddsQuoteType.HISTORY, historyAt)));
+            }
+        }
+
+        when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+
+        OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", bookmakerIds);
+
+        assertEquals(OddsMovementAnalyzer.Status.OPENING_TIME_UNVERIFIED, result.status());
+        assertEquals(null, result.direction());
+    }
+
+    @Test
+    void headToHeadNeverCombinesOpeningOutcomesAcrossBatches() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteQueryService.Observation> current = new ArrayList<>();
+        List<EuropeanOddsQuoteQueryService.Observation> historical = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            Instant currentAt = Instant.parse("2026-01-10T10:00:00Z");
+            Instant historicalAt = Instant.parse("2025-12-10T10:00:00Z");
+            for (String outcome : List.of("1", "X")) {
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-a",
+                        quote(timestamps, identity, book+"-current-a-"+outcome, outcome,
+                                new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, currentAt)));
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-a",
+                        quote(timestamps, identity, book+"-history-a-"+outcome, outcome,
+                                new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+            for (String outcome : List.of("X", "2")) {
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-b",
+                        quote(timestamps, identity, book+"-current-b-"+outcome, outcome,
+                                new BigDecimal("3.0"), EuropeanOddsQuoteType.OPENING, currentAt)));
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-b",
+                        quote(timestamps, identity, book+"-history-b-"+outcome, outcome,
+                                new BigDecimal("3.0"), EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+        }
+        when(queryService.query(any())).thenReturn(current, historical);
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "home", "away", null, null, Map.of());
+        var priorFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2025, 12, 10),
+                "home", "away", 2, 0, Map.of());
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
+    }
+
+    @Test
+    void movementRequiresExplicitThreeOrFourCoreBookmakers() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.analyzeMovement("app-match-1", List.of("book-a", "book-b")));
+    }
+
+    @Test
+    void headToHeadDelegatesOnlyCallerSuppliedVerifiedIdentityEvidence() throws Exception {
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(null, null);
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+    }
+
+    private static EuropeanBookmakerIdentity identity(String id) {
+        return new EuropeanBookmakerIdentity(id, id, id, "provider", "test-v1");
+    }
+
+    private static EuropeanOddsMatchAssociationProjection.AssociatedObservation matched(
+            EuropeanOddsQuoteRecord quote) {
+        return matched("batch-1", quote);
+    }
+
+    private static EuropeanOddsMatchAssociationProjection.AssociatedObservation matched(
+            String batchId, EuropeanOddsQuoteRecord quote) {
+        var observation = new EuropeanOddsQuoteQueryService.Observation(batchId, quote);
+        return new EuropeanOddsMatchAssociationProjection.AssociatedObservation(
+                observation, EuropeanOddsMatchAssociationProjection.Status.MATCHED,
+                "app-match-1", List.of("app-match-1"), "EXACT_FIXTURE_MATCH");
+    }
+
+    private static EuropeanOddsQuoteRecord unresolvedOpeningQuote(
+            EuropeanBookmakerIdentity identity, String id, String outcome, BigDecimal odds, String rawTime) {
+        return new EuropeanOddsQuoteRecord(
+                id, "app-match-1", "source-match-1", identity, "1x2_market",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", outcome, EuropeanOddsQuoteType.OPENING,
+                odds, EuropeanOddsSourceTimestamp.unresolved(rawTime, ""), Instant.parse("2026-01-01T13:00:00Z"),
+                "test-fixture", "{}");
+    }
+
+    private static EuropeanOddsQuoteRecord quote(
+            EuropeanOddsTimestampParser parser, EuropeanBookmakerIdentity identity, String id,
+            String outcome, BigDecimal odds, EuropeanOddsQuoteType type, Instant at) {
+        String rawTime = at.toString().replace("Z", "");
+        var sourceTime = parser.parse(rawTime, "UTC");
+        return new EuropeanOddsQuoteRecord(
+                id, "app-match-1", "source-match-1", identity, "1x2_market",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", outcome, type,
+                odds, sourceTime, at.plusSeconds(7200), "test-fixture", "{}");
+    }
+}
