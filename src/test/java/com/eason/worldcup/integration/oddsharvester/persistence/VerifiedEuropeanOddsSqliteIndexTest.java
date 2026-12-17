@@ -159,12 +159,20 @@ class VerifiedEuropeanOddsSqliteIndexTest {
 
         String storage = index.storageDiagnostics();
         assertTrue(storage.contains("sqliteStorage pageSize="));
-        assertTrue(storage.contains("sqliteRows quotes=1 sourceFixtures="));
+        assertTrue(storage.contains("sqliteRows quotes=1 sourceFixtures=0"));
 
         List<String> plan = index.explainQueryPlan(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"));
         assertFalse(plan.isEmpty());
         assertTrue(plan.stream().anyMatch(detail ->
                 detail.contains("idx_quotes_source") || detail.contains("quotes")));
+
+        var timeQuery = new EuropeanOddsQuoteQuery(null, null, null, null, null, null, null,
+                Instant.parse("2026-01-04T08:00:00Z"), Instant.parse("2026-01-04T10:00:00Z"));
+        List<String> timePlan = index.explainQueryPlan(timeQuery);
+        assertTrue(timePlan.stream().anyMatch(detail -> detail.contains("idx_quotes_source_time_order")),
+                "time-range query should use the dedicated chronological index: " + timePlan);
+        assertFalse(timePlan.stream().anyMatch(detail -> detail.contains("USE TEMP B-TREE FOR ORDER BY")),
+                "time-range query should not require a temporary sort: " + timePlan);
     }
 
 }

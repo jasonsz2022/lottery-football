@@ -45,9 +45,7 @@ public final class VerifiedEuropeanOddsSqliteIndex {
             try (PreparedStatement batchInsert = connection.prepareStatement(
                          "INSERT INTO batches(batch_id,file_name,file_size,modified_millis,file_sha256,payload_sha256) VALUES(?,?,?,?,?,?)");
                  PreparedStatement quoteInsert = connection.prepareStatement(
-                         "INSERT INTO quotes(batch_id,quote_id,application_match_id,source_match_id,bookmaker_id,market_type,period,outcome_key,quote_type,normalized_source_time,captured_at,quote_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
-                 PreparedStatement fixtureInsert = connection.prepareStatement(
-                         "INSERT INTO source_fixtures(batch_id,source_match_id,fixture_json) VALUES(?,?,?)")) {
+                         "INSERT INTO quotes(batch_id,quote_id,application_match_id,source_match_id,bookmaker_id,market_type,period,outcome_key,quote_type,normalized_source_time,captured_at,quote_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")) {
                 for (Path file : files) {
                     byte[] bytes = Files.readAllBytes(file);
                     EuropeanOddsImportBatch batch = mapper.readValue(bytes, EuropeanOddsImportBatch.class);
@@ -55,7 +53,7 @@ public final class VerifiedEuropeanOddsSqliteIndex {
                     if (!expectedId.equals(batch.batchId())) throw new IOException("Batch filename/id mismatch: " + file);
                     if (batch.rawPayloadJson().isBlank()) throw new IOException("Raw payload missing: " + batch.batchId());
                     var root = mapper.readTree(batch.rawPayloadJson());
-                    var fixtures = adapter.parse(root); // validates every top-level row and fully parses all fixtures
+                    adapter.parse(root); // validate and fully parse every source fixture; raw archive remains authoritative
                     long modified = Files.getLastModifiedTime(file).toMillis();
                     batchInsert.setString(1, batch.batchId());
                     batchInsert.setString(2, file.getFileName().toString());
@@ -64,12 +62,6 @@ public final class VerifiedEuropeanOddsSqliteIndex {
                     batchInsert.setString(5, sha256(bytes));
                     batchInsert.setString(6, batch.sourcePayloadSha256());
                     batchInsert.addBatch();
-                    for (var fixture : fixtures) {
-                        fixtureInsert.setString(1, batch.batchId());
-                        fixtureInsert.setString(2, fixture.sourceMatchId());
-                        fixtureInsert.setString(3, mapper.writeValueAsString(fixture));
-                        fixtureInsert.addBatch();
-                    }
                     for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
                         quoteInsert.setString(1, batch.batchId());
                         quoteInsert.setString(2, quote.quoteId());
@@ -90,18 +82,18 @@ public final class VerifiedEuropeanOddsSqliteIndex {
                 }
                 batchInsert.executeBatch();
                 quoteInsert.executeBatch();
-                fixtureInsert.executeBatch();
             }
             try (Statement statement = connection.createStatement()) {
-                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('schema_version','1')");
+                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('schema_version','2')");
+                statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('projection_mode','QUOTE_ONLY_FULL_ARCHIVE_VALIDATION')");
                 statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('validation_mode','FULL_ARCHIVE_SHA256_AND_PAYLOAD_PARSE')");
                 statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('batch_count',(SELECT COUNT(*) FROM batches))");
                 statement.executeUpdate("INSERT INTO metadata(key,value) VALUES('quote_count',(SELECT COUNT(*) FROM quotes))");
                 statement.executeUpdate("CREATE INDEX idx_quotes_source ON quotes(source_match_id)");
+                statement.executeUpdate("CREATE INDEX idx_quotes_source_time_order ON quotes(normalized_source_time,captured_at,batch_id,quote_id)");
                 statement.executeUpdate("CREATE INDEX idx_quotes_bookmaker_time ON quotes(bookmaker_id,normalized_source_time)");
                 statement.executeUpdate("CREATE INDEX idx_quotes_market_dims ON quotes(market_type,period,outcome_key,quote_type)");
                 statement.executeUpdate("CREATE INDEX idx_quotes_batch_source ON quotes(batch_id,source_match_id)");
-                statement.executeUpdate("CREATE INDEX idx_fixtures_source ON source_fixtures(source_match_id)");
             }
             connection.commit();
         } catch (Exception failure) {
@@ -171,9 +163,13 @@ public final class VerifiedEuropeanOddsSqliteIndex {
             clauses.add("normalized_source_time < ?");
             parameters.add(query.sourceTimeToExclusive().toString());
         }
+        boolean hasTimeRange = query.sourceTimeFromInclusive() != null || query.sourceTimeToExclusive() != null;
+        String orderBy = hasTimeRange
+                ? " ORDER BY normalized_source_time, captured_at, batch_id, quote_id"
+                : " ORDER BY normalized_source_time IS NULL, normalized_source_time, captured_at, batch_id, quote_id";
         String sql = "SELECT batch_id,quote_json FROM quotes"
                 + (clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses))
-                + " ORDER BY normalized_source_time IS NULL, normalized_source_time, captured_at, batch_id, quote_id";
+                + orderBy;
         List<EuropeanOddsQuoteQueryService.Observation> result = new ArrayList<>();
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -218,7 +214,7 @@ public final class VerifiedEuropeanOddsSqliteIndex {
                         .append(unavailable.getMessage()).append(System.lineSeparator());
             }
             long quoteCount = scalarLong(statement, "SELECT COUNT(*) FROM quotes");
-            long fixtureCount = scalarLong(statement, "SELECT COUNT(*) FROM source_fixtures");
+            long fixtureCount = 0L; // quote-only projection; fixture data is re-derived from the authoritative JSON archive when needed
             report.append(String.format(Locale.ROOT,
                     "sqliteRows quotes=%d sourceFixtures=%d averageQuoteRowPayloadBytes=",
                     quoteCount, fixtureCount));
@@ -254,9 +250,13 @@ public final class VerifiedEuropeanOddsSqliteIndex {
             clauses.add("normalized_source_time < ?");
             parameters.add(query.sourceTimeToExclusive().toString());
         }
+        boolean hasTimeRange = query.sourceTimeFromInclusive() != null || query.sourceTimeToExclusive() != null;
+        String orderBy = hasTimeRange
+                ? " ORDER BY normalized_source_time, captured_at, batch_id, quote_id"
+                : " ORDER BY normalized_source_time IS NULL, normalized_source_time, captured_at, batch_id, quote_id";
         String sql = "EXPLAIN QUERY PLAN SELECT batch_id,quote_json FROM quotes"
                 + (clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses))
-                + " ORDER BY normalized_source_time IS NULL, normalized_source_time, captured_at, batch_id, quote_id";
+                + orderBy;
         List<String> details = new ArrayList<>();
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -324,7 +324,6 @@ public final class VerifiedEuropeanOddsSqliteIndex {
             s.execute("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
             s.execute("CREATE TABLE batches(batch_id TEXT PRIMARY KEY,file_name TEXT NOT NULL UNIQUE,file_size INTEGER NOT NULL,modified_millis INTEGER NOT NULL,file_sha256 TEXT NOT NULL,payload_sha256 TEXT NOT NULL)");
             s.execute("CREATE TABLE quotes(batch_id TEXT NOT NULL,quote_id TEXT NOT NULL,application_match_id TEXT NOT NULL,source_match_id TEXT NOT NULL,bookmaker_id TEXT NOT NULL,market_type TEXT NOT NULL,period TEXT NOT NULL,outcome_key TEXT NOT NULL,quote_type TEXT NOT NULL,normalized_source_time TEXT,captured_at TEXT NOT NULL,quote_json TEXT NOT NULL,PRIMARY KEY(batch_id,quote_id),FOREIGN KEY(batch_id) REFERENCES batches(batch_id))");
-            s.execute("CREATE TABLE source_fixtures(batch_id TEXT NOT NULL,source_match_id TEXT NOT NULL,fixture_json TEXT NOT NULL,FOREIGN KEY(batch_id) REFERENCES batches(batch_id))");
         }
     }
 

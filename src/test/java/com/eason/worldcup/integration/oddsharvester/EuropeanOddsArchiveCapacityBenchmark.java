@@ -5,8 +5,6 @@ import com.eason.worldcup.integration.oddsharvester.persistence.*;
 import com.eason.worldcup.model.MatchSchedule;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.lang.management.ManagementFactory;
-import java.lang.management.MemoryType;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.LongPredicate;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Opt-in, offline five-year archive benchmark.
@@ -66,10 +66,8 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     private static void run(Path root, int batchCount, int quoteCount, int retentionDays) throws Exception {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         EuropeanOddsBatchArchive archive = new EuropeanOddsBatchArchive(mapper, root);
-        for (var pool : ManagementFactory.getMemoryPoolMXBeans()) {
-            if (pool.getType() == MemoryType.HEAP) pool.resetPeakUsage();
-        }
         long heapBefore = usedHeap();
+        HeapSampler heapSampler = new HeapSampler();
         long appendStart = System.nanoTime();
         int remaining = quoteCount;
         long quoteSequence = 0L;
@@ -79,7 +77,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             Instant capturedAt = BASE_CAPTURE.plusSeconds(
                     (long) batchIndex * 86_400L / Math.max(1, batchCount / retentionDays));
             List<EuropeanOddsQuoteRecord> quotes =
-                    quotes(batchIndex, quotesInBatch, quoteSequence, capturedAt);
+                    quotes(batchIndex, quotesInBatch, quoteSequence, capturedAt, batchCount / retentionDays);
             archive.append(batch(batchIndex, capturedAt, quotes));
             quoteSequence += quotesInBatch;
             remaining -= quotesInBatch;
@@ -104,17 +102,15 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY-0")));
         long bookmakerQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, "bookmaker:capacity-0", null, null, null, null, null, null)));
-        long timeRangeQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
-                null, null, null, null, null, null, null,
-                BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount))));
+        long timeRangeQueryNanos = timed(() ->
+                queryService.query(timeRangeQuery(retentionDays, Math.min(30, retentionDays))));
         long fullQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null)));
 
         EuropeanOddsQuoteQuery sqliteSourceQuery = EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY-0");
         EuropeanOddsQuoteQuery sqliteBookmakerQuery = new EuropeanOddsQuoteQuery(
                 null, null, "bookmaker:capacity-0", null, null, null, null, null, null);
-        EuropeanOddsQuoteQuery sqliteTimeRangeQuery = new EuropeanOddsQuoteQuery(
-                null, null, null, null, null, null, null, BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount));
+        EuropeanOddsQuoteQuery sqliteTimeRangeQuery = timeRangeQuery(retentionDays, retentionDays);
         EuropeanOddsQuoteQuery sqliteMarketQuery = new EuropeanOddsQuoteQuery(
                 null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null);
 
@@ -125,7 +121,11 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
 
         benchmarkIndexQuery("source", queryService, sqliteIndex, sqliteSourceQuery);
         benchmarkIndexQuery("bookmaker", queryService, sqliteIndex, sqliteBookmakerQuery);
-        benchmarkIndexQuery("time-range", queryService, sqliteIndex, sqliteTimeRangeQuery);
+        for (int windowDays : List.of(1, 7, 30, 365, retentionDays).stream().distinct().filter(days -> days <= retentionDays).toList()) {
+            EuropeanOddsQuoteQuery windowQuery = timeRangeQuery(retentionDays, windowDays);
+            printQueryPlan("time-range-" + windowDays + "d", sqliteIndex, windowQuery);
+            benchmarkIndexQuery("time-range-" + windowDays + "d", queryService, sqliteIndex, windowQuery);
+        }
         benchmarkIndexQuery("market", queryService, sqliteIndex, sqliteMarketQuery);
         long fullShaAuditNanos = medianNanos(sqliteIndex::auditArchiveSha256);
         System.out.printf("sqliteBuildMs=%.3f sqliteIndexBytes=%d fullShaAuditMedianMs=%.3f%n",
@@ -148,7 +148,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 "1",
                 EuropeanOddsQuoteType.CURRENT,
                 BASE_SOURCE,
-                BASE_SOURCE.plusSeconds(quoteCount));
+                BASE_SOURCE.plusSeconds((long) retentionDays * 86_400L));
         List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> selectiveResults =
                 queryService.queryWithAssociations(selectiveAssociationQuery, schedules);
         long selectiveAssociationQueryNanos = timed(() ->
@@ -178,9 +178,10 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 millis(appendNanos), millis(readNanos), millis(matchQueryNanos), millis(bookmakerQueryNanos),
                 millis(timeRangeQueryNanos), millis(fullQueryNanos), millis(associationQueryNanos),
                 millis(selectiveAssociationQueryNanos));
-        System.out.printf("sourceAssociationQuotes=%d selectiveAssociationQuotes=%d restoredBatches=%d heapDeltaBytes=%d peakHeapBytes=%d%n",
+        heapSampler.close();
+        System.out.printf("sourceAssociationQuotes=%d selectiveAssociationQuotes=%d restoredBatches=%d heapDeltaBytes=%d heapUsedAtEndBytes=%d sampledPeakHeapBytes=%d heapSampleIntervalMs=10%n",
                 sourceAssociationResults.size(), selectiveResults.size(), restored.size(),
-                usedHeap() - heapBefore, peakHeapBytes());
+                usedHeap() - heapBefore, usedHeap(), heapSampler.peakBytes());
         if (restored.size() != batchCount || jsonFiles != batchCount) {
             throw new AssertionError("Archive count mismatch: expected " + batchCount + ", restored="
                     + restored.size() + ", files=" + jsonFiles);
@@ -188,7 +189,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     }
 
     private static List<EuropeanOddsQuoteRecord> quotes(
-            int batchIndex, int count, long globalOffset, Instant capturedAt) {
+            int batchIndex, int count, long globalOffset, Instant capturedAt, int batchesPerDay) {
         List<EuropeanOddsQuoteRecord> result = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             long sequence = globalOffset + i;
@@ -197,8 +198,9 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             String bookmakerId = "bookmaker:capacity-" + bookmakerIndex;
             var bookmaker = new EuropeanBookmakerIdentity(
                     bookmakerId, bookmakerId, bookmakerId, "", "capacity-v2");
+            long batchDayOffset = (long) batchIndex * 86_400L / batchesPerDay;
             var timestamp = new EuropeanOddsTimestampParser(Set.of("UTC"))
-                    .parse(BASE_SOURCE.plusSeconds(sequence).toString(), "UTC");
+                    .parse(BASE_SOURCE.plusSeconds(batchDayOffset + i).toString(), "UTC");
             OddsMarketType market = sequence % 2 == 0
                     ? OddsMarketType.ONE_X_TWO : OddsMarketType.OVER_UNDER;
             OddsPeriod period = sequence % 4 < 2
@@ -321,6 +323,13 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         }
     }
 
+    private static EuropeanOddsQuoteQuery timeRangeQuery(int retentionDays, int windowDays) {
+        int boundedWindow = Math.min(retentionDays, windowDays);
+        Instant end = BASE_SOURCE.plusSeconds((long) retentionDays * 86_400L);
+        Instant start = end.minusSeconds((long) boundedWindow * 86_400L);
+        return new EuropeanOddsQuoteQuery(null, null, null, null, null, null, null, start, end);
+    }
+
     private static int countMatches(int quoteCount, LongPredicate predicate) {
         int count = 0;
         for (long sequence = 0; sequence < quoteCount; sequence++) {
@@ -372,13 +381,6 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         return System.nanoTime() - start;
     }
 
-    private static long peakHeapBytes() {
-        return ManagementFactory.getMemoryPoolMXBeans().stream()
-                .filter(pool -> pool.getType() == MemoryType.HEAP)
-                .mapToLong(pool -> pool.getPeakUsage().getUsed())
-                .sum();
-    }
-
     private static long usedHeap() {
         Runtime runtime = Runtime.getRuntime();
         return runtime.totalMemory() - runtime.freeMemory();
@@ -394,6 +396,37 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
+        }
+    }
+
+    private static final class HeapSampler implements AutoCloseable {
+        private final AtomicBoolean running = new AtomicBoolean(true);
+        private final AtomicLong peak = new AtomicLong(usedHeap());
+        private final Thread worker = new Thread(() -> {
+            while (running.get()) {
+                peak.accumulateAndGet(usedHeap(), Math::max);
+                try {
+                    Thread.sleep(10L);
+                } catch (InterruptedException stopped) {
+                    if (!running.get()) return;
+                }
+            }
+        }, "oddsharvester-benchmark-heap-sampler");
+
+        private HeapSampler() {
+            worker.setDaemon(true);
+            worker.start();
+        }
+
+        private long peakBytes() {
+            return peak.get();
+        }
+
+        @Override
+        public void close() throws InterruptedException {
+            running.set(false);
+            worker.interrupt();
+            worker.join();
         }
     }
 
