@@ -93,6 +93,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 new VerifiedEuropeanOddsSqliteIndex(root, indexDatabase, mapper);
         long sqliteBuildNanos = timed(sqliteIndex::buildFromFullyVerifiedArchive);
         long sqliteIndexBytes = Files.size(indexDatabase);
+        System.out.print(sqliteIndex.storageDiagnostics());
 
         long readStart = System.nanoTime();
         List<EuropeanOddsImportBatch> restored = archive.readAll();
@@ -116,6 +117,11 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 null, null, null, null, null, null, null, BASE_SOURCE, BASE_SOURCE.plusSeconds(quoteCount));
         EuropeanOddsQuoteQuery sqliteMarketQuery = new EuropeanOddsQuoteQuery(
                 null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null);
+
+        printQueryPlan("source", sqliteIndex, sqliteSourceQuery);
+        printQueryPlan("bookmaker", sqliteIndex, sqliteBookmakerQuery);
+        printQueryPlan("time-range", sqliteIndex, sqliteTimeRangeQuery);
+        printQueryPlan("market", sqliteIndex, sqliteMarketQuery);
 
         benchmarkIndexQuery("source", queryService, sqliteIndex, sqliteSourceQuery);
         benchmarkIndexQuery("bookmaker", queryService, sqliteIndex, sqliteBookmakerQuery);
@@ -321,6 +327,15 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             if (predicate.test(sequence)) count++;
         }
         return count;
+    }
+
+    private static void printQueryPlan(
+            String label,
+            VerifiedEuropeanOddsSqliteIndex sqliteIndex,
+            EuropeanOddsQuoteQuery query) throws Exception {
+        for (String detail : sqliteIndex.explainQueryPlan(query)) {
+            System.out.printf("sqliteQueryPlan query=%s detail=%s%n", label, detail);
+        }
     }
 
     private static void benchmarkIndexQuery(
