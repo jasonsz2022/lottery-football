@@ -105,7 +105,7 @@ class OddsHarvesterAnalysisServiceTest {
     }
 
     @Test
-    void headToHeadDelegatesOnlyCallerSuppliedVerifiedIdentityEvidence() {
+    void headToHeadDelegatesOnlyCallerSuppliedVerifiedIdentityEvidence() throws Exception {
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
                 service.analyzeHeadToHead(null, null);
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
