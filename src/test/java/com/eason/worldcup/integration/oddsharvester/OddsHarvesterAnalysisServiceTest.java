@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -150,6 +152,45 @@ class OddsHarvesterAnalysisServiceTest {
 
         assertEquals(OddsMovementAnalyzer.Status.OPENING_TIME_UNVERIFIED, result.status());
         assertEquals(null, result.direction());
+    }
+
+    @Test
+    void headToHeadNeverCombinesOpeningOutcomesAcrossBatches() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteQueryService.Observation> current = new ArrayList<>();
+        List<EuropeanOddsQuoteQueryService.Observation> historical = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            Instant currentAt = Instant.parse("2026-01-10T10:00:00Z");
+            Instant historicalAt = Instant.parse("2025-12-10T10:00:00Z");
+            for (String outcome : List.of("1", "X")) {
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-a",
+                        quote(timestamps, identity, book+"-current-a-"+outcome, outcome,
+                                new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, currentAt)));
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-a",
+                        quote(timestamps, identity, book+"-history-a-"+outcome, outcome,
+                                new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+            for (String outcome : List.of("X", "2")) {
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-b",
+                        quote(timestamps, identity, book+"-current-b-"+outcome, outcome,
+                                new BigDecimal("3.0"), EuropeanOddsQuoteType.OPENING, currentAt)));
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-b",
+                        quote(timestamps, identity, book+"-history-b-"+outcome, outcome,
+                                new BigDecimal("3.0"), EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+        }
+        when(queryService.query(any())).thenReturn(current, historical);
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "home", "away", null, null, Map.of());
+        var priorFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2025, 12, 10),
+                "home", "away", 2, 0, Map.of());
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
 
     @Test
