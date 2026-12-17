@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * Conservative, offline H2H opening-price comparison. The caller must supply
  * explicit competition/fixture identities; team-name similarity is never used
- * to invent missing IDs. No production integration is provided.
+ * to invent missing IDs. The production adapter hydrates opening prices from archive quotes.
  */
 public final class HeadToHeadOpeningOddsAnalyzer {
     private static final MathContext MC = MathContext.DECIMAL128;
