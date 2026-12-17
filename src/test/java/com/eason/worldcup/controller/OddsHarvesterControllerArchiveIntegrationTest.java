@@ -92,7 +92,7 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                         .param("applicationMatchId", "APP-1")
                         .param("coreBookmakerIds", "book-a", "book-b", "book-c"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("INSUFFICIENT_DATA"));
+                .andExpect(jsonPath("$.status").value("OPENING_TIME_UNVERIFIED"));
 
         mvc.perform(post(BASE + "/analysis/head-to-head")
                         .contentType(MediaType.APPLICATION_JSON)
