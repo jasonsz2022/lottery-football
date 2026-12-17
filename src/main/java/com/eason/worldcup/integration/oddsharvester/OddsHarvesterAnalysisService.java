@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.HashSet;
-import java.util.TreeMap;
 
 /**
  * Read-only production adapters for the two agreed offline analyzers.
@@ -63,7 +62,7 @@ public class OddsHarvesterAnalysisService {
         List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated =
                 queryService.queryWithAssociations(query, schedules == null ? List.of() : schedules);
 
-        Map<String, List<EuropeanOddsQuoteRecord>> byBookmaker = new LinkedHashMap<>();
+        Map<String, List<EuropeanOddsQuoteQueryService.Observation>> byBookmaker = new LinkedHashMap<>();
         selected.forEach(id -> byBookmaker.put(id, new ArrayList<>()));
         for (var row : associated) {
             if (row.status() != EuropeanOddsMatchAssociationProjection.Status.MATCHED
@@ -76,7 +75,7 @@ public class OddsHarvesterAnalysisService {
                     && quote.marketType() == OddsMarketType.ONE_X_TWO
                     && quote.period() == OddsPeriod.FULL_TIME
                     && quote.quoteType() != EuropeanOddsQuoteType.CURRENT) {
-                byBookmaker.get(bookmakerId).add(quote);
+                byBookmaker.get(bookmakerId).add(row.observation());
             }
         }
 
@@ -111,33 +110,26 @@ public class OddsHarvesterAnalysisService {
         EuropeanOddsQuoteQuery query = new EuropeanOddsQuoteQuery(
                 null, fixture.fixtureId(), null, OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME,
                 null, EuropeanOddsQuoteType.OPENING, null, null);
-        List<EuropeanOddsQuoteRecord> quotes = queryService.query(query).stream()
-                .map(EuropeanOddsQuoteQueryService.Observation::quote).toList();
-        Map<String, Map<Instant, Map<String, BigDecimal>>> grouped = new TreeMap<>();
+        List<EuropeanOddsQuoteQueryService.Observation> observations = queryService.query(query);
+        Map<String, Map<SnapshotKey, SnapshotOdds>> grouped = new TreeMap<>();
         Set<String> unresolvedBooks = new HashSet<>();
-        for (EuropeanOddsQuoteRecord quote : quotes) {
+        for (var observation : observations) {
+            EuropeanOddsQuoteRecord quote = observation.quote();
             String bookmaker = quote.bookmaker().bookmakerId();
-            EuropeanOddsSourceTimestamp sourceTime = quote.sourceTimestamp();
-            if (sourceTime == null || !sourceTime.isUsableForChronologicalAnalysis()) {
-                unresolvedBooks.add(bookmaker);
-                continue;
-            }
-            grouped.computeIfAbsent(bookmaker, ignored -> new TreeMap<>())
-                    .computeIfAbsent(sourceTime.normalizedInstant(), ignored -> new LinkedHashMap<>())
-                    .putIfAbsent(quote.outcomeKey(), quote.odds());
+            SnapshotKey key = snapshotKey(observation);
+            if (key == null) { unresolvedBooks.add(bookmaker); continue; }
+            SnapshotOdds snapshot = grouped.computeIfAbsent(bookmaker, ignored -> new TreeMap<>())
+                    .computeIfAbsent(key, ignored -> new SnapshotOdds());
+            snapshot.add(quote);
         }
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openings = new LinkedHashMap<>();
-        for (Map.Entry<String, Map<Instant, Map<String, BigDecimal>>> bookmaker : grouped.entrySet()) {
+        for (Map.Entry<String, Map<SnapshotKey, SnapshotOdds>> bookmaker : grouped.entrySet()) {
             Map<String, BigDecimal> selected = Map.of();
-            for (Map<String, BigDecimal> atTime : bookmaker.getValue().values()) {
-                if (atTime.keySet().containsAll(ONE_X_TWO)) {
-                    selected = Map.copyOf(atTime);
-                    break;
-                }
+            for (SnapshotOdds snapshot : bookmaker.getValue().values()) {
+                if (snapshot.isCompleteAndValid()) { selected = Map.copyOf(snapshot.values); break; }
             }
             boolean verified = !selected.isEmpty() && !unresolvedBooks.contains(bookmaker.getKey());
-            openings.put(bookmaker.getKey(),
-                    new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(selected, verified));
+            openings.put(bookmaker.getKey(), new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(selected, verified));
         }
         return new HeadToHeadOpeningOddsAnalyzer.Fixture(
                 fixture.fixtureId(), fixture.competitionId(), fixture.date(),
@@ -158,68 +150,75 @@ public class OddsHarvesterAnalysisService {
     }
 
     private static OddsMovementAnalyzer.BookmakerSeries toBookmakerSeries(
-            String bookmakerId, List<EuropeanOddsQuoteRecord> quotes) {
-        Map<Instant, Map<String, BigDecimal>> openingByTime = new TreeMap<>();
-        Set<Instant> openingConflicts = new HashSet<>();
-        Map<Instant, Map<String, List<BigDecimal>>> historyByTime = new TreeMap<>();
+            String bookmakerId, List<EuropeanOddsQuoteQueryService.Observation> quotes) {
+        Map<SnapshotKey, SnapshotOdds> openingSnapshots = new TreeMap<>();
+        Map<SnapshotKey, SnapshotOdds> historySnapshots = new TreeMap<>();
         boolean unresolvedOpeningTime = false;
-
-        for (EuropeanOddsQuoteRecord quote : quotes) {
-            EuropeanOddsSourceTimestamp sourceTime = quote.sourceTimestamp();
-            if (sourceTime == null || !sourceTime.isUsableForChronologicalAnalysis()) {
+        for (var observation : quotes) {
+            EuropeanOddsQuoteRecord quote = observation.quote();
+            SnapshotKey key = snapshotKey(observation);
+            if (key == null) {
                 if (quote.quoteType() == EuropeanOddsQuoteType.OPENING) unresolvedOpeningTime = true;
                 continue;
             }
-            Instant instant = sourceTime.normalizedInstant();
             if (quote.quoteType() == EuropeanOddsQuoteType.OPENING) {
-                Map<String, BigDecimal> values =
-                        openingByTime.computeIfAbsent(instant, ignored -> new LinkedHashMap<>());
-                BigDecimal previous = values.putIfAbsent(quote.outcomeKey(), quote.odds());
-                if (previous != null && previous.compareTo(quote.odds()) != 0) {
-                    openingConflicts.add(instant);
-                }
+                openingSnapshots.computeIfAbsent(key, ignored -> new SnapshotOdds()).add(quote);
             } else if (quote.quoteType() == EuropeanOddsQuoteType.HISTORY
                     && ONE_X_TWO.contains(quote.outcomeKey())) {
-                historyByTime.computeIfAbsent(instant, ignored -> new LinkedHashMap<>())
-                        .computeIfAbsent(quote.outcomeKey(), ignored -> new ArrayList<>())
-                        .add(quote.odds());
+                historySnapshots.computeIfAbsent(key, ignored -> new SnapshotOdds()).add(quote);
             }
         }
 
-        Instant openingAt = null;
+        SnapshotKey openingKey = null;
         Map<String, BigDecimal> openingOdds = Map.of();
-        boolean openingVerified = false;
-        if (!openingByTime.isEmpty()) {
-            Map.Entry<Instant, Map<String, BigDecimal>> earliest = openingByTime.entrySet().iterator().next();
-            if (earliest.getValue().keySet().containsAll(ONE_X_TWO)
-                    && !openingConflicts.contains(earliest.getKey())
-                    && !unresolvedOpeningTime) {
-                openingAt = earliest.getKey();
-                openingOdds = Map.copyOf(earliest.getValue());
-                openingVerified = true;
+        for (Map.Entry<SnapshotKey, SnapshotOdds> entry : openingSnapshots.entrySet()) {
+            if (entry.getValue().isCompleteAndValid()) {
+                openingKey = entry.getKey(); openingOdds = Map.copyOf(entry.getValue().values); break;
             }
         }
-
+        boolean openingVerified = openingKey != null && !unresolvedOpeningTime;
         List<OddsMovementAnalyzer.Observation> observations = new ArrayList<>();
-        if (openingAt != null) {
-            for (Map.Entry<Instant, Map<String, List<BigDecimal>>> entry : historyByTime.entrySet()) {
-                if (entry.getKey().isBefore(openingAt)) continue;
-                Map<String, List<BigDecimal>> values = entry.getValue();
-                if (!values.keySet().containsAll(ONE_X_TWO)
-                        || ONE_X_TWO.stream().anyMatch(key -> values.get(key).isEmpty())) continue;
-                int variants = ONE_X_TWO.stream().mapToInt(key -> values.get(key).size()).max().orElse(0);
-                for (int variant = 0; variant < variants; variant++) {
-                    Map<String, BigDecimal> odds = new LinkedHashMap<>();
-                    for (String outcome : ONE_X_TWO) {
-                        List<BigDecimal> candidates = values.get(outcome);
-                        odds.put(outcome, candidates.get(Math.min(variant, candidates.size() - 1)));
-                    }
-                    observations.add(new OddsMovementAnalyzer.Observation(entry.getKey(), odds));
-                }
+        if (openingVerified) {
+            for (Map.Entry<SnapshotKey, SnapshotOdds> entry : historySnapshots.entrySet()) {
+                SnapshotKey key = entry.getKey();
+                if (key.sourceTime.isBefore(openingKey.sourceTime) || !entry.getValue().isCompleteAndValid()) continue;
+                observations.add(new OddsMovementAnalyzer.Observation(
+                        key.sourceTime, Map.copyOf(entry.getValue().values)));
             }
         }
         observations.sort(Comparator.comparing(OddsMovementAnalyzer.Observation::capturedAt));
         return new OddsMovementAnalyzer.BookmakerSeries(
-                bookmakerId, openingVerified, openingAt, openingOdds, observations);
+                bookmakerId, openingVerified, openingVerified ? openingKey.sourceTime : null, openingOdds, observations);
+    }
+
+    private static SnapshotKey snapshotKey(EuropeanOddsQuoteQueryService.Observation observation) {
+        EuropeanOddsQuoteRecord quote = observation.quote();
+        EuropeanOddsSourceTimestamp sourceTime = quote.sourceTimestamp();
+        if (sourceTime == null || !sourceTime.isUsableForChronologicalAnalysis()) return null;
+        return new SnapshotKey(observation.batchId(), quote.capturedAt(), sourceTime.normalizedInstant(),
+                quote.bookmaker().bookmakerId(), quote.sourceMarketKey(), quote.marketLine(), quote.quoteType());
+    }
+
+    private record SnapshotKey(String batchId, Instant capturedAt, Instant sourceTime,
+                               String bookmakerId, String marketKey, String marketLine,
+                               EuropeanOddsQuoteType quoteType) implements Comparable<SnapshotKey> {
+        @Override public int compareTo(SnapshotKey other) {
+            int c = sourceTime.compareTo(other.sourceTime); if (c != 0) return c;
+            c = capturedAt.compareTo(other.capturedAt); if (c != 0) return c;
+            c = batchId.compareTo(other.batchId); if (c != 0) return c;
+            c = marketKey.compareTo(other.marketKey); if (c != 0) return c;
+            c = marketLine.compareTo(other.marketLine); if (c != 0) return c;
+            return quoteType.compareTo(other.quoteType);
+        }
+    }
+
+    private static final class SnapshotOdds {
+        private final Map<String, BigDecimal> values = new LinkedHashMap<>();
+        private boolean conflict;
+        private void add(EuropeanOddsQuoteRecord quote) {
+            BigDecimal previous = values.putIfAbsent(quote.outcomeKey(), quote.odds());
+            if (previous != null && previous.compareTo(quote.odds()) != 0) conflict = true;
+        }
+        private boolean isCompleteAndValid() { return !conflict && values.keySet().containsAll(ONE_X_TWO); }
     }
 }
