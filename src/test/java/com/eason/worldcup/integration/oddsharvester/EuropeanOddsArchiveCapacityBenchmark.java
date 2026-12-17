@@ -283,7 +283,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 if (!"bookmaker:capacity-0".equals(quote.bookmaker().bookmakerId())
                         || quote.marketType() != OddsMarketType.ONE_X_TWO
                         || quote.period() != OddsPeriod.FULL_TIME
-                        || !"1".equals(quote.outcome())
+                        || !"1".equals(quote.outcomeKey())
                         || quote.quoteType() != EuropeanOddsQuoteType.CURRENT) {
                     throw new AssertionError("Combined query returned a quote outside its filters: " + quote);
                 }
