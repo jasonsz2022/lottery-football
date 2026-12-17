@@ -76,6 +76,32 @@ class VerifiedEuropeanOddsSqliteIndexTest {
     }
 
     @Test
+    void refusesQueriesWhenArchiveContentChangesWithoutManifestMetadataChange() throws Exception {
+        Path archivePath = directory.resolve("same-metadata-archive");
+        var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), archivePath);
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive.append(batch("batch-001", captured, List.of(
+                quote("q-1", "SRC-1", "bookmaker:a", "1", EuropeanOddsQuoteType.CURRENT, null, captured))));
+        Path database = directory.resolve("same-metadata-index.sqlite");
+        var index = new VerifiedEuropeanOddsSqliteIndex(archivePath, database, new ObjectMapper());
+        index.buildFromFullyVerifiedArchive();
+
+        Path archiveFile = archivePath.resolve("batch-001.json");
+        String original = Files.readString(archiveFile);
+        String tampered = original.replaceFirst("Premier League", "Premier Leagux");
+        assertNotEquals(original, tampered);
+        assertEquals(original.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
+                tampered.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        var originalModifiedTime = Files.getLastModifiedTime(archiveFile);
+        Files.writeString(archiveFile, tampered);
+        Files.setLastModifiedTime(archiveFile, originalModifiedTime);
+        assertEquals(originalModifiedTime, Files.getLastModifiedTime(archiveFile));
+
+        assertThrows(java.io.IOException.class,
+                () -> index.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")));
+    }
+
+    @Test
     void refusesQueriesWhenArchiveManifestChangesAfterValidation() throws Exception {
         Path archivePath = directory.resolve("mutable-archive");
         var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), archivePath);

@@ -163,17 +163,19 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         if (!Files.isRegularFile(database)) throw new IOException("Verified SQLite index is missing");
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
              PreparedStatement statement = connection.prepareStatement(
-                     "SELECT file_name,file_size,modified_millis FROM batches ORDER BY file_name");
+                     "SELECT file_name,file_size,modified_millis,file_sha256 FROM batches ORDER BY file_name");
              ResultSet rows = statement.executeQuery()) {
             List<Path> current = jsonFiles();
             int count = 0;
             while (rows.next()) {
                 if (count >= current.size()) throw new IOException("Archive manifest changed; rebuild index");
                 Path file = current.get(count++);
+                byte[] currentBytes = Files.readAllBytes(file);
                 if (!rows.getString(1).equals(file.getFileName().toString())
-                        || rows.getLong(2) != Files.size(file)
-                        || rows.getLong(3) != Files.getLastModifiedTime(file).toMillis()) {
-                    throw new IOException("Archive manifest changed; rebuild index");
+                        || rows.getLong(2) != currentBytes.length
+                        || rows.getLong(3) != Files.getLastModifiedTime(file).toMillis()
+                        || !rows.getString(4).equals(sha256(currentBytes))) {
+                    throw new IOException("Archive content or manifest changed; rebuild index");
                 }
             }
             if (count != current.size()) throw new IOException("Archive manifest changed; rebuild index");
