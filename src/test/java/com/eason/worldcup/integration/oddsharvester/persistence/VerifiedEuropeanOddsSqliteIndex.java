@@ -280,6 +280,20 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         }
     }
 
+    /**
+     * Replaces only the simple source filter index in a disposable database copy.
+     * The original benchmark database and production code are never modified.
+     */
+    public void replaceSourceIndexWithCompositeOrderingIndexForExperiment() throws SQLException {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+             Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.executeUpdate("DROP INDEX idx_quotes_source");
+            statement.executeUpdate("CREATE INDEX idx_quotes_source_order ON quotes(source_match_id, (normalized_source_time IS NULL), normalized_source_time, captured_at, batch_id, quote_id)");
+            connection.commit();
+        }
+    }
+
     private static long pragmaLong(Statement statement, String pragma) throws SQLException {
         try (ResultSet rows = statement.executeQuery("PRAGMA " + pragma)) {
             if (!rows.next()) throw new SQLException("PRAGMA returned no value: " + pragma);
