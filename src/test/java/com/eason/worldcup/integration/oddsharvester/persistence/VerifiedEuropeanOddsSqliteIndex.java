@@ -189,6 +189,99 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         return List.copyOf(result);
     }
 
+    /**
+     * Read-only physical storage breakdown using SQLite PRAGMAs and the dbstat virtual table.
+     * Payload bytes are SQLite b-tree payload bytes, not a compressed/on-disk file estimate.
+     */
+    public String storageDiagnostics() throws SQLException {
+        StringBuilder report = new StringBuilder();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+             Statement statement = connection.createStatement()) {
+            long pageSize = pragmaLong(statement, "page_size");
+            long pageCount = pragmaLong(statement, "page_count");
+            long freelistCount = pragmaLong(statement, "freelist_count");
+            report.append(String.format(Locale.ROOT,
+                    "sqliteStorage pageSize=%d pageCount=%d freelistPages=%d allocatedBytes=%d freeBytes=%d%n",
+                    pageSize, pageCount, freelistCount, pageSize * pageCount, pageSize * freelistCount));
+            try (ResultSet rows = statement.executeQuery(
+                    "SELECT name, COUNT(*) AS pages, SUM(pgsize) AS bytes, "
+                            + "SUM(payload) AS payload_bytes, SUM(unused) AS unused_bytes "
+                            + "FROM dbstat GROUP BY name ORDER BY bytes DESC")) {
+                while (rows.next()) {
+                    report.append(String.format(Locale.ROOT,
+                            "sqliteObject name=%s pages=%d bytes=%d payloadBytes=%d unusedBytes=%d%n",
+                            rows.getString("name"), rows.getLong("pages"), rows.getLong("bytes"),
+                            rows.getLong("payload_bytes"), rows.getLong("unused_bytes")));
+                }
+            } catch (SQLException unavailable) {
+                report.append("sqliteDbstat=UNAVAILABLE reason=")
+                        .append(unavailable.getMessage()).append(System.lineSeparator());
+            }
+            long quoteCount = scalarLong(statement, "SELECT COUNT(*) FROM quotes");
+            long fixtureCount = scalarLong(statement, "SELECT COUNT(*) FROM source_fixtures");
+            report.append(String.format(Locale.ROOT,
+                    "sqliteRows quotes=%d sourceFixtures=%d averageQuoteRowPayloadBytes=",
+                    quoteCount, fixtureCount));
+            try (ResultSet rows = statement.executeQuery(
+                    "SELECT COALESCE(SUM(payload),0) FROM dbstat WHERE name='quotes'")) {
+                long payload = rows.next() ? rows.getLong(1) : 0L;
+                report.append(quoteCount == 0 ? "n/a" : String.format(Locale.ROOT, "%.2f", (double) payload / quoteCount));
+            } catch (SQLException unavailable) {
+                report.append("unavailable");
+            }
+            report.append(System.lineSeparator());
+        }
+        return report.toString();
+    }
+
+    /** Returns SQLite's actual planner detail for the same predicates/order used by query(). */
+    public List<String> explainQueryPlan(EuropeanOddsQuoteQuery query) throws SQLException {
+        validateQuery(query);
+        List<String> clauses = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        add(clauses, parameters, "application_match_id", query.applicationMatchId());
+        add(clauses, parameters, "source_match_id", query.sourceMatchId());
+        add(clauses, parameters, "bookmaker_id", query.bookmakerId());
+        add(clauses, parameters, "market_type", query.marketType() == null ? null : query.marketType().name());
+        add(clauses, parameters, "period", query.period() == null ? null : query.period().name());
+        add(clauses, parameters, "outcome_key", query.outcomeKey());
+        add(clauses, parameters, "quote_type", query.quoteType() == null ? null : query.quoteType().name());
+        if (query.sourceTimeFromInclusive() != null) {
+            clauses.add("normalized_source_time >= ?");
+            parameters.add(query.sourceTimeFromInclusive().toString());
+        }
+        if (query.sourceTimeToExclusive() != null) {
+            clauses.add("normalized_source_time < ?");
+            parameters.add(query.sourceTimeToExclusive().toString());
+        }
+        String sql = "EXPLAIN QUERY PLAN SELECT batch_id,quote_json FROM quotes"
+                + (clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses))
+                + " ORDER BY normalized_source_time IS NULL, normalized_source_time, captured_at, batch_id, quote_id";
+        List<String> details = new ArrayList<>();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < parameters.size(); i++) statement.setObject(i + 1, parameters.get(i));
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) details.add(rows.getString("detail"));
+            }
+        }
+        return List.copyOf(details);
+    }
+
+    private static long pragmaLong(Statement statement, String pragma) throws SQLException {
+        try (ResultSet rows = statement.executeQuery("PRAGMA " + pragma)) {
+            if (!rows.next()) throw new SQLException("PRAGMA returned no value: " + pragma);
+            return rows.getLong(1);
+        }
+    }
+
+    private static long scalarLong(Statement statement, String sql) throws SQLException {
+        try (ResultSet rows = statement.executeQuery(sql)) {
+            if (!rows.next()) throw new SQLException("Scalar query returned no row");
+            return rows.getLong(1);
+        }
+    }
+
     private void assertArchiveManifest(boolean verifyContentHash) throws Exception {
         if (!Files.isRegularFile(database)) throw new IOException("Verified SQLite index is missing");
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
