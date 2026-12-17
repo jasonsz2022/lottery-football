@@ -144,4 +144,27 @@ class VerifiedEuropeanOddsSqliteIndexTest {
         assertThrows(java.io.IOException.class,
                 () -> index.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")));
     }
+
+    @Test
+    void reportsSqlitePageStorageAndActualQueryPlannerDetails() throws Exception {
+        Path archivePath = directory.resolve("diagnostic-archive");
+        var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), archivePath);
+        Instant captured = Instant.parse("2026-01-04T18:00:00Z");
+        archive.append(batch("batch-diagnostic", captured, List.of(
+                quote("q-diagnostic", "SRC-1", "bookmaker:a", "1",
+                        EuropeanOddsQuoteType.CURRENT, null, captured))));
+        Path database = directory.resolve("diagnostic-index.sqlite");
+        var index = new VerifiedEuropeanOddsSqliteIndex(archivePath, database, new ObjectMapper());
+        index.buildFromFullyVerifiedArchive();
+
+        String storage = index.storageDiagnostics();
+        assertTrue(storage.contains("sqliteStorage pageSize="));
+        assertTrue(storage.contains("sqliteRows quotes=1 sourceFixtures="));
+
+        List<String> plan = index.explainQueryPlan(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"));
+        assertFalse(plan.isEmpty());
+        assertTrue(plan.stream().anyMatch(detail ->
+                detail.contains("idx_quotes_source") || detail.contains("quotes")));
+    }
+
 }
