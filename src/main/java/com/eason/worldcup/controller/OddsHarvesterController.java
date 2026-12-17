@@ -10,6 +10,9 @@ import com.eason.worldcup.integration.oddsharvester.model.OddsPeriod;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQuery;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsMatchAssociationProjection;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,6 +41,15 @@ public class OddsHarvesterController {
             OddsHarvesterAnalysisService analysisService) {
         this.productionService = productionService;
         this.analysisService = analysisService;
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail invalidRequest(IllegalArgumentException exception) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage() == null ? "Invalid request" : exception.getMessage());
+        detail.setTitle("Invalid OddsHarvester request");
+        return detail;
     }
 
     @GetMapping("/batches")
