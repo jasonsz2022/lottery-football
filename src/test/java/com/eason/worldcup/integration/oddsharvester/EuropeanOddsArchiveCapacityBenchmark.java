@@ -16,22 +16,27 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongPredicate;
 
 /**
  * Opt-in, offline five-year archive benchmark.
  *
  * Run from the repository root after test compilation:
- *   java -cp "target/test-classes;target/classes;<dependency classpath>" \
+ *   java -cp "target/test-classes;target/classes;<dependency classpath>" \\
  *     com.eason.worldcup.integration.oddsharvester.EuropeanOddsArchiveCapacityBenchmark 4 200
  *
  * Arguments are batches per day (1, 4, or 24) and quotes per day (100, 200, or 400).
- * All files are written beneath a fresh temporary directory and deleted on exit.
- * No live OddsHarvester calls or production paths are used.
+ * Each batch contains ten source fixtures; each fixture contains four bookmakers
+ * in both 1X2 and over/under markets. All files are written beneath a fresh
+ * temporary directory and deleted on exit. No live API or production paths are used.
  */
 public final class EuropeanOddsArchiveCapacityBenchmark {
     private static final int RETENTION_DAYS = 1_827;
+    private static final int FIXTURES_PER_BATCH = 10;
+    private static final int BOOKMAKERS_PER_MARKET = 4;
     private static final Instant BASE_CAPTURE = Instant.parse("2026-01-04T18:00:00Z");
     private static final Instant BASE_SOURCE = Instant.parse("2026-01-04T09:30:00Z");
+    private static final LocalDate BASE_MATCH_DATE = LocalDate.parse("2026-01-04");
 
     private EuropeanOddsArchiveCapacityBenchmark() {}
 
@@ -71,10 +76,11 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         for (int batchIndex = 0; batchIndex < batchCount; batchIndex++) {
             int remainingBatches = batchCount - batchIndex;
             int quotesInBatch = (remaining + remainingBatches - 1) / remainingBatches;
-            Instant capturedAt = BASE_CAPTURE.plusSeconds((long) batchIndex * 86_400L / Math.max(1, batchCount / retentionDays));
-            int matchIndex = batchIndex % 10;
-            List<EuropeanOddsQuoteRecord> quotes = quotes(batchIndex, matchIndex, quotesInBatch, quoteSequence, capturedAt);
-            archive.append(batch(batchIndex, matchIndex, capturedAt, quotes));
+            Instant capturedAt = BASE_CAPTURE.plusSeconds(
+                    (long) batchIndex * 86_400L / Math.max(1, batchCount / retentionDays));
+            List<EuropeanOddsQuoteRecord> quotes =
+                    quotes(batchIndex, quotesInBatch, quoteSequence, capturedAt);
+            archive.append(batch(batchIndex, capturedAt, quotes));
             quoteSequence += quotesInBatch;
             remaining -= quotesInBatch;
         }
@@ -85,7 +91,8 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long readNanos = System.nanoTime() - readStart;
 
         EuropeanOddsQuoteQueryService queryService = new EuropeanOddsQuoteQueryService(archive, mapper);
-        long matchQueryNanos = timed(() -> queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY-0")));
+        long matchQueryNanos = timed(() ->
+                queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY-0")));
         long bookmakerQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, "bookmaker:capacity-0", null, null, null, null, null, null)));
         long timeRangeQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
@@ -94,18 +101,35 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long fullQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, null, OddsMarketType.ONE_X_TWO, null, null, null, null, null)));
 
-        List<MatchSchedule> schedules = new ArrayList<>();
-        for (int matchIndex = 0; matchIndex < 10; matchIndex++) {
-            MatchSchedule schedule = new MatchSchedule();
-            schedule.setMatchId("APP-CAPACITY-" + matchIndex);
-            schedule.setMatchDate(LocalDate.parse("2026-01-04").plusDays(matchIndex));
-            schedule.setHomeTeamEn("Manchester City");
-            schedule.setAwayTeamEn("Chelsea");
-            schedule.setKickoffTime(LocalTime.of(17, 30));
-            schedules.add(schedule);
-        }
-        long associationQueryNanos = timed(() -> queryService.queryWithAssociations(
-                EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY-0"), schedules));
+        List<MatchSchedule> schedules = schedules();
+        EuropeanOddsQuoteQuery sourceAssociationQuery =
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY-0");
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> sourceAssociationResults =
+                queryService.queryWithAssociations(sourceAssociationQuery, schedules);
+        long associationQueryNanos = timed(() ->
+                queryService.queryWithAssociations(sourceAssociationQuery, schedules));
+
+        EuropeanOddsQuoteQuery selectiveAssociationQuery = new EuropeanOddsQuoteQuery(
+                null,
+                "SRC-CAPACITY-0",
+                "bookmaker:capacity-0",
+                OddsMarketType.ONE_X_TWO,
+                OddsPeriod.FULL_TIME,
+                "1",
+                EuropeanOddsQuoteType.CURRENT,
+                BASE_SOURCE,
+                BASE_SOURCE.plusSeconds(quoteCount));
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> selectiveResults =
+                queryService.queryWithAssociations(selectiveAssociationQuery, schedules);
+        long selectiveAssociationQueryNanos = timed(() ->
+                queryService.queryWithAssociations(selectiveAssociationQuery, schedules));
+
+        int expectedSourceQuotes = countMatches(quoteCount, sequence ->
+                sequence % FIXTURES_PER_BATCH == 0);
+        int expectedSelectiveQuotes = countMatches(quoteCount, sequence ->
+                sequence % 60 == 0);
+        assertAssociatedResults("source-only", sourceAssociationResults, expectedSourceQuotes);
+        assertAssociatedResults("combined selective", selectiveResults, expectedSelectiveQuotes);
 
         long archiveBytes = 0L;
         long jsonFiles = 0L;
@@ -117,12 +141,16 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
                 if (file.getFileName().toString().endsWith(".json")) jsonFiles++;
             }
         }
-        System.out.printf("retentionDays=%d batches=%d quotes=%d jsonFiles=%d totalFilesIncludingLocks=%d archiveBytesIncludingLocks=%d%n",
-                retentionDays, batchCount, quoteCount, jsonFiles, totalFiles, archiveBytes);
-        System.out.printf("appendMs=%.3f readAllMs=%.3f matchQueryMs=%.3f bookmakerQueryMs=%.3f timeRangeQueryMs=%.3f fullQueryMs=%.3f associationQueryMs=%.3f%n",
+        System.out.printf("retentionDays=%d batches=%d quotes=%d fixturesPerBatch=%d bookmakersPerFixturePerMarket=%d rawMarketsPerFixture=2 jsonFiles=%d totalFilesIncludingLocks=%d archiveBytesIncludingLocks=%d%n",
+                retentionDays, batchCount, quoteCount, FIXTURES_PER_BATCH, BOOKMAKERS_PER_MARKET,
+                jsonFiles, totalFiles, archiveBytes);
+        System.out.printf("appendMs=%.3f readAllMs=%.3f matchQueryMs=%.3f bookmakerQueryMs=%.3f timeRangeQueryMs=%.3f fullQueryMs=%.3f associationQueryMs=%.3f selectiveAssociationQueryMs=%.3f%n",
                 millis(appendNanos), millis(readNanos), millis(matchQueryNanos), millis(bookmakerQueryNanos),
-                millis(timeRangeQueryNanos), millis(fullQueryNanos), millis(associationQueryNanos));
-        System.out.printf("restoredBatches=%d heapDeltaBytes=%d peakHeapBytes=%d%n", restored.size(), usedHeap() - heapBefore, peakHeapBytes());
+                millis(timeRangeQueryNanos), millis(fullQueryNanos), millis(associationQueryNanos),
+                millis(selectiveAssociationQueryNanos));
+        System.out.printf("sourceAssociationQuotes=%d selectiveAssociationQuotes=%d restoredBatches=%d heapDeltaBytes=%d peakHeapBytes=%d%n",
+                sourceAssociationResults.size(), selectiveResults.size(), restored.size(),
+                usedHeap() - heapBefore, peakHeapBytes());
         if (restored.size() != batchCount || jsonFiles != batchCount) {
             throw new AssertionError("Archive count mismatch: expected " + batchCount + ", restored="
                     + restored.size() + ", files=" + jsonFiles);
@@ -130,32 +158,145 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
     }
 
     private static List<EuropeanOddsQuoteRecord> quotes(
-            int batchIndex, int matchIndex, int count, long globalOffset, Instant capturedAt) {
+            int batchIndex, int count, long globalOffset, Instant capturedAt) {
         List<EuropeanOddsQuoteRecord> result = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             long sequence = globalOffset + i;
-            String bookmakerId = "bookmaker:capacity-" + (sequence % 4);
-            var bookmaker = new EuropeanBookmakerIdentity(bookmakerId, bookmakerId, bookmakerId, "", "capacity-v1");
+            int fixtureIndex = (int) (sequence % FIXTURES_PER_BATCH);
+            int bookmakerIndex = (int) (sequence % BOOKMAKERS_PER_MARKET);
+            String bookmakerId = "bookmaker:capacity-" + bookmakerIndex;
+            var bookmaker = new EuropeanBookmakerIdentity(
+                    bookmakerId, bookmakerId, bookmakerId, "", "capacity-v2");
             var timestamp = new EuropeanOddsTimestampParser(Set.of("UTC"))
                     .parse(BASE_SOURCE.plusSeconds(sequence).toString(), "UTC");
-            result.add(new EuropeanOddsQuoteRecord("q-" + batchIndex + "-" + i, "APP-CAPACITY-" + matchIndex, "SRC-CAPACITY-" + matchIndex,
-                    bookmaker, "1x2", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
-                    EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), timestamp, capturedAt,
-                    "synthetic-capacity-payload.json", "{\"synthetic\":true}"));
+            OddsMarketType market = sequence % 2 == 0
+                    ? OddsMarketType.ONE_X_TWO : OddsMarketType.OVER_UNDER;
+            OddsPeriod period = sequence % 4 < 2
+                    ? OddsPeriod.FULL_TIME : OddsPeriod.FIRST_HALF;
+            String outcome = market == OddsMarketType.ONE_X_TWO
+                    ? switch ((int) (sequence % 3)) {
+                        case 0 -> "1";
+                        case 1 -> "X";
+                        default -> "2";
+                    }
+                    : (sequence % 4 == 1 ? "OVER" : "UNDER");
+            EuropeanOddsQuoteType quoteType = switch ((int) (sequence % 3)) {
+                case 0 -> EuropeanOddsQuoteType.CURRENT;
+                case 1 -> EuropeanOddsQuoteType.OPENING;
+                default -> EuropeanOddsQuoteType.HISTORY;
+            };
+            String marketKey = market == OddsMarketType.ONE_X_TWO ? "1x2" : "over_under_2.5";
+            result.add(new EuropeanOddsQuoteRecord(
+                    "q-" + batchIndex + "-" + i,
+                    "APP-CAPACITY-" + fixtureIndex,
+                    "SRC-CAPACITY-" + fixtureIndex,
+                    bookmaker,
+                    marketKey,
+                    market,
+                    period,
+                    market == OddsMarketType.ONE_X_TWO ? "" : "2.5",
+                    outcome,
+                    quoteType,
+                    new BigDecimal("2.10"),
+                    timestamp,
+                    capturedAt,
+                    "synthetic-capacity-payload.json",
+                    "{\"synthetic\":true}"));
         }
         return result;
     }
 
     private static EuropeanOddsImportBatch batch(
-            int index, int matchIndex, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes) {
-        String matchDate = LocalDate.parse("2026-01-04").plusDays(matchIndex) + " 09:30:00 UTC";
-        String rawPayload = "[{\"event_id\":\"SRC-CAPACITY-" + matchIndex + "\",\"league_name\":\"Premier League\","
-                + "\"season\":\"2025-2026\",\"home_team\":\"Manchester City\","
-                + "\"away_team\":\"Chelsea\",\"match_date\":\"" + matchDate + "\","
-                + "\"1x2_market\":[]}]";
-        return new EuropeanOddsImportBatch("capacity-" + index, "OddsHarvester", "synthetic-capacity-v1",
+            int index, Instant capturedAt, List<EuropeanOddsQuoteRecord> quotes) {
+        return new EuropeanOddsImportBatch("capacity-" + index, "OddsHarvester", "synthetic-capacity-v2",
                 capturedAt.plusSeconds(1), capturedAt, "synthetic-capacity-payload.json",
-                "", rawPayload, quotes);
+                "", rawPayload(), quotes);
+    }
+
+    private static String rawPayload() {
+        StringBuilder json = new StringBuilder("[");
+        for (int fixtureIndex = 0; fixtureIndex < FIXTURES_PER_BATCH; fixtureIndex++) {
+            if (fixtureIndex > 0) json.append(',');
+            LocalDate matchDate = BASE_MATCH_DATE.plusDays(fixtureIndex);
+            json.append("{\"event_id\":\"SRC-CAPACITY-").append(fixtureIndex)
+                    .append("\",\"league_name\":\"Premier League\",")
+                    .append("\"season\":\"2025-2026\",")
+                    .append("\"home_team\":\"Manchester City\",")
+                    .append("\"away_team\":\"Chelsea\",")
+                    .append("\"match_date\":\"").append(matchDate)
+                    .append(" 09:30:00 UTC\",\"1x2_market\":[");
+            appendBookmakerRows(json, false);
+            json.append("],\"over_under_market\":[");
+            appendBookmakerRows(json, true);
+            json.append("]}");
+        }
+        return json.append(']').toString();
+    }
+
+    private static void appendBookmakerRows(StringBuilder json, boolean overUnder) {
+        for (int bookmakerIndex = 0; bookmakerIndex < BOOKMAKERS_PER_MARKET; bookmakerIndex++) {
+            if (bookmakerIndex > 0) json.append(',');
+            json.append("{\"bookmaker_name\":\"Capacity Bookmaker ")
+                    .append(bookmakerIndex).append("\",\"period\":\"full_time\",");
+            if (overUnder) {
+                json.append("\"submarket_name\":\"2.5\",\"odds_over\":\"1.95\",")
+                        .append("\"odds_under\":\"1.95\"}");
+            } else {
+                json.append("\"1\":\"2.10\",\"X\":\"3.20\",\"2\":\"3.50\"}");
+            }
+        }
+    }
+
+    private static List<MatchSchedule> schedules() {
+        List<MatchSchedule> result = new ArrayList<>(FIXTURES_PER_BATCH);
+        for (int fixtureIndex = 0; fixtureIndex < FIXTURES_PER_BATCH; fixtureIndex++) {
+            MatchSchedule schedule = new MatchSchedule();
+            schedule.setMatchId("APP-CAPACITY-" + fixtureIndex);
+            schedule.setMatchDate(BASE_MATCH_DATE.plusDays(fixtureIndex));
+            schedule.setHomeTeamEn("Manchester City");
+            schedule.setAwayTeamEn("Chelsea");
+            schedule.setKickoffTime(LocalTime.of(17, 30));
+            result.add(schedule);
+        }
+        return List.copyOf(result);
+    }
+
+    private static void assertAssociatedResults(
+            String label,
+            List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> results,
+            int expectedCount) {
+        if (results.size() != expectedCount) {
+            throw new AssertionError(label + " query count mismatch: expected "
+                    + expectedCount + ", actual=" + results.size());
+        }
+        for (var result : results) {
+            var quote = result.observation().quote();
+            if (result.status() != EuropeanOddsMatchAssociationProjection.Status.MATCHED
+                    || !"APP-CAPACITY-0".equals(result.applicationMatchId())
+                    || !"SRC-CAPACITY-0".equals(quote.sourceMatchId())) {
+                throw new AssertionError(label + " query returned an unexpected association: " + result);
+            }
+        }
+        if ("combined selective".equals(label)) {
+            for (var result : results) {
+                var quote = result.observation().quote();
+                if (!"bookmaker:capacity-0".equals(quote.bookmaker().bookmakerId())
+                        || quote.marketType() != OddsMarketType.ONE_X_TWO
+                        || quote.period() != OddsPeriod.FULL_TIME
+                        || !"1".equals(quote.outcome())
+                        || quote.quoteType() != EuropeanOddsQuoteType.CURRENT) {
+                    throw new AssertionError("Combined query returned a quote outside its filters: " + quote);
+                }
+            }
+        }
+    }
+
+    private static int countMatches(int quoteCount, LongPredicate predicate) {
+        int count = 0;
+        for (long sequence = 0; sequence < quoteCount; sequence++) {
+            if (predicate.test(sequence)) count++;
+        }
+        return count;
     }
 
     private static long timed(ThrowingRunnable action) throws Exception {
