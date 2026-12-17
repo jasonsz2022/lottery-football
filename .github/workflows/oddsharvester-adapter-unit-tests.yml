@@ -1,3 +1,4 @@
+# SQLite derived-index prototype: keep adapter regression coverage enabled on this branch.
 name: OddsHarvester adapter and data foundation tests (offline fixtures)
 
 on:
