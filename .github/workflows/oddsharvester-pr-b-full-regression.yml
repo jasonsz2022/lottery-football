@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - prototype/oddsharvester-sqlite-derived-index-20261217
+      - prototype/oddsharvester-sqlite-ordering-index-experiment-20261217
     paths:
       - .github/workflows/oddsharvester-pr-b-full-regression.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
