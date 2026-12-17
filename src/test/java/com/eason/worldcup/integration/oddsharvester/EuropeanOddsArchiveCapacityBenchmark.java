@@ -127,6 +127,21 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
             benchmarkIndexQuery("time-range-" + windowDays + "d", queryService, sqliteIndex, windowQuery);
         }
         benchmarkIndexQuery("market", queryService, sqliteIndex, sqliteMarketQuery);
+
+        long baselineIndexBytes = Files.size(indexDatabase);
+        long compositeIndexBuildNanos = timed(sqliteIndex::createCompositeOrderingIndexesForExperiment);
+        long compositeIndexBytes = Files.size(indexDatabase);
+        System.out.printf("compositeOrderingIndexes buildMs=%.3f baselineBytes=%d compositeBytes=%d addedBytes=%d%n",
+                millis(compositeIndexBuildNanos), baselineIndexBytes, compositeIndexBytes,
+                compositeIndexBytes - baselineIndexBytes);
+        System.out.print(sqliteIndex.storageDiagnostics());
+        printQueryPlan("source-composite", sqliteIndex, sqliteSourceQuery);
+        printQueryPlan("bookmaker-composite", sqliteIndex, sqliteBookmakerQuery);
+        printQueryPlan("market-composite", sqliteIndex, sqliteMarketQuery);
+        benchmarkIndexQuery("source-composite", queryService, sqliteIndex, sqliteSourceQuery);
+        benchmarkIndexQuery("bookmaker-composite", queryService, sqliteIndex, sqliteBookmakerQuery);
+        benchmarkIndexQuery("market-composite", queryService, sqliteIndex, sqliteMarketQuery);
+
         long fullShaAuditNanos = medianNanos(sqliteIndex::auditArchiveSha256);
         System.out.printf("sqliteBuildMs=%.3f sqliteIndexBytes=%d fullShaAuditMedianMs=%.3f%n",
                 millis(sqliteBuildNanos), sqliteIndexBytes, millis(fullShaAuditNanos));
