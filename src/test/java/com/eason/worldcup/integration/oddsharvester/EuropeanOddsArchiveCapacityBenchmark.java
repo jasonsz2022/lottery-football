@@ -159,6 +159,43 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         printQueryPlan("bookmaker-replacement", bookmakerReplacementIndex, sqliteBookmakerQuery);
         benchmarkIndexQuery("bookmaker-replacement", queryService, bookmakerReplacementIndex, sqliteBookmakerQuery);
 
+        // Compare market-index replacement in a separate disposable copy; keep baseline untouched.
+        Path marketReplacementDatabase = indexDirectory.resolve("market-replacement.sqlite");
+        Files.copy(indexDatabase, marketReplacementDatabase);
+        VerifiedEuropeanOddsSqliteIndex marketReplacementIndex =
+                new VerifiedEuropeanOddsSqliteIndex(root, marketReplacementDatabase, mapper);
+        long marketReplacementBuildNanos =
+                timed(marketReplacementIndex::replaceMarketIndexWithCompositeOrderingIndexForExperiment);
+        long marketReplacementBytes = Files.size(marketReplacementDatabase);
+        System.out.printf("marketIndexReplacement buildMs=%.3f baselineBytes=%d replacementBytes=%d deltaBytes=%d%n",
+                millis(marketReplacementBuildNanos), sqliteIndexBytes, marketReplacementBytes,
+                marketReplacementBytes - sqliteIndexBytes);
+        System.out.print(marketReplacementIndex.storageDiagnostics());
+        printQueryPlan("market-replacement", marketReplacementIndex, sqliteMarketQuery);
+        benchmarkIndexQuery("market-replacement", queryService, marketReplacementIndex, sqliteMarketQuery);
+        benchmarkIndexQueryAlternating("market-replacement-alternating", queryService,
+                sqliteIndex, marketReplacementIndex, sqliteMarketQuery);
+
+        // Final compact candidate: replace all three simple indexes instead of stacking them.
+        Path compactDatabase = indexDirectory.resolve("compact-three-indexes.sqlite");
+        Files.copy(indexDatabase, compactDatabase);
+        VerifiedEuropeanOddsSqliteIndex compactIndex =
+                new VerifiedEuropeanOddsSqliteIndex(root, compactDatabase, mapper);
+        long compactBuildNanos = timed(compactIndex::replaceAllOrderingIndexesForExperiment);
+        long compactBytes = Files.size(compactDatabase);
+        System.out.printf("compactThreeIndexReplacement buildMs=%.3f baselineBytes=%d compactBytes=%d deltaBytes=%d%n",
+                millis(compactBuildNanos), sqliteIndexBytes, compactBytes, compactBytes - sqliteIndexBytes);
+        System.out.print(compactIndex.storageDiagnostics());
+        printQueryPlan("source-compact", compactIndex, sqliteSourceQuery);
+        printQueryPlan("bookmaker-compact", compactIndex, sqliteBookmakerQuery);
+        printQueryPlan("market-compact", compactIndex, sqliteMarketQuery);
+        benchmarkIndexQueryAlternating("source-compact-alternating", queryService,
+                sqliteIndex, compactIndex, sqliteSourceQuery);
+        benchmarkIndexQueryAlternating("bookmaker-compact-alternating", queryService,
+                sqliteIndex, compactIndex, sqliteBookmakerQuery);
+        benchmarkIndexQueryAlternating("market-compact-alternating", queryService,
+                sqliteIndex, compactIndex, sqliteMarketQuery);
+
         long baselineIndexBytes = Files.size(indexDatabase);
         long compositeIndexBuildNanos = timed(sqliteIndex::createCompositeOrderingIndexesForExperiment);
         long compositeIndexBytes = Files.size(indexDatabase);
@@ -411,6 +448,39 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long fastManifestNanos = medianNanos(() -> sqliteIndex.queryWithFastManifestCheck(query));
         System.out.printf("indexQuery=%s resultCount=%d jsonMedianMs=%.3f sqliteFullShaMedianMs=%.3f sqliteFastManifestMedianMs=%.3f%n",
                 label, expected.size(), millis(jsonNanos), millis(fullShaNanos), millis(fastManifestNanos));
+    }
+
+    /**
+     * Alternates baseline/candidate execution order to reduce systematic cache-warmup bias.
+     * Uses the same fast-manifest validation mode for both disposable index databases.
+     */
+    private static void benchmarkIndexQueryAlternating(
+            String label,
+            EuropeanOddsQuoteQueryService jsonService,
+            VerifiedEuropeanOddsSqliteIndex baseline,
+            VerifiedEuropeanOddsSqliteIndex candidate,
+            EuropeanOddsQuoteQuery query) throws Exception {
+        List<EuropeanOddsQuoteQueryService.Observation> expected = jsonService.query(query);
+        if (!expected.equals(baseline.queryWithFastManifestCheck(query))
+                || !expected.equals(candidate.queryWithFastManifestCheck(query))) {
+            throw new AssertionError(label + " query results differ from authoritative JSON");
+        }
+        long[] baselineSamples = new long[5];
+        long[] candidateSamples = new long[5];
+        for (int i = 0; i < baselineSamples.length; i++) {
+            if ((i & 1) == 0) {
+                baselineSamples[i] = timed(() -> baseline.queryWithFastManifestCheck(query));
+                candidateSamples[i] = timed(() -> candidate.queryWithFastManifestCheck(query));
+            } else {
+                candidateSamples[i] = timed(() -> candidate.queryWithFastManifestCheck(query));
+                baselineSamples[i] = timed(() -> baseline.queryWithFastManifestCheck(query));
+            }
+        }
+        java.util.Arrays.sort(baselineSamples);
+        java.util.Arrays.sort(candidateSamples);
+        System.out.printf("indexQueryAlternating=%s resultCount=%d baselineFastManifestMedianMs=%.3f candidateFastManifestMedianMs=%.3f%n",
+                label, expected.size(), millis(baselineSamples[baselineSamples.length / 2]),
+                millis(candidateSamples[candidateSamples.length / 2]));
     }
 
     private static long medianNanos(ThrowingRunnable action) throws Exception {
