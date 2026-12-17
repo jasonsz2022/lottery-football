@@ -143,6 +143,21 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         printQueryPlan("source-replacement", sourceReplacementIndex, sqliteSourceQuery);
         benchmarkIndexQuery("source-replacement", queryService, sourceReplacementIndex, sqliteSourceQuery);
 
+        // Compare bookmaker-index replacement in a separate disposable copy; keep baseline untouched.
+        Path bookmakerReplacementDatabase = indexDirectory.resolve("bookmaker-replacement.sqlite");
+        Files.copy(indexDatabase, bookmakerReplacementDatabase);
+        VerifiedEuropeanOddsSqliteIndex bookmakerReplacementIndex =
+                new VerifiedEuropeanOddsSqliteIndex(root, bookmakerReplacementDatabase, mapper);
+        long bookmakerReplacementBuildNanos =
+                timed(bookmakerReplacementIndex::replaceBookmakerIndexWithCompositeOrderingIndexForExperiment);
+        long bookmakerReplacementBytes = Files.size(bookmakerReplacementDatabase);
+        System.out.printf("bookmakerIndexReplacement buildMs=%.3f baselineBytes=%d replacementBytes=%d deltaBytes=%d%n",
+                millis(bookmakerReplacementBuildNanos), sqliteIndexBytes, bookmakerReplacementBytes,
+                bookmakerReplacementBytes - sqliteIndexBytes);
+        System.out.print(bookmakerReplacementIndex.storageDiagnostics());
+        printQueryPlan("bookmaker-replacement", bookmakerReplacementIndex, sqliteBookmakerQuery);
+        benchmarkIndexQuery("bookmaker-replacement", queryService, bookmakerReplacementIndex, sqliteBookmakerQuery);
+
         long baselineIndexBytes = Files.size(indexDatabase);
         long compositeIndexBuildNanos = timed(sqliteIndex::createCompositeOrderingIndexesForExperiment);
         long compositeIndexBytes = Files.size(indexDatabase);
