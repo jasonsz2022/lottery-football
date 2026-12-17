@@ -94,7 +94,7 @@ public class OddsHarvesterController {
      */
     @PostMapping("/analysis/head-to-head")
     public HeadToHeadOpeningOddsAnalyzer.Evaluation headToHead(
-            @RequestBody HeadToHeadAnalysisRequest request) {
+            @RequestBody HeadToHeadAnalysisRequest request) throws IOException {
         if (request == null) {
             throw new IllegalArgumentException("request body is required");
         }
