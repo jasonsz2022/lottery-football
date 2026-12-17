@@ -211,6 +211,14 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         benchmarkEpochCompactQuery("bookmaker-epoch-compact", queryService, epochCompactIndex, sqliteBookmakerQuery);
         benchmarkEpochCompactQuery("market-epoch-compact", queryService, epochCompactIndex, sqliteMarketQuery);
 
+        // Exercise Epoch timestamp predicates across the same windows as the authoritative JSON query.
+        for (int windowDays : List.of(1, 7, 30, 365, retentionDays).stream()
+                .distinct().filter(days -> days <= retentionDays).toList()) {
+            EuropeanOddsQuoteQuery epochWindowQuery = timeRangeQuery(retentionDays, windowDays);
+            benchmarkEpochCompactQuery("time-range-epoch-compact-" + windowDays + "d",
+                    queryService, epochCompactIndex, epochWindowQuery);
+        }
+
         long baselineIndexBytes = Files.size(indexDatabase);
         long compositeIndexBuildNanos = timed(sqliteIndex::createCompositeOrderingIndexesForExperiment);
         long compositeIndexBytes = Files.size(indexDatabase);
