@@ -9,7 +9,9 @@ import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteRecor
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteType;
 import com.eason.worldcup.integration.oddsharvester.model.OddsMarketType;
 import com.eason.worldcup.integration.oddsharvester.model.OddsPeriod;
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsTimestampParser;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsBatchArchive;
+import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQueryService;
 import com.eason.worldcup.service.DataRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,7 +25,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -99,6 +105,105 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                         .content("{\"current\":null,\"verifiedHistory\":null}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INSUFFICIENT_HISTORICAL_DATA"));
+    }
+
+    @Test
+    void qualifiedMovementEndpointUsesArchivedQuotesAndExactScheduleAssociation() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        EuropeanOddsBatchArchive movementArchive =
+                new EuropeanOddsBatchArchive(mapper, archiveDirectory.resolve("qualified-movement"));
+        EuropeanOddsQuoteQueryService movementQuery =
+                new EuropeanOddsQuoteQueryService(movementArchive, mapper);
+        DataRepository movementRepository = mock(DataRepository.class);
+
+        MatchSchedule schedule = new MatchSchedule();
+        schedule.setMatchId("APP-1");
+        schedule.setMatchDate(LocalDate.of(2026, 1, 4));
+        schedule.setKickoffTime(LocalTime.of(18, 0));
+        schedule.setHomeTeamEn("Manchester City");
+        schedule.setAwayTeamEn("Chelsea");
+        when(movementRepository.getSchedules()).thenReturn(List.of(schedule));
+
+        movementArchive.append(qualifiedMovementBatch());
+        var productionService = new OddsHarvesterProductionService(
+                movementArchive, movementQuery, new OddsHarvesterJsonAdapter(mapper), movementRepository, mapper);
+        var analysisService = new OddsHarvesterAnalysisService(movementQuery, movementRepository);
+        MockMvc movementMvc = standaloneSetup(new OddsHarvesterController(productionService, analysisService))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+                .build();
+
+        movementMvc.perform(get(BASE + "/analysis/movement")
+                        .param("applicationMatchId", "APP-1")
+                        .param("coreBookmakerIds", "book-a", "book-b", "book-c"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("QUALIFIED"))
+                .andExpect(jsonPath("$.direction").value("HOME"))
+                .andExpect(jsonPath("$.earliestTwo[0]").value("book-a"))
+                .andExpect(jsonPath("$.earliestTwo[1]").value("book-b"))
+                .andExpect(jsonPath("$.votes.HOME").value(3))
+                .andExpect(jsonPath("$.bookmakers.length()").value(3))
+                .andExpect(jsonPath("$.bookmakers[0].valid").value(true))
+                .andExpect(jsonPath("$.bookmakers[1].valid").value(true))
+                .andExpect(jsonPath("$.bookmakers[2].valid").value(true));
+    }
+
+    private static EuropeanOddsImportBatch qualifiedMovementBatch() {
+        String rawPayload = "[{"
+                + "\"event_id\":\"source-event-1\","
+                + "\"league_name\":\"Premier League\","
+                + "\"season\":\"2025-2026\","
+                + "\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\","
+                + "\"match_date\":\"2026-01-04 10:00:00 UTC\","
+                + "\"1x2_market\":[]"
+                + "}]";
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteRecord> quotes = new ArrayList<>();
+        List<String> bookmakers = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] openingOdds = {
+                new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        BigDecimal[] historyOdds = {
+                new BigDecimal("1.5"), new BigDecimal("4.0"), new BigDecimal("6.0")};
+
+        for (int bookIndex = 0; bookIndex < bookmakers.size(); bookIndex++) {
+            String bookmakerId = bookmakers.get(bookIndex);
+            var identity = new EuropeanBookmakerIdentity(
+                    bookmakerId, "Book " + bookmakerId.substring(bookmakerId.length() - 1),
+                    "Book " + bookmakerId, "integration-test", "registry-v1");
+            Instant openingAt = Instant.parse("2026-01-04T10:0" + bookIndex + ":00Z");
+            Instant historyAt = openingAt.plusSeconds(3600);
+            for (int outcomeIndex = 0; outcomeIndex < outcomes.length; outcomeIndex++) {
+                quotes.add(movementQuote(timestamps, identity, bookmakerId + "-open-" + outcomes[outcomeIndex],
+                        outcomes[outcomeIndex], openingOdds[outcomeIndex],
+                        EuropeanOddsQuoteType.OPENING, openingAt));
+                quotes.add(movementQuote(timestamps, identity, bookmakerId + "-history-" + outcomes[outcomeIndex],
+                        outcomes[outcomeIndex], historyOdds[outcomeIndex],
+                        EuropeanOddsQuoteType.HISTORY, historyAt));
+            }
+        }
+
+        Instant batchCapturedAt = Instant.parse("2026-01-04T12:00:00Z");
+        return new EuropeanOddsImportBatch(
+                "qualified-movement-batch", "OddsHarvester", "integration-test",
+                batchCapturedAt.plusSeconds(1), batchCapturedAt, "qualified-movement.json", "",
+                rawPayload, quotes);
+    }
+
+    private static EuropeanOddsQuoteRecord movementQuote(
+            EuropeanOddsTimestampParser timestamps,
+            EuropeanBookmakerIdentity bookmaker,
+            String quoteId,
+            String outcome,
+            BigDecimal odds,
+            EuropeanOddsQuoteType quoteType,
+            Instant sourceTime) {
+        var timestamp = timestamps.parse(sourceTime.toString(), "UTC");
+        return new EuropeanOddsQuoteRecord(
+                quoteId, "", "source-event-1", bookmaker, "1x2_market",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", outcome, quoteType,
+                odds, timestamp, sourceTime.plusSeconds(300),
+                "qualified-movement.json", "{\"odds\":\"" + odds.toPlainString() + "\"}");
     }
 
     private static EuropeanOddsImportBatch testBatch() {
