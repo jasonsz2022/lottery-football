@@ -128,6 +128,21 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         }
         benchmarkIndexQuery("market", queryService, sqliteIndex, sqliteMarketQuery);
 
+        // Compare source-index replacement in a separate disposable copy; keep baseline untouched.
+        Path sourceReplacementDatabase = indexDirectory.resolve("source-replacement.sqlite");
+        Files.copy(indexDatabase, sourceReplacementDatabase);
+        VerifiedEuropeanOddsSqliteIndex sourceReplacementIndex =
+                new VerifiedEuropeanOddsSqliteIndex(root, sourceReplacementDatabase, mapper);
+        long sourceReplacementBuildNanos =
+                timed(sourceReplacementIndex::replaceSourceIndexWithCompositeOrderingIndexForExperiment);
+        long sourceReplacementBytes = Files.size(sourceReplacementDatabase);
+        System.out.printf("sourceIndexReplacement buildMs=%.3f baselineBytes=%d replacementBytes=%d deltaBytes=%d%n",
+                millis(sourceReplacementBuildNanos), sqliteIndexBytes, sourceReplacementBytes,
+                sourceReplacementBytes - sqliteIndexBytes);
+        System.out.print(sourceReplacementIndex.storageDiagnostics());
+        printQueryPlan("source-replacement", sourceReplacementIndex, sqliteSourceQuery);
+        benchmarkIndexQuery("source-replacement", queryService, sourceReplacementIndex, sqliteSourceQuery);
+
         long baselineIndexBytes = Files.size(indexDatabase);
         long compositeIndexBuildNanos = timed(sqliteIndex::createCompositeOrderingIndexesForExperiment);
         long compositeIndexBytes = Files.size(indexDatabase);
