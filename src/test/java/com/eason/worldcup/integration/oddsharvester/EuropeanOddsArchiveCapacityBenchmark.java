@@ -143,6 +143,7 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         printQueryPlan("source-replacement", sourceReplacementIndex, sqliteSourceQuery);
         benchmarkIndexQuery("source-replacement", queryService, sourceReplacementIndex, sqliteSourceQuery);
 
+        // Both index replacement experiments use disposable copies; the authoritative JSON archive and baseline SQLite index remain untouched.
         // Compare bookmaker-index replacement in a separate disposable copy; keep baseline untouched.
         Path bookmakerReplacementDatabase = indexDirectory.resolve("bookmaker-replacement.sqlite");
         Files.copy(indexDatabase, bookmakerReplacementDatabase);
