@@ -268,6 +268,18 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         return List.copyOf(details);
     }
 
+    /** Adds disposable composite ordering indexes for an explicit benchmark comparison. */
+    public void createCompositeOrderingIndexesForExperiment() throws SQLException {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+             Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.executeUpdate("CREATE INDEX idx_quotes_source_order ON quotes(source_match_id, (normalized_source_time IS NULL), normalized_source_time, captured_at, batch_id, quote_id)");
+            statement.executeUpdate("CREATE INDEX idx_quotes_bookmaker_order ON quotes(bookmaker_id, (normalized_source_time IS NULL), normalized_source_time, captured_at, batch_id, quote_id)");
+            statement.executeUpdate("CREATE INDEX idx_quotes_market_order ON quotes(market_type, (normalized_source_time IS NULL), normalized_source_time, captured_at, batch_id, quote_id)");
+            connection.commit();
+        }
+    }
+
     private static long pragmaLong(Statement statement, String pragma) throws SQLException {
         try (ResultSet rows = statement.executeQuery("PRAGMA " + pragma)) {
             if (!rows.next()) throw new SQLException("PRAGMA returned no value: " + pragma);
