@@ -13,6 +13,7 @@ on:
       - prototype/oddsharvester-sqlite-ordering-index-experiment-20261217
       - prototype/oddsharvester-source-index-replacement-20261217
       - prototype/oddsharvester-bookmaker-index-replacement-20261217
+      - prototype/oddsharvester-epoch-index-20261218
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
