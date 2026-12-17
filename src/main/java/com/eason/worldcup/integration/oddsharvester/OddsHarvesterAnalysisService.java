@@ -5,7 +5,6 @@ import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteType;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsSourceTimestamp;
 import com.eason.worldcup.integration.oddsharvester.model.OddsMarketType;
 import com.eason.worldcup.integration.oddsharvester.model.OddsPeriod;
-import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsBatchArchive;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsMatchAssociationProjection;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQuery;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQueryService;
@@ -24,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.HashSet;
 
 /**
  * Read-only production adapters for the two agreed offline analyzers.
@@ -33,17 +33,14 @@ import java.util.TreeMap;
 public class OddsHarvesterAnalysisService {
     private static final List<String> ONE_X_TWO = List.of("1", "X", "2");
 
-    private final EuropeanOddsBatchArchive archive;
     private final EuropeanOddsQuoteQueryService queryService;
     private final DataRepository dataRepository;
     private final OddsMovementAnalyzer movementAnalyzer = new OddsMovementAnalyzer();
     private final HeadToHeadOpeningOddsAnalyzer headToHeadAnalyzer = new HeadToHeadOpeningOddsAnalyzer();
 
     public OddsHarvesterAnalysisService(
-            EuropeanOddsBatchArchive archive,
             EuropeanOddsQuoteQueryService queryService,
             DataRepository dataRepository) {
-        this.archive = archive;
         this.queryService = queryService;
         this.dataRepository = dataRepository;
     }
@@ -90,8 +87,8 @@ public class OddsHarvesterAnalysisService {
 
     /**
      * H2H identities and the complete one-year history are supplied explicitly by
-     * the caller. This is intentional: the repository's historical rows do not
-     * carry stable team/fixture IDs, so the adapter must not fabricate them from names.
+     * the caller. This is intentional: historical repository rows do not carry
+     * stable team/fixture IDs, so this adapter must not fabricate them from names.
      */
     public HeadToHeadOpeningOddsAnalyzer.Evaluation analyzeHeadToHead(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
@@ -115,6 +112,7 @@ public class OddsHarvesterAnalysisService {
     private static OddsMovementAnalyzer.BookmakerSeries toBookmakerSeries(
             String bookmakerId, List<EuropeanOddsQuoteRecord> quotes) {
         Map<Instant, Map<String, BigDecimal>> openingByTime = new TreeMap<>();
+        Set<Instant> openingConflicts = new HashSet<>();
         Map<Instant, Map<String, List<BigDecimal>>> historyByTime = new TreeMap<>();
         boolean unresolvedOpeningTime = false;
 
@@ -126,8 +124,12 @@ public class OddsHarvesterAnalysisService {
             }
             Instant instant = sourceTime.normalizedInstant();
             if (quote.quoteType() == EuropeanOddsQuoteType.OPENING) {
-                openingByTime.computeIfAbsent(instant, ignored -> new LinkedHashMap<>())
-                        .putIfAbsent(quote.outcomeKey(), quote.odds());
+                Map<String, BigDecimal> values =
+                        openingByTime.computeIfAbsent(instant, ignored -> new LinkedHashMap<>());
+                BigDecimal previous = values.putIfAbsent(quote.outcomeKey(), quote.odds());
+                if (previous != null && previous.compareTo(quote.odds()) != 0) {
+                    openingConflicts.add(instant);
+                }
             } else if (quote.quoteType() == EuropeanOddsQuoteType.HISTORY
                     && ONE_X_TWO.contains(quote.outcomeKey())) {
                 historyByTime.computeIfAbsent(instant, ignored -> new LinkedHashMap<>())
@@ -138,14 +140,17 @@ public class OddsHarvesterAnalysisService {
 
         Instant openingAt = null;
         Map<String, BigDecimal> openingOdds = Map.of();
-        for (Map.Entry<Instant, Map<String, BigDecimal>> entry : openingByTime.entrySet()) {
-            if (entry.getValue().keySet().containsAll(ONE_X_TWO)) {
-                openingAt = entry.getKey();
-                openingOdds = Map.copyOf(entry.getValue());
-                break;
+        boolean openingVerified = false;
+        if (!openingByTime.isEmpty()) {
+            Map.Entry<Instant, Map<String, BigDecimal>> earliest = openingByTime.entrySet().iterator().next();
+            if (earliest.getValue().keySet().containsAll(ONE_X_TWO)
+                    && !openingConflicts.contains(earliest.getKey())
+                    && !unresolvedOpeningTime) {
+                openingAt = earliest.getKey();
+                openingOdds = Map.copyOf(earliest.getValue());
+                openingVerified = true;
             }
         }
-        boolean openingVerified = openingAt != null && !unresolvedOpeningTime;
 
         List<OddsMovementAnalyzer.Observation> observations = new ArrayList<>();
         if (openingAt != null) {
