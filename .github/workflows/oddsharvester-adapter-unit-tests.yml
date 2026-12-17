@@ -7,6 +7,7 @@ on:
       - feature/oddsharvester-data-foundation-pr-a-20261213
       - fix/oddsharvester-cross-batch-source-id-20261215
       - feature/oddsharvester-persistent-quote-store-pr-b-20261213
+      - prototype/oddsharvester-sqlite-derived-index-20261217
     paths:
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
@@ -14,6 +15,7 @@ on:
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
       - tests/test_oddsharvester_league_coverage.py
+      - pom.xml
   pull_request:
     branches:
       - main
@@ -24,6 +26,7 @@ on:
       - src/test/resources/oddsharvester/**
       - scripts/oddsharvester_league_coverage.py
       - tests/test_oddsharvester_league_coverage.py
+      - pom.xml
   workflow_dispatch:
 
 permissions:
@@ -43,24 +46,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
           cache: maven
-
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Run league coverage analyzer tests
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
-
       - name: Run focused adapter, query and association regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest test
-
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,VerifiedEuropeanOddsSqliteIndexTest test
       - name: Run full Maven test suite
         run: mvn -B test
