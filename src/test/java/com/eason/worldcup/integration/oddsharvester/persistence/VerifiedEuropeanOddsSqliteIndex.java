@@ -36,8 +36,7 @@ public final class VerifiedEuropeanOddsSqliteIndex {
         Class.forName("org.sqlite.JDBC");
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + building)) {
             try (Statement pragma = connection.createStatement()) {
-                pragma.execute("PRAGMA journal_mode=DELETE");
-                pragma.execute("PRAGMA synchronous=FULL");
+                // SQLite defaults to DELETE journaling and FULL synchronous durability.
                 pragma.execute("PRAGMA foreign_keys=ON");
             }
             connection.setAutoCommit(false);
