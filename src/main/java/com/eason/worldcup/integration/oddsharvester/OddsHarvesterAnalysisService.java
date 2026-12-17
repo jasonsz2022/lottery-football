@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.HashSet;
+import java.util.TreeMap;
 
 /**
  * Read-only production adapters for the two agreed offline analyzers.
@@ -86,14 +87,61 @@ public class OddsHarvesterAnalysisService {
     }
 
     /**
-     * H2H identities and the complete one-year history are supplied explicitly by
-     * the caller. This is intentional: historical repository rows do not carry
-     * stable team/fixture IDs, so this adapter must not fabricate them from names.
+     * Fixture IDs in this request are explicit OddsHarvester source event IDs.
+     * Team/competition identities and verified historical results remain caller supplied;
+     * opening prices are rebuilt only from the matching archived full-time 1X2 quotes.
      */
     public HeadToHeadOpeningOddsAnalyzer.Evaluation analyzeHeadToHead(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
-            List<HeadToHeadOpeningOddsAnalyzer.Fixture> verifiedHistory) {
-        return headToHeadAnalyzer.analyze(current, verifiedHistory);
+            List<HeadToHeadOpeningOddsAnalyzer.Fixture> verifiedHistory) throws IOException {
+        if (current == null || verifiedHistory == null) {
+            return headToHeadAnalyzer.analyze(current, verifiedHistory);
+        }
+        HeadToHeadOpeningOddsAnalyzer.Fixture hydratedCurrent = withArchivedOpenings(current);
+        List<HeadToHeadOpeningOddsAnalyzer.Fixture> hydratedHistory = new ArrayList<>();
+        for (HeadToHeadOpeningOddsAnalyzer.Fixture fixture : verifiedHistory) {
+            hydratedHistory.add(fixture == null ? null : withArchivedOpenings(fixture));
+        }
+        return headToHeadAnalyzer.analyze(hydratedCurrent, hydratedHistory);
+    }
+
+    private HeadToHeadOpeningOddsAnalyzer.Fixture withArchivedOpenings(
+            HeadToHeadOpeningOddsAnalyzer.Fixture fixture) throws IOException {
+        if (fixture.fixtureId() == null || fixture.fixtureId().isBlank()) return fixture;
+        EuropeanOddsQuoteQuery query = new EuropeanOddsQuoteQuery(
+                null, fixture.fixtureId(), null, OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME,
+                null, EuropeanOddsQuoteType.OPENING, null, null);
+        List<EuropeanOddsQuoteRecord> quotes = queryService.query(query).stream()
+                .map(EuropeanOddsQuoteQueryService.Observation::quote).toList();
+        Map<String, Map<Instant, Map<String, BigDecimal>>> grouped = new TreeMap<>();
+        Set<String> unresolvedBooks = new HashSet<>();
+        for (EuropeanOddsQuoteRecord quote : quotes) {
+            String bookmaker = quote.bookmaker().bookmakerId();
+            EuropeanOddsSourceTimestamp sourceTime = quote.sourceTimestamp();
+            if (sourceTime == null || !sourceTime.isUsableForChronologicalAnalysis()) {
+                unresolvedBooks.add(bookmaker);
+                continue;
+            }
+            grouped.computeIfAbsent(bookmaker, ignored -> new TreeMap<>())
+                    .computeIfAbsent(sourceTime.normalizedInstant(), ignored -> new LinkedHashMap<>())
+                    .putIfAbsent(quote.outcomeKey(), quote.odds());
+        }
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openings = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<Instant, Map<String, BigDecimal>>> bookmaker : grouped.entrySet()) {
+            Map<String, BigDecimal> selected = Map.of();
+            for (Map<String, BigDecimal> atTime : bookmaker.getValue().values()) {
+                if (atTime.keySet().containsAll(ONE_X_TWO)) {
+                    selected = Map.copyOf(atTime);
+                    break;
+                }
+            }
+            boolean verified = !selected.isEmpty() && !unresolvedBooks.contains(bookmaker.getKey());
+            openings.put(bookmaker.getKey(),
+                    new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(selected, verified));
+        }
+        return new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                fixture.fixtureId(), fixture.competitionId(), fixture.date(),
+                fixture.homeTeamId(), fixture.awayTeamId(), fixture.homeScore(), fixture.awayScore(), openings);
     }
 
     private static List<String> normalizeSelection(List<String> bookmakerIds) {
