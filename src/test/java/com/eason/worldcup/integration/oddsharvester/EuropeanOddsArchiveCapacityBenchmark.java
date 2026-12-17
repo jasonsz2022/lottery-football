@@ -196,6 +196,21 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         benchmarkIndexQueryAlternating("market-compact-alternating", queryService,
                 sqliteIndex, compactIndex, sqliteMarketQuery);
 
+        // Exact compact-time experiment: replace timestamp TEXT keys with epoch-second/nano INTEGER pairs.
+        Path epochCompactDatabase = indexDirectory.resolve("epoch-compact-three-indexes.sqlite");
+        Files.copy(indexDatabase, epochCompactDatabase);
+        EpochCompactEuropeanOddsSqliteIndex epochCompactIndex =
+                new EpochCompactEuropeanOddsSqliteIndex(epochCompactDatabase, mapper);
+        long epochCompactBuildNanos = timed(epochCompactIndex::replaceAllOrderingIndexesForExperiment);
+        long epochCompactBytes = Files.size(epochCompactDatabase);
+        System.out.printf("epochCompactThreeIndexReplacement buildMs=%.3f baselineBytes=%d epochCompactBytes=%d deltaBytes=%d%n",
+                millis(epochCompactBuildNanos), sqliteIndexBytes, epochCompactBytes,
+                epochCompactBytes - sqliteIndexBytes);
+        System.out.print(epochCompactIndex.storageDiagnostics());
+        benchmarkEpochCompactQuery("source-epoch-compact", queryService, epochCompactIndex, sqliteSourceQuery);
+        benchmarkEpochCompactQuery("bookmaker-epoch-compact", queryService, epochCompactIndex, sqliteBookmakerQuery);
+        benchmarkEpochCompactQuery("market-epoch-compact", queryService, epochCompactIndex, sqliteMarketQuery);
+
         long baselineIndexBytes = Files.size(indexDatabase);
         long compositeIndexBuildNanos = timed(sqliteIndex::createCompositeOrderingIndexesForExperiment);
         long compositeIndexBytes = Files.size(indexDatabase);
@@ -454,6 +469,23 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
      * Alternates baseline/candidate execution order to reduce systematic cache-warmup bias.
      * Uses the same fast-manifest validation mode for both disposable index databases.
      */
+    private static void benchmarkEpochCompactQuery(
+            String label,
+            EuropeanOddsQuoteQueryService jsonService,
+            EpochCompactEuropeanOddsSqliteIndex sqliteIndex,
+            EuropeanOddsQuoteQuery query) throws Exception {
+        List<EuropeanOddsQuoteQueryService.Observation> expected = jsonService.query(query);
+        List<EuropeanOddsQuoteQueryService.Observation> actual = sqliteIndex.query(query);
+        if (!expected.equals(actual)) {
+            throw new AssertionError(label + " query results/order differ from authoritative JSON");
+        }
+        List<String> plan = sqliteIndex.explainQueryPlan(query);
+        for (String detail : plan) System.out.printf("sqliteQueryPlan query=%s detail=%s%n", label, detail);
+        long median = medianNanos(() -> sqliteIndex.query(query));
+        System.out.printf("epochCompactQuery=%s resultCount=%d queryMedianMs=%.3f%n",
+                label, expected.size(), millis(median));
+    }
+
     private static void benchmarkIndexQueryAlternating(
             String label,
             EuropeanOddsQuoteQueryService jsonService,
