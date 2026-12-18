@@ -4,8 +4,11 @@ import com.eason.worldcup.model.Competition;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.model.SportteryOdds;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -13,10 +16,44 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class DataRepositoryTest {
 
     private final DataRepository repository = new DataRepository(null, null, null, null, null, null);
+
+    @Test
+    void shouldLoadSupplementalClubCompetitionSourcesDuringStartup() {
+        ResourceLoader resourceLoader = mock(ResourceLoader.class);
+        when(resourceLoader.getResource(anyString())).thenReturn(
+                new ByteArrayResource("header\\n".getBytes(StandardCharsets.UTF_8)));
+        OpenFootballScheduleUpdater scheduleUpdater = mock(OpenFootballScheduleUpdater.class);
+        EspnScheduleUpdater espnScheduleUpdater = mock(EspnScheduleUpdater.class);
+        ClubCompetitionScheduleUpdater clubCompetitionScheduleUpdater =
+                mock(ClubCompetitionScheduleUpdater.class);
+        HistoricalOddsScheduleLoader historicalOddsScheduleLoader =
+                mock(HistoricalOddsScheduleLoader.class);
+        SportteryMarketSelectionService sportteryMarketSelectionService =
+                mock(SportteryMarketSelectionService.class);
+        DataRepository startupRepository = new DataRepository(
+                resourceLoader,
+                scheduleUpdater,
+                espnScheduleUpdater,
+                clubCompetitionScheduleUpdater,
+                historicalOddsScheduleLoader,
+                sportteryMarketSelectionService);
+        ReflectionTestUtils.setField(startupRepository, "historicalMatchesPath", "classpath:test.csv");
+
+        startupRepository.init();
+
+        verify(clubCompetitionScheduleUpdater).updateSchedules(anyList(), eq(true), isNull());
+    }
 
     @Test
     void shouldMapClubCompetitionProgressIntoScheduleRefreshRange() {
