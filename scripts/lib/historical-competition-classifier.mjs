@@ -16,7 +16,7 @@ const AMBIGUOUS_CLUB_COMPETITIONS = new Set([
 
 const CLUB_FRIENDLY_COMPETITIONS = new Set(['俱乐部友谊赛'])
 
-const VERIFIED_OFFICIAL_CLUB_COMPETITIONS = new Set([
+const KNOWN_OFFICIAL_CLUB_COMPETITIONS = new Set([
   // Domestic leagues.
   '英甲', '英冠', '英乙', '西乙', '意乙', '荷乙', '葡甲', '土超', '比甲',
   '德乙', '日乙', '罗甲', '塞超', '波甲', '美职足', '美职', '捷甲', '希超',
@@ -69,7 +69,7 @@ export function classifyHistoricalMatchType(competition, sourceCompetition) {
     return 'INTERNATIONAL_FRIENDLY'
   }
   if (competition === 'CLUB_OFFICIAL_OTHER') {
-    return VERIFIED_OFFICIAL_CLUB_COMPETITIONS.has(normalized)
+    return KNOWN_OFFICIAL_CLUB_COMPETITIONS.has(normalized)
       ? 'OFFICIAL'
       : 'UNCLASSIFIED'
   }
