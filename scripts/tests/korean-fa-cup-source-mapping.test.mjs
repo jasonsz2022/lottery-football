@@ -20,6 +20,7 @@ test('supplemental history maps FotMob and Soccerway Korean Cup sources separate
   assert.match(supplementalImporter, /const SOCCERWAY_KOREA_CUP_SOURCE = \{\s*competition: 'KOREA_FA_CUP'/)
   assert.match(supplementalImporter, /normalizedSourceCompetition === '韩国杯'[\s\S]{0,100}competition: 'KOREA_FA_CUP'/)
   assert.match(supplementalImporter, /KOREA_FA_CUP: '韩国足总杯'/)
+  assert.match(supplementalImporter, /competition === 'KOREA_FA_CUP'[\s\S]{0,160}byCompetition\.get\('K_LEAGUE_1'\)/)
 })
 
 test('live FotMob Korean Cup schedules do not use the K League 1 identity', () => {
