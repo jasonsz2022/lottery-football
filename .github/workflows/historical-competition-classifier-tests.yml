@@ -17,6 +17,9 @@ on:
       - 'scripts/lib/historical-competition-classifier.mjs'
       - 'scripts/tests/historical-competition-classifier.test.mjs'
       - 'scripts/import-all-historical-matches.mjs'
+      - 'src/main/java/com/eason/worldcup/model/Competition.java'
+      - 'src/main/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdater.java'
+      - 'src/test/java/com/eason/worldcup/model/CompetitionTest.java'
       - '.github/workflows/historical-competition-classifier-tests.yml'
 
 permissions:
