@@ -616,7 +616,9 @@ public class TeamStrengthService {
                 ? WORLD_CUP_2026
                 : schedule.getCompetition().getDisplayName());
         match.setSourceCompetition(schedule.getCompetition().getDisplayName());
-        match.setMatchType(HistoricalMatchType.fromCompetition(schedule.getCompetition()));
+        match.setMatchType(schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
+                ? HistoricalMatchType.fromCode("OFFICIAL", schedule.getGroupName())
+                : HistoricalMatchType.fromCompetition(schedule.getCompetition()));
         match.setHomeTeam(getModelTeamName(schedule, true));
         match.setAwayTeam(getModelTeamName(schedule, false));
         match.setHomeScore(schedule.getHomeScore());
