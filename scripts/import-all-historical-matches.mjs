@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { classifyAmbiguousClubCompetition } from './lib/historical-competition-classifier.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputPath = path.join(root, 'src/main/resources/data/historical_matches.csv')
@@ -195,6 +196,10 @@ function competitionFor(sourceCompetition) {
   if (INTERNATIONAL_FRIENDLY_LEAGUES.has(sourceCompetition)) {
     return 'INTERNATIONAL_FRIENDLY'
   }
+  const ambiguousClubCompetition = classifyAmbiguousClubCompetition(sourceCompetition)
+  if (ambiguousClubCompetition) {
+    return ambiguousClubCompetition.competition
+  }
   if (CLUB_FRIENDLY_LEAGUES.has(sourceCompetition)) {
     return 'CLUB_FRIENDLY'
   }
@@ -206,7 +211,11 @@ function isExcludedCompetition(competition, sourceCompetition) {
     || EXCLUDED_SOURCE_COMPETITIONS.has(String(sourceCompetition ?? '').trim().toUpperCase())
 }
 
-function matchTypeFor(competition) {
+function matchTypeFor(competition, sourceCompetition = '') {
+  const ambiguousClubCompetition = classifyAmbiguousClubCompetition(sourceCompetition)
+  if (ambiguousClubCompetition) {
+    return ambiguousClubCompetition.matchType
+  }
   if (competition === 'INTERNATIONAL_FRIENDLY') {
     return 'INTERNATIONAL_FRIENDLY'
   }
@@ -306,7 +315,7 @@ for (let index = 0; index < sourceRows.length; index += 1) {
     home_score: score[1],
     away_score: score[2],
     neutral: NEUTRAL_COMPETITIONS.has(competition) ? 'true' : 'false',
-    match_type: matchTypeFor(competition),
+    match_type: matchTypeFor(competition, sourceCompetition),
     source_competition: sourceCompetition
   })
 }
@@ -379,7 +388,7 @@ if (options.statsOutputPath) {
     .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0], 'zh-CN'))
     .map(([sourceCompetition, count]) => {
       const competition = competitionFor(sourceCompetition)
-      return [sourceCompetition, count, competition, matchTypeFor(competition)]
+      return [sourceCompetition, count, competition, matchTypeFor(competition, sourceCompetition)]
     })
   const statsCsv = [
     ['source_competition', 'match_count', 'competition', 'match_type'],
