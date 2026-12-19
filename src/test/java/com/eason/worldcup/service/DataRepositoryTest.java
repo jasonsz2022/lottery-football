@@ -1,6 +1,8 @@
 package com.eason.worldcup.service;
 
 import com.eason.worldcup.model.Competition;
+import com.eason.worldcup.model.HistoricalMatch;
+import com.eason.worldcup.model.HistoricalMatchType;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.model.SportteryOdds;
 import org.junit.jupiter.api.Test;
@@ -53,6 +55,32 @@ class DataRepositoryTest {
         startupRepository.init();
 
         verify(clubCompetitionScheduleUpdater).updateSchedules(anyList(), eq(true), isNull());
+    }
+
+    @Test
+    void shouldExcludeUnclassifiedRowsFromClubCompetitionModelSamples() {
+        HistoricalMatch friendly = historicalMatch(
+                Competition.CLUB_FRIENDLY.getDisplayName(),
+                HistoricalMatchType.CLUB_FRIENDLY);
+        HistoricalMatch ambiguousCup = historicalMatch(
+                Competition.CLUB_FRIENDLY.getDisplayName(),
+                HistoricalMatchType.UNCLASSIFIED);
+        ReflectionTestUtils.setField(repository, "clubHistoricalMatches", List.of(friendly, ambiguousCup));
+
+        List<HistoricalMatch> matches = repository.getClubHistoricalMatches(Competition.CLUB_FRIENDLY);
+
+        assertEquals(1, matches.size());
+        assertSame(friendly, matches.get(0));
+    }
+
+    private HistoricalMatch historicalMatch(String tournament, HistoricalMatchType matchType) {
+        HistoricalMatch match = new HistoricalMatch();
+        match.setTournament(tournament);
+        match.setMatchType(matchType);
+        match.setHomeTeam("测试主队");
+        match.setAwayTeam("测试客队");
+        match.setMatchDate(LocalDate.of(2025, 1, 1));
+        return match;
     }
 
     @Test
