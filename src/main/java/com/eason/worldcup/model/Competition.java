@@ -28,6 +28,7 @@ public enum Competition {
     SWEDISH_ALLSVENSKAN("瑞超", true, false),
     FINNISH_VEIKKAUSLIIGA("芬超", true, false),
     K_LEAGUE_1("韩职", true, false),
+    KOREA_FA_CUP("韩国足总杯", true, false),
     SCOTTISH_FA_CUP("苏足总杯", true, true);
 
     private final String displayName;
@@ -110,11 +111,11 @@ public enum Competition {
         if (normalized.startsWith("芬超")) {
             return FINNISH_VEIKKAUSLIIGA;
         }
-        if (normalized.startsWith("韩职")
-                || normalized.startsWith("韩国职业联赛")
-                || normalized.startsWith("韩国杯")
-                || normalized.startsWith("韩足总杯")) {
+        if (normalized.startsWith("韩职") || normalized.startsWith("韩国职业联赛")) {
             return K_LEAGUE_1;
+        }
+        if (normalized.startsWith("韩国杯") || normalized.startsWith("韩足总杯")) {
+            return KOREA_FA_CUP;
         }
         if (normalized.startsWith("苏足总杯")
                 || normalized.startsWith("苏格兰足总杯")
