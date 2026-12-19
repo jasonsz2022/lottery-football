@@ -2004,6 +2004,37 @@ class ClubCompetitionScheduleUpdaterTest {
     }
 
     @Test
+    void shouldKeepFotMobPlayOffFeedsSeparateWhenDisplayLabelsCollide() {
+        ClubCompetitionScheduleUpdater.FotMobLeagueSource sweden =
+                new ClubCompetitionScheduleUpdater.FotMobLeagueSource(
+                        Competition.CLUB_OFFICIAL_OTHER, "172", "Play-offs 1/2", true);
+        ClubCompetitionScheduleUpdater.FotMobLeagueSource korea =
+                new ClubCompetitionScheduleUpdater.FotMobLeagueSource(
+                        Competition.CLUB_OFFICIAL_OTHER, "9422", "Play-offs 1/2", true);
+
+        String swedenGroup = ClubCompetitionScheduleUpdater.resolveFotMobGroupName(sweden, "");
+        String koreaGroup = ClubCompetitionScheduleUpdater.resolveFotMobGroupName(korea, "");
+
+        assertTrue(swedenGroup.startsWith("Play-offs 1/2"));
+        assertTrue(koreaGroup.startsWith("Play-offs 1/2"));
+        assertFalse(CompetitionSourceIdentity.canonicalKey(swedenGroup)
+                .equals(CompetitionSourceIdentity.canonicalKey(koreaGroup)));
+    }
+
+    @Test
+    void shouldKeepUnlabelledEspnClubCompetitionsSeparatedByLeagueSlug() {
+        String conferenceLeague = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                Competition.CLUB_OFFICIAL_OTHER, "", "2026", "uefa.europa.conf");
+        String conferenceLeagueQualification = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                Competition.CLUB_OFFICIAL_OTHER, "", "2026", "uefa.europa.conf_qual");
+
+        assertTrue(conferenceLeague.contains("[ESPN:uefa.europa.conf]"));
+        assertTrue(conferenceLeagueQualification.contains("[ESPN:uefa.europa.conf_qual]"));
+        assertFalse(CompetitionSourceIdentity.canonicalKey(conferenceLeague)
+                .equals(CompetitionSourceIdentity.canonicalKey(conferenceLeagueQualification)));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void shouldConfigureKLeagueQualificationAsPlayOffsSource() {
         List<ClubCompetitionScheduleUpdater.FotMobLeagueSource> sources =
