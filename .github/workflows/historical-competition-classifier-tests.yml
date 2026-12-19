@@ -8,6 +8,9 @@ on:
       - 'scripts/lib/historical-competition-classifier.mjs'
       - 'scripts/tests/historical-competition-classifier.test.mjs'
       - 'scripts/import-all-historical-matches.mjs'
+      - 'scripts/import-supplemental-history.mjs'
+      - 'scripts/import-public-history.mjs'
+      - 'scripts/tests/korean-fa-cup-source-mapping.test.mjs'
       - 'src/main/java/com/eason/worldcup/model/Competition.java'
       - 'src/main/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdater.java'
       - 'src/test/java/com/eason/worldcup/model/CompetitionTest.java'
@@ -34,7 +37,7 @@ jobs:
         with:
           node-version: 20
       - name: Run historical competition classifier tests
-        run: node --test scripts/tests/historical-competition-classifier.test.mjs
+        run: node --test scripts/tests/historical-competition-classifier.test.mjs scripts/tests/korean-fa-cup-source-mapping.test.mjs
   competition-java-tests:
     runs-on: ubuntu-latest
     steps:
