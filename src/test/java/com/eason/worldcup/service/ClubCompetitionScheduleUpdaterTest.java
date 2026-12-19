@@ -2015,8 +2015,10 @@ class ClubCompetitionScheduleUpdaterTest {
         String swedenGroup = ClubCompetitionScheduleUpdater.resolveFotMobGroupName(sweden, "");
         String koreaGroup = ClubCompetitionScheduleUpdater.resolveFotMobGroupName(korea, "");
 
-        assertTrue(swedenGroup.startsWith("Play-offs 1/2"));
-        assertTrue(koreaGroup.startsWith("Play-offs 1/2"));
+        assertTrue(swedenGroup.contains("Play-offs 1/2"));
+        assertTrue(koreaGroup.contains("Play-offs 1/2"));
+        assertTrue(swedenGroup.startsWith("[FotMob:172]"));
+        assertTrue(koreaGroup.startsWith("[FotMob:9422]"));
         assertFalse(CompetitionSourceIdentity.canonicalKey(swedenGroup)
                 .equals(CompetitionSourceIdentity.canonicalKey(koreaGroup)));
     }
