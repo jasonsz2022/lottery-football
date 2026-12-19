@@ -71,9 +71,15 @@ public final class ClubTeamNameTranslator {
         if (competition != null) {
             NameMappings competitionMappings = MAPPINGS.byCompetition().get(competition);
             competitionMapping = lookup(competitionMappings, teamName);
+            if (competitionMapping == null && hasAmbiguousClubTokenMapping(competitionMappings, teamName)) {
+                return null;
+            }
             if (competitionMapping == null && competition == Competition.KOREA_FA_CUP) {
                 NameMappings koreanLeagueMappings = MAPPINGS.byCompetition().get(Competition.K_LEAGUE_1);
                 competitionMapping = lookup(koreanLeagueMappings, teamName);
+                if (competitionMapping == null && hasAmbiguousClubTokenMapping(koreanLeagueMappings, teamName)) {
+                    return null;
+                }
             }
         }
         MappingValue globalMapping = lookup(MAPPINGS.global(), teamName);
@@ -84,6 +90,11 @@ public final class ClubTeamNameTranslator {
             return competitionMapping.standardName();
         }
         return globalMapping.standardName();
+    }
+
+    private static boolean hasAmbiguousClubTokenMapping(NameMappings mappings, String teamName) {
+        return mappings != null
+                && mappings.ambiguousWithoutClubTokens().contains(canonicalClubName(teamName));
     }
 
     private static MappingValue lookup(NameMappings mappings, String teamName) {
