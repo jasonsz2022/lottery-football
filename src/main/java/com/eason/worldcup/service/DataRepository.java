@@ -309,7 +309,9 @@ public class DataRepository {
                 match.setHomeScore(Integer.parseInt(CsvUtils.get(row, HOME_SCORE_COLUMN)));
                 match.setAwayScore(Integer.parseInt(CsvUtils.get(row, AWAY_SCORE_COLUMN)));
                 match.setNeutral(CsvUtils.parseBoolean(CsvUtils.get(row, NEUTRAL_COLUMN)));
-                match.setMatchType(HistoricalMatchType.fromCode(\n                        CsvUtils.get(row, MATCH_TYPE_COLUMN),\n                        sourceCompetition));
+                match.setMatchType(HistoricalMatchType.fromCode(
+                        CsvUtils.get(row, MATCH_TYPE_COLUMN),
+                        sourceCompetition));
                 match.setSourceCompetition(sourceCompetition.isBlank()
                         ? competition.getDisplayName()
                         : sourceCompetition);
