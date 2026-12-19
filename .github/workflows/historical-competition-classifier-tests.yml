@@ -12,9 +12,12 @@ on:
       - 'scripts/import-public-history.mjs'
       - 'scripts/tests/korean-fa-cup-source-mapping.test.mjs'
       - 'src/main/java/com/eason/worldcup/model/Competition.java'
+      - 'src/main/java/com/eason/worldcup/model/HistoricalMatchType.java'
+      - 'src/main/java/com/eason/worldcup/service/DataRepository.java'
       - 'src/main/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdater.java'
       - 'src/main/java/com/eason/worldcup/util/ClubTeamNameTranslator.java'
       - 'src/test/java/com/eason/worldcup/model/CompetitionTest.java'
+      - 'src/test/java/com/eason/worldcup/model/HistoricalMatchTypeTest.java'
       - 'src/test/java/com/eason/worldcup/util/ClubTeamNameTranslatorTest.java'
       - 'src/test/resources/data/team_name_mappings.csv'
       - '.github/workflows/historical-competition-classifier-tests.yml'
@@ -57,4 +60,4 @@ jobs:
           java-version: 17
           cache: maven
       - name: Run competition identity regression tests
-        run: mvn -B -Dtest=CompetitionTest,ClubTeamNameTranslatorTest test
+        run: mvn -B -Dtest=CompetitionTest,ClubTeamNameTranslatorTest,HistoricalMatchTypeTest test
