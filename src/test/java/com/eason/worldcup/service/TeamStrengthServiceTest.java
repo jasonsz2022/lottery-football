@@ -114,6 +114,11 @@ class TeamStrengthServiceTest {
                 null,
                 null,
                 null));
+        assertEquals(0.0D, teamStrengthService.resolveMatchTypeWeight(
+                HistoricalMatchType.UNCLASSIFIED,
+                null,
+                null,
+                null));
         assertEquals(1.0D, teamStrengthService.resolveMatchTypeWeight(
                 HistoricalMatchType.OFFICIAL,
                 0.82D,
