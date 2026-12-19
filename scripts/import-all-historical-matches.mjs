@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { classifyAmbiguousClubCompetition } from './lib/historical-competition-classifier.mjs'
+import { classifyAmbiguousClubCompetition, classifyHistoricalMatchType } from './lib/historical-competition-classifier.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputPath = path.join(root, 'src/main/resources/data/historical_matches.csv')
@@ -90,7 +90,7 @@ const INTERNATIONAL_OFFICIAL_LEAGUES = new Set([
 ])
 
 const INTERNATIONAL_FRIENDLY_LEAGUES = new Set(['国际赛'])
-const CLUB_FRIENDLY_LEAGUES = new Set([])
+const CLUB_FRIENDLY_LEAGUES = new Set(['俱乐部友谊赛'])
 const NEUTRAL_COMPETITIONS = new Set([
   'WORLD_CUP',
   'EUROPEAN_CHAMPIONSHIP',
@@ -212,17 +212,10 @@ function isExcludedCompetition(competition, sourceCompetition) {
 }
 
 function matchTypeFor(competition, sourceCompetition = '') {
-  const ambiguousClubCompetition = classifyAmbiguousClubCompetition(sourceCompetition)
-  if (ambiguousClubCompetition) {
-    return ambiguousClubCompetition.matchType
-  }
-  if (competition === 'INTERNATIONAL_FRIENDLY') {
-    return 'INTERNATIONAL_FRIENDLY'
-  }
-  if (competition === 'CLUB_FRIENDLY') {
+  if (CLUB_FRIENDLY_LEAGUES.has(sourceCompetition)) {
     return 'CLUB_FRIENDLY'
   }
-  return 'OFFICIAL'
+  return classifyHistoricalMatchType(competition, sourceCompetition)
 }
 
 function buildAliasMap(mappingRows) {
