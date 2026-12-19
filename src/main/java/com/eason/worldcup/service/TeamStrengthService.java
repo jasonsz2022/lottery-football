@@ -561,8 +561,7 @@ public class TeamStrengthService {
     }
 
     private String normalizeCompetitionSource(String value) {
-        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}]", "");
+        return CompetitionSourceIdentity.canonicalKey(value);
     }
 
     private String buildClubFixtureKey(HistoricalMatch match) {
