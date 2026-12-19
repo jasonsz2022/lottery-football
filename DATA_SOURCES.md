@@ -81,7 +81,7 @@ match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,
 - FotMob `leagueId=180/342/171/168`：苏格兰联赛杯、芬兰联赛杯、瑞典杯和瑞甲完整赛季历史
 - FotMob `leagueId=172/9422`：瑞典与韩国 Play-offs 1/2 完整赛季历史，统一保留来源赛事名 `Play-offs 1/2`
 - FotMob `leagueId=525`：亚冠精英及其改制前赛事历史；2014 至 2022 使用自然年赛季，2023-24 起使用跨年赛季
-- FotMob `leagueId=9116/9551`：韩挑战联和韩国杯赛程
+- FotMob `leagueId=9116/9551`：韩挑战联和韩国足总杯赛程，韩国足总杯使用独立赛事身份，不再并入韩职
 - Soccerway 韩国杯赛季结果页：补齐 FotMob 旧赛季接口遗漏的早期轮次，历史赛季按比赛 ID 去重合并
 - FotMob `leagueId=262`：阿塞超正式比赛
 - FotMob `leagueId=51`：芬超完整赛季历史
@@ -125,7 +125,7 @@ match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,
 - Sofascore `tournamentId=853`：Futbol24 不可用时的俱乐部友谊赛降级来源
 - VietnamPlus/VFF 已核验赛报：国家队对俱乐部训练赛，使用 `VERIFIED-VIETNAMPLUS` 来源键定向导入
 
-上述 FotMob、Futbol24 可信固定联赛、杯赛和 FotMob 俱乐部赛按整项赛事进入运行时缓存，即使新升班马暂时没有映射也不会被丢弃；ESPN 和 Foot Mercato 开放式俱乐部友谊赛仍要求至少一方能映射到系统球队。已映射球队使用统一名称，未被体彩收录的低级别、预备队或临时对手保留数据源官方名称并写入自映射。瑞超、芬超、韩职和苏足总杯使用独立赛事代码，韩国杯归入韩职展示；其余国家队和俱乐部补充源仍使用内部分类代码，不会加入前端 18 类赛事加“全部”的下拉选项。
+上述 FotMob、Futbol24 可信固定联赛、杯赛和 FotMob 俱乐部赛按整项赛事进入运行时缓存，即使新升班马暂时没有映射也不会被丢弃；ESPN 和 Foot Mercato 开放式俱乐部友谊赛仍要求至少一方能映射到系统球队。已映射球队使用统一名称，未被体彩收录的低级别、预备队或临时对手保留数据源官方名称并写入自映射。瑞超、芬超、韩职、韩国足总杯和苏足总杯使用独立赛事代码；其余国家队和俱乐部补充源仍使用内部分类代码，不会加入前端 18 类赛事加“全部”的下拉选项。
 
 巴甲、巴乙、巴西杯、巴西东北杯（Copa do Nordeste）和圣保罗州锦标赛（Campeonato Paulista）在历史导入、运行时赛程和体彩结果入口统一排除，不会写入静态数据或运行时缓存。
 
