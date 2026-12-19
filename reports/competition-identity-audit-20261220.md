@@ -58,3 +58,18 @@ These are not all proven different clubs; some may be harmless naming variants. 
 - The checked-in historical CSV was not rewritten.
 - The broad `CLUB_OFFICIAL_OTHER` tournament/model identity has not yet been redesigned. This needs a separate model-key and sample-selection change, because simply splitting display labels without changing the team-expansion logic would leave cross-competition leakage in place.
 - No historical records were individually re-verified against external competition records in this phase; the known-source list is based on the repository's existing named source labels and their established official-competition semantics.
+
+
+## Follow-up implementation — source-scoped model isolation
+
+The first audit found that the generic `CLUB_OFFICIAL_OTHER` enum value was being treated as if it were one competition. A follow-up patch now applies a stricter policy for this bucket:
+
+- Historical samples are selected by normalized exact `sourceCompetition` equality, not by the shared display name.
+- Prediction and pre-season model cache keys include the normalized source-competition identity, preventing one cup/league's cached model from being reused for another.
+- Completed schedules in this bucket are admitted only when their `groupName` matches the target source competition. Team-membership expansion across other source competitions is disabled for this bucket.
+- If a `CLUB_OFFICIAL_OTHER` prediction has no source competition label, the model uses an empty sample rather than silently pooling unrelated competitions.
+- Completed schedules with generic ambiguous labels are source-classified as `UNCLASSIFIED`.
+
+This is deliberately conservative: it prevents cross-competition leakage, but a schedule provider whose `groupName` does not match the historical source label will not contribute that schedule to this model until a verified alias mapping is introduced. Exact source-label alias normalization currently trims, lowercases, and removes punctuation/spacing; it does not guess semantic equivalence.
+
+A Java regression test verifies that an English FA Cup model request retrieves FA Cup history only, excludes unresolved rows, and returns no samples for an unknown or missing source label.
