@@ -102,6 +102,7 @@ const CLUB_COMPETITIONS = new Set([
   'SWEDISH_ALLSVENSKAN',
   'FINNISH_VEIKKAUSLIIGA',
   'K_LEAGUE_1',
+  'KOREA_FA_CUP',
   'SCOTTISH_FA_CUP'
 ])
 
@@ -133,6 +134,7 @@ const COMPETITION_NAMES = new Map(Object.entries({
   SWEDISH_ALLSVENSKAN: '瑞超',
   FINNISH_VEIKKAUSLIIGA: '芬超',
   K_LEAGUE_1: '韩职',
+  KOREA_FA_CUP: '韩国足总杯',
   SCOTTISH_FA_CUP: '苏足总杯'
 }))
 
@@ -405,7 +407,7 @@ const FOTMOB_LEAGUE_SOURCES = [
   },
   {
     leagueId: '9551',
-    competition: 'K_LEAGUE_1',
+    competition: 'KOREA_FA_CUP',
     matchType: 'OFFICIAL',
     sourceCompetition: '韩国杯',
     calendarYearSeason: true,
@@ -796,7 +798,7 @@ const AUTHORITATIVE_FOTMOB_LEAGUE_IDS = new Set([
 ])
 
 const SOCCERWAY_KOREA_CUP_SOURCE = {
-  competition: 'K_LEAGUE_1',
+  competition: 'KOREA_FA_CUP',
   matchType: 'OFFICIAL',
   sourceCompetition: '韩国杯',
   firstSeasonStartYear: 2014
