@@ -43,7 +43,8 @@ const KNOWN_OFFICIAL_CLUB_COMPETITIONS = new Set([
   '西超杯', '智超杯', '希腊超杯',
 
   // Official promotion / relegation playoffs.
-  '荷乙附加赛', 'Play-offs 1/2', '墨冠杯', '日职', '瑞超', '芬超', '韩职',\n  '韩国杯', '苏足总杯', '芬兰杯'
+  '荷乙附加赛', 'Play-offs 1/2', '墨冠杯', '日职', '瑞超', '芬超', '韩职',
+  '韩国杯', '苏足总杯', '芬兰杯'
 ])
 
 export function classifyAmbiguousClubCompetition(sourceCompetition) {
