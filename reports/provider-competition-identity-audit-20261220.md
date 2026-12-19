@@ -114,3 +114,8 @@ A regression test now audits the configured source lists and fails if:
 - the seven cross-provider label overlaps or their configured IDs change without an explicit review.
 
 This remains a configuration audit, not a live-provider refresh. No historical CSV, database, cache, or deployed service was changed.
+
+
+### Cross-check against repository data-source documentation
+
+`DATA_SOURCES.md` independently documents FotMob IDs `172/9422` as Sweden and Korea `Play-offs 1/2`, retaining the same display label; it also describes Futbol24 ID `338` as a Portuguese Super Cup cross-check/update source for FotMob, and IDs `534/868/291` as the Serbian, Luxembourg, and Faroe cups. This supports the configured identity mapping and the existing Portuguese cross-provider fixture test. The Futbol24 Austrian Cup ID `17` is present in the code configuration, but was not separately named in the retrieved data-source note; it remains a configured-label match rather than an independently documented provider cross-check.
