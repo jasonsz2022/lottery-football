@@ -119,3 +119,17 @@ This remains a configuration audit, not a live-provider refresh. No historical C
 ### Cross-check against repository data-source documentation
 
 `DATA_SOURCES.md` independently documents FotMob IDs `172/9422` as Sweden and Korea `Play-offs 1/2`, retaining the same display label; it also describes Futbol24 ID `338` as a Portuguese Super Cup cross-check/update source for FotMob, and IDs `534/868/291` as the Serbian, Luxembourg, and Faroe cups. This supports the configured identity mapping and the existing Portuguese cross-provider fixture test. The Futbol24 Austrian Cup ID `17` is present in the code configuration, but was not separately named in the retrieved data-source note; it remains a configured-label match rather than an independently documented provider cross-check.
+
+
+### Numeric ID overlap is not identity
+
+The configured lists also contain four identical numeric IDs with different provider meanings:
+
+| Numeric ID | FotMob source | Futbol24 source |
+|---:|---|---|
+| 48 | 英冠 | 罗甲 |
+| 51 | 芬超 | 苏超 |
+| 133 | 英联赛杯 | 土超 |
+| 525 | 亚冠精英 | 阿塞杯 |
+
+This is direct configuration evidence that a bare league ID cannot be used as a cross-provider identity. The regression test now locks these four counterexamples as well as the label-overlap inventory.
