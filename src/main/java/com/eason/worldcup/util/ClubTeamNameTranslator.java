@@ -71,6 +71,10 @@ public final class ClubTeamNameTranslator {
         if (competition != null) {
             NameMappings competitionMappings = MAPPINGS.byCompetition().get(competition);
             competitionMapping = lookup(competitionMappings, teamName);
+            if (competitionMapping == null && competition == Competition.KOREA_FA_CUP) {
+                NameMappings koreanLeagueMappings = MAPPINGS.byCompetition().get(Competition.K_LEAGUE_1);
+                competitionMapping = lookup(koreanLeagueMappings, teamName);
+            }
         }
         MappingValue globalMapping = lookup(MAPPINGS.global(), teamName);
         if (competitionMapping == null) {
