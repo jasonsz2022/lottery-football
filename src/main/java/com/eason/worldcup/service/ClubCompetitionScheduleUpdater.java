@@ -818,9 +818,9 @@ public class ClubCompetitionScheduleUpdater {
     static String resolveFotMobGroupName(FotMobLeagueSource source, String round) {
         String groupName = source.sourceCompetition();
         if ("172".equals(source.leagueId()) || "9422".equals(source.leagueId())) {
-            // These feeds share a display label but represent different national competitions.
+            // Prefix the provider identity so round-suffix normalization cannot erase it.
             // Historical rows lack the provider league ID and must remain unmatched.
-            groupName += " [FotMob:" + source.leagueId() + "]";
+            groupName = "[FotMob:" + source.leagueId() + "] " + groupName;
         }
         return round == null || round.isBlank()
                 ? groupName
@@ -1091,7 +1091,7 @@ public class ClubCompetitionScheduleUpdater {
                 && leagueSlug != null
                 && !leagueSlug.isBlank()) {
             // ESPN's league slug is the stable source identity. Historical labels do not carry it.
-            groupName += " [ESPN:" + leagueSlug + "]";
+            groupName = "[ESPN:" + leagueSlug + "] " + groupName;
         }
         return groupName;
     }
