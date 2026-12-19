@@ -170,7 +170,8 @@ public class DataRepository {
         String tournament = competition.getDisplayName();
         Set<String> competitionTeams = new HashSet<>();
         for (HistoricalMatch match : clubHistoricalMatches) {
-            if (!tournament.equals(match.getTournament())) {
+            if (match.getMatchType() == HistoricalMatchType.UNCLASSIFIED
+                    || !tournament.equals(match.getTournament())) {
                 continue;
             }
             competitionTeams.add(normalizeTeamName(match.getHomeTeam()));
@@ -180,6 +181,7 @@ public class DataRepository {
             return Collections.emptyList();
         }
         return clubHistoricalMatches.stream()
+                .filter(match -> match.getMatchType() != HistoricalMatchType.UNCLASSIFIED)
                 .filter(match -> tournament.equals(match.getTournament())
                         || competitionTeams.contains(normalizeTeamName(match.getHomeTeam()))
                         || competitionTeams.contains(normalizeTeamName(match.getAwayTeam())))
