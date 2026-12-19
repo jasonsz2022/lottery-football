@@ -73,3 +73,17 @@ The first audit found that the generic `CLUB_OFFICIAL_OTHER` enum value was bein
 This is deliberately conservative: it prevents cross-competition leakage, but a schedule provider whose `groupName` does not match the historical source label will not contribute that schedule to this model until a verified alias mapping is introduced. Exact source-label alias normalization currently trims, lowercases, and removes punctuation/spacing; it does not guess semantic equivalence.
 
 A Java regression test verifies that an English FA Cup model request retrieves FA Cup history only, excludes unresolved rows, and returns no samples for an unknown or missing source label.
+
+
+## Follow-up — reviewed source-label aliases
+
+A shared `CompetitionSourceIdentity` utility now canonicalizes only reviewed equivalences before source-scoped history selection, model-cache key construction, and schedule-context comparison:
+
+- `英格兰足总杯` → `英足总杯`
+- `英格兰联赛杯` → `英联赛杯`
+- `英格兰社区盾` / `社区盾杯` → `英社区盾`
+- `法国超级杯` → `法超杯`
+
+Recognized round suffixes are removed before comparison. Unknown labels remain distinct and blank labels remain unusable; no fuzzy semantic matching is performed. The same canonical identity is used by `DataRepository` and `TeamStrengthService`, preventing a mismatch where the historical query, completed schedule filter, and model cache would otherwise use different source keys.
+
+Regression tests cover each reviewed alias, round suffix handling, unknown-label separation, and DataRepository retrieval through an alias. More provider-specific aliases should only be added after checking actual source payloads and competition identity, not by guessing from similar names.
