@@ -329,7 +329,7 @@ public class ClubCompetitionScheduleUpdater {
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "9422", "Play-offs 1/2", true),
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "525", "亚冠精英", false, 2023),
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "9116", "韩挑战联", true),
-            new FotMobLeagueSource(Competition.K_LEAGUE_1, "9551", "韩国杯", true),
+            new FotMobLeagueSource(Competition.KOREA_FA_CUP, "9551", "韩国杯", true),
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "262", "阿塞超", false),
             new FotMobLeagueSource(Competition.K_LEAGUE_1, "9080", "韩职", true),
             new FotMobLeagueSource(Competition.SWEDISH_ALLSVENSKAN, "67", "瑞超", true),
