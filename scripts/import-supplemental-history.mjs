@@ -1772,10 +1772,17 @@ function buildMappings(mappingRows, allowedCompetitions) {
 function mappedNameEntry(sourceName, mappings, competition) {
   const competitionMappings = mappings.byCompetition.get(competition)
   const competitionSources = mappings.byCompetitionSources.get(competition)
+  const sharedKLeagueMappings = competition === 'KOREA_FA_CUP'
+    ? mappings.byCompetition.get('K_LEAGUE_1')
+    : null
+  const sharedKLeagueSources = competition === 'KOREA_FA_CUP'
+    ? mappings.byCompetitionSources.get('K_LEAGUE_1')
+    : null
   let selected = null
   for (const key of nameKeys(sourceName)) {
     for (const [standardName, source, scopePriority] of [
-      [competitionMappings?.get(key), competitionSources?.get(key), 1],
+      [competitionMappings?.get(key), competitionSources?.get(key), 2],
+      [sharedKLeagueMappings?.get(key), sharedKLeagueSources?.get(key), 1],
       [mappings.global.get(key), mappings.globalSources.get(key), 0]
     ]) {
       if (!standardName) {
