@@ -18,9 +18,6 @@ class CompetitionTest {
                 Competition.K_LEAGUE_1,
                 Competition.fromSourceCompetition("韩国职业联赛", Competition.CLUB_OFFICIAL_OTHER));
         assertEquals(
-                Competition.K_LEAGUE_1,
-                Competition.fromSourceCompetition("韩国职业联赛", Competition.CLUB_OFFICIAL_OTHER));
-        assertEquals(
                 Competition.KOREA_FA_CUP,
                 Competition.fromSourceCompetition("韩国杯", Competition.CLUB_OFFICIAL_OTHER));
         assertEquals(
