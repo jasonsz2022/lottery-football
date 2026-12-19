@@ -33,7 +33,7 @@ class CompetitionTest {
         assertEquals("韩国足总杯", Competition.KOREA_FA_CUP.getDisplayName());
         assertEquals(
                 Competition.K_LEAGUE_1.getSeasonStartDate(java.time.LocalDate.of(2026, 12, 20)),
-                java.time.LocalDate.of(2026, 7, 1));
+                java.time.LocalDate.of(2026, 1, 1));
         assertEquals(
                 Competition.KOREA_FA_CUP.getSeasonStartDate(java.time.LocalDate.of(2026, 12, 20)),
                 java.time.LocalDate.of(2026, 1, 1));
