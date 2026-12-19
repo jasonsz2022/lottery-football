@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test from 'node:test'\nimport { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { classifyAmbiguousClubCompetition, classifyHistoricalMatchType } from '../lib/historical-competition-classifier.mjs'
 
@@ -45,4 +45,25 @@ test('explicit official competition mappings retain official classification', ()
 
 test('international friendly mapping remains distinct', () => {
   assert.equal(classifyHistoricalMatchType('INTERNATIONAL_FRIENDLY', '国际赛'), 'INTERNATIONAL_FRIENDLY')
+})
+
+test('all current CLUB_OFFICIAL_OTHER source labels are explicitly classified or flagged ambiguous', async () => {
+  const csv = await readFile(new URL('../../src/main/resources/data/historical_matches.csv', import.meta.url), 'utf8')
+  const sourceLabels = new Set()
+  for (const line of csv.split(/\\r?\\n/).slice(1)) {
+    if (!line) continue
+    const columns = line.split(',')
+    if (columns[2] !== 'CLUB_OFFICIAL_OTHER') continue
+    const sourceCompetition = columns.at(-1).replace(/^"|"$/g, '').trim()
+    if (sourceCompetition) sourceLabels.add(sourceCompetition)
+  }
+  assert.equal(sourceLabels.size, 119)
+  for (const sourceCompetition of sourceLabels) {
+    const result = classifyHistoricalMatchType('CLUB_OFFICIAL_OTHER', sourceCompetition)
+    if (classifyAmbiguousClubCompetition(sourceCompetition)) {
+      assert.equal(result, 'UNCLASSIFIED', sourceCompetition)
+    } else {
+      assert.equal(result, 'OFFICIAL', sourceCompetition)
+    }
+  }
 })
