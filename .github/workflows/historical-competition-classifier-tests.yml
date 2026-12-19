@@ -22,6 +22,7 @@ on:
       - 'src/test/java/com/eason/worldcup/model/HistoricalMatchTypeTest.java'
       - 'src/test/java/com/eason/worldcup/service/DataRepositoryTest.java'
       - 'src/test/java/com/eason/worldcup/service/TeamStrengthServiceTest.java'
+      - 'src/test/java/com/eason/worldcup/service/CompetitionSourceIdentityTest.java'
       - 'src/test/java/com/eason/worldcup/util/ClubTeamNameTranslatorTest.java'
       - 'src/test/resources/data/team_name_mappings.csv'
       - '.github/workflows/historical-competition-classifier-tests.yml'
@@ -67,4 +68,4 @@ jobs:
           java-version: 17
           cache: maven
       - name: Run competition identity regression tests
-        run: mvn -B -Dtest=CompetitionTest,ClubTeamNameTranslatorTest,HistoricalMatchTypeTest,DataRepositoryTest,TeamStrengthServiceTest test
+        run: mvn -B -Dtest=CompetitionTest,ClubTeamNameTranslatorTest,HistoricalMatchTypeTest,DataRepositoryTest,TeamStrengthServiceTest,CompetitionSourceIdentityTest test
