@@ -1,0 +1,70 @@
+# Provider competition identity cross-audit
+
+Audit date: 2026-12-20  
+Audited ref: `fix/ambiguous-club-competition-classification-20261219`  
+Scope: read-only inspection of configured ESPN, FotMob, SofaScore, and Futbol24 sources and the runtime source-group construction path.
+
+## Executive finding
+
+The current source-scoped model partition is not yet sufficient to guarantee provider competition isolation. The model key is derived from `MatchSchedule.groupName` through `CompetitionSourceIdentity.canonicalKey()`; the provider's league identifier is not part of that identity. Two concrete collision paths exist in the current configuration.
+
+## Finding 1 — FotMob Sweden/Korea Play-offs share one model identity
+
+Configured entries:
+
+| Provider | League ID | Configured source label | Internal competition |
+|---|---:|---|---|
+| FotMob | 172 | `Play-offs 1/2` | `CLUB_OFFICIAL_OTHER` |
+| FotMob | 9422 | `Play-offs 1/2` | `CLUB_OFFICIAL_OTHER` |
+
+Both are explicitly documented in the repository's data-source notes as the Sweden and Korea Play-offs 1/2 feeds. However, `parseFotMobLeagueMatch()` writes only `source.sourceCompetition()` (plus an optional round suffix) to `groupName`. The league ID is discarded from the model identity. `CompetitionSourceIdentity` also strips the `1/2` suffix from the label, so both feeds canonicalize to the same key.
+
+**Risk:** completed schedules from two different national promotion/relegation competitions can be pooled into the same `CLUB_OFFICIAL_OTHER` model sample. The current exact-source filter does not prevent this because both feeds use the same source label.
+
+**Historical-data constraint:** the historical CSV stores a source label, not the originating FotMob league ID. Existing historical rows labelled only `Play-offs 1/2` cannot safely be assigned to Sweden or Korea from that label alone. Splitting the runtime feeds without independently resolving those historical rows must therefore fail closed rather than arbitrarily attach the old rows to either feed.
+
+## Finding 2 — ESPN club-official sources omit sourceCompetition
+
+Several ESPN supplemental club sources are constructed with the two-argument `EspnLeagueSource(competition, leagueSlug)` constructor, which sets `sourceCompetition` to an empty string. Examples include:
+
+- `uefa.europa.conf`, `uefa.europa.conf_qual`, `uefa.super_cup`
+- `eng.fa`, `eng.league_cup`, `eng.charity`
+- `esp.copa_del_rey`, `esp.super_cup`
+- `ita.super_cup`, `fra.coupe_de_france`, `fra.super_cup`
+- `por.taca.portugal`, `ned.cup`, `ned.supercup`, `arg.copa`
+- `conmebol.libertadores`, `conmebol.sudamericana`, `conmebol.recopa`, `fifa.intercontinental_cup`
+
+In `parseEspnEvent()`, an empty source label causes `groupName` to become only the event stage name. If the season slug is unknown, `toStageName()` falls back to `competition.getDisplayName()`. For the broad `CLUB_OFFICIAL_OTHER` bucket, this can collapse unrelated ESPN cups, super cups, and continental competitions to the same stage/default label.
+
+**Risk:** source-scoped model selection can still mix different ESPN competitions even though the original ESPN league slug was distinct.
+
+## Finding 3 — provider identifiers require a namespace
+
+Numeric identifiers are provider-local. For example, FotMob and Futbol24 both configure numeric league IDs such as `48`, `51`, `133`, and `525`, but these IDs do not denote the same competition across providers. Any future identity key must therefore include the provider namespace (for example, `fotmob:48` versus `futbol24:48`); a bare numeric ID is unsafe.
+
+## Finding 4 — current identity utility is label-only
+
+`CompetitionSourceIdentity.canonicalKey()` receives only a display/source label. It has no provider, league ID, ESPN slug, or SofaScore tournament ID. Its reviewed aliases are useful for verified label equivalence, but cannot resolve collisions where different provider competitions have intentionally or accidentally reused the same label.
+
+## Provider coverage observed
+
+- **FotMob:** many configured league IDs; the two Play-offs IDs above share one label. ID `342` is configured with generic label `联赛杯`, which is deliberately classified as unresolved by the historical classifier.
+- **ESPN:** distinct slugs exist for many club cups and super cups, but a number of supplemental entries do not carry a source label into `groupName`.
+- **Futbol24:** configured league IDs carry explicit source labels into `groupName`; the ID itself is not retained in the source-scoped model identity.
+- **SofaScore:** the configured `uniqueTournamentId=853` is a club-friendly source, outside the `CLUB_OFFICIAL_OTHER` source-partition issue audited here.
+
+## Required remediation sequence
+
+1. Add a provider-qualified source identity to runtime schedules and cache/model identity. Keep human-readable `groupName` separate from the stable source key.
+2. For ESPN, assign explicit reviewed source labels or stable source keys for every supplemental slug; never use stage name or the broad enum display name as a competition identity.
+3. For FotMob IDs 172 and 9422, keep the feeds separate immediately. Do not map historical `Play-offs 1/2` rows to either feed until individual historical competition provenance is resolved.
+4. Add regression tests proving:
+   - FotMob 172 and 9422 cannot share a source-scoped model/cache key;
+   - different ESPN supplemental slugs cannot collapse to the same source key when their competition identities differ;
+   - provider-local numeric IDs are namespaced;
+   - missing provider identity fails closed for `CLUB_OFFICIAL_OTHER`.
+5. Only add cross-provider aliases after verifying both provider identities and the historical label provenance. Similar names alone are not sufficient.
+
+## Safety
+
+This audit did not modify historical CSV files, runtime databases, cached schedules, or deployed services. It did not invoke any live provider endpoint or refresh workflow. No source alias was added based solely on a similar label.
