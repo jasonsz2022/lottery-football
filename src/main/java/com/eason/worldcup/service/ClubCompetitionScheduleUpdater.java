@@ -1012,17 +1012,7 @@ public class ClubCompetitionScheduleUpdater {
     }
 
     private static String canonicalSourceCompetitionName(String groupName) {
-        String normalized = groupName == null ? "" : groupName.trim();
-        String withoutRound = normalized
-                .replaceFirst("(?i)\\s*第?\\s*(?:\\d+|FINAL|决赛).*$", "")
-                .trim();
-        return switch (withoutRound) {
-            case "英格兰足总杯" -> "英足总杯";
-            case "英格兰联赛杯" -> "英联赛杯";
-            case "英格兰社区盾", "社区盾杯" -> "英社区盾";
-            case "法国超级杯" -> "法超杯";
-            default -> withoutRound;
-        };
+        return CompetitionSourceIdentity.canonicalKey(groupName);
     }
 
     private List<MatchSchedule> filterSchedulesByDate(
