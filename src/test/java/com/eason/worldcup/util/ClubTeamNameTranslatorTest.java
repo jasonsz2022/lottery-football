@@ -812,6 +812,15 @@ class ClubTeamNameTranslatorTest {
     }
 
     @Test
+    void shouldNotGuessWhenClubTokenNormalizationCollides() {
+        assertEquals(
+                "Audit Ambiguous Club SC",
+                ClubTeamNameTranslator.translate(
+                        Competition.CLUB_OFFICIAL_OTHER,
+                        "Audit Ambiguous Club SC"));
+    }
+
+    @Test
     void shouldResolveEveryMappingAliasToStableStandardName() throws IOException {
         assumeMappingsImported();
 
