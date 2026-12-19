@@ -1079,6 +1079,23 @@ public class ClubCompetitionScheduleUpdater {
         }
     }
 
+    static String resolveEspnGroupName(
+            Competition competition,
+            String sourceCompetition,
+            String stageName,
+            String leagueSlug) {
+        String groupName = sourceCompetition == null || sourceCompetition.isBlank()
+                ? stageName
+                : (stageName.isBlank() ? sourceCompetition : sourceCompetition + " " + stageName);
+        if (competition == Competition.CLUB_OFFICIAL_OTHER
+                && leagueSlug != null
+                && !leagueSlug.isBlank()) {
+            // ESPN's league slug is the stable source identity. Historical labels do not carry it.
+            groupName += " [ESPN:" + leagueSlug + "]";
+        }
+        return groupName;
+    }
+
     MatchSchedule parseEspnEvent(JsonNode event, Competition competition, ZoneId zoneId) {
         return parseEspnEvent(event, competition, zoneId, "", "");
     }
@@ -1155,16 +1172,11 @@ public class ClubCompetitionScheduleUpdater {
         schedule.setMatchDate(matchDateTime.toLocalDate());
         schedule.setKickoffTime(matchDateTime.toLocalTime().withSecond(0).withNano(0));
         String stageName = toStageName(event.path("season").path("slug").asText(""), competition);
-        String groupName = sourceCompetition == null || sourceCompetition.isBlank()
-                ? stageName
-                : (stageName.isBlank() ? sourceCompetition : sourceCompetition + " " + stageName);
-        if (competition == Competition.CLUB_OFFICIAL_OTHER
-                && leagueSlug != null
-                && !leagueSlug.isBlank()) {
-            // ESPN's league slug is the stable source identity. Historical labels do not carry it.
-            groupName += " [ESPN:" + leagueSlug + "]";
-        }
-        schedule.setGroupName(groupName);
+        schedule.setGroupName(resolveEspnGroupName(
+                competition,
+                sourceCompetition,
+                stageName,
+                leagueSlug));
         schedule.setHomeTeamCn(ClubTeamNameTranslator.translate(competition, homeTeam));
         schedule.setAwayTeamCn(ClubTeamNameTranslator.translate(competition, awayTeam));
         schedule.setHomeTeamEn(homeTeam);
