@@ -94,6 +94,8 @@ class DataRepositoryTest {
 
         assertEquals(1, matches.size());
         assertSame(faCup, matches.get(0));
+        assertEquals(1, repository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英格兰足总杯 第1轮").size());
         assertEquals(0, repository.getClubHistoricalMatches(
                 Competition.CLUB_OFFICIAL_OTHER, "未知赛事").size());
         assertEquals(0, repository.getClubHistoricalMatches(
