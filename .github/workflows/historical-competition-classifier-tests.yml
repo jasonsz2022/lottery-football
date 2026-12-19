@@ -13,7 +13,9 @@ on:
       - 'scripts/tests/korean-fa-cup-source-mapping.test.mjs'
       - 'src/main/java/com/eason/worldcup/model/Competition.java'
       - 'src/main/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdater.java'
+      - 'src/main/java/com/eason/worldcup/util/ClubTeamNameTranslator.java'
       - 'src/test/java/com/eason/worldcup/model/CompetitionTest.java'
+      - 'src/test/java/com/eason/worldcup/util/ClubTeamNameTranslatorTest.java'
       - '.github/workflows/historical-competition-classifier-tests.yml'
   pull_request:
     paths:
@@ -48,4 +50,4 @@ jobs:
           java-version: 17
           cache: maven
       - name: Run competition identity regression tests
-        run: mvn -B -Dtest=CompetitionTest test
+        run: mvn -B -Dtest=CompetitionTest,ClubTeamNameTranslatorTest test
