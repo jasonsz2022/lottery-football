@@ -211,8 +211,7 @@ public class DataRepository {
     }
 
     private String normalizeCompetitionSource(String value) {
-        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}]", "");
+        return CompetitionSourceIdentity.canonicalKey(value);
     }
 
     public List<MatchSchedule> getSchedules() {
@@ -669,23 +668,10 @@ public class DataRepository {
     }
 
     private String canonicalCompetitionContext(String groupName) {
-        String withoutRound = groupName == null
+        String canonicalCompetition = CompetitionSourceIdentity.canonicalKey(groupName);
+        return isGenericQualificationContext(canonicalCompetition)
                 ? ""
-                : groupName.replaceFirst(
-                        "(?i)\\s*第?\\s*(?:\\d+(?:/\\d+)?|FINAL|决赛).*$",
-                        "");
-        String canonicalCompetition = switch (withoutRound.trim()) {
-            case "英格兰足总杯" -> "英足总杯";
-            case "英格兰联赛杯" -> "英联赛杯";
-            case "英格兰社区盾", "社区盾杯" -> "英社区盾";
-            case "法国超级杯" -> "法超杯";
-            default -> withoutRound;
-        };
-        String normalizedCompetition = normalizeTeamName(canonicalCompetition)
-                .replaceAll("[^\\p{L}\\p{N}]", "");
-        return isGenericQualificationContext(normalizedCompetition)
-                ? ""
-                : normalizedCompetition;
+                : canonicalCompetition;
     }
 
     private boolean isGenericQualificationContext(String competitionContext) {
