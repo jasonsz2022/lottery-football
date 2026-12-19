@@ -10,6 +10,7 @@ const [historicalImporter, supplementalImporter, scheduleUpdater] = await Promis
 
 test('historical importer maps Korean FA Cup aliases separately from K League 1', () => {
   assert.match(historicalImporter, /\['韩国杯', 'KOREA_FA_CUP'\]/)
+  assert.match(historicalImporter, /\['韩国足总杯', 'KOREA_FA_CUP'\]/)
   assert.match(historicalImporter, /\['韩足总杯', 'KOREA_FA_CUP'\]/)
   assert.match(historicalImporter, /\['韩职', 'K_LEAGUE_1'\]/)
 })
