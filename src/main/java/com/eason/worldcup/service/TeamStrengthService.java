@@ -378,8 +378,7 @@ public class TeamStrengthService {
 
     private StrengthModel getCurrentModelForPredictionDate(
             LocalDate predictionDate,
-            MatchTypeWeights matchTypeWeights,
-            String sourceCompetition) {
+            MatchTypeWeights matchTypeWeights) {
         if (predictionDate == null) {
             if (DEFAULT_MATCH_TYPE_WEIGHTS.equals(matchTypeWeights)) {
                 return currentModel;
