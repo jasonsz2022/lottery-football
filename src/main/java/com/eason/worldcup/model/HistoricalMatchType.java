@@ -6,7 +6,8 @@ public enum HistoricalMatchType {
 
     OFFICIAL("正式比赛", 1.0D),
     INTERNATIONAL_FRIENDLY("国家队国际窗口友谊赛", 0.5D),
-    CLUB_FRIENDLY("俱乐部正常阵容友谊赛", 0.3D);
+    CLUB_FRIENDLY("俱乐部正常阵容友谊赛", 0.3D),
+    UNCLASSIFIED("赛事性质待核验", 0.0D);
 
     private final String displayName;
 
