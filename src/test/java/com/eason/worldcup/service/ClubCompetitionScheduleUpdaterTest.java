@@ -15,7 +15,9 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,6 +101,67 @@ class ClubCompetitionScheduleUpdaterTest {
                 "186".equals(source.leagueId())
                         && source.competition() == Competition.CLUB_OFFICIAL_OTHER
                         && "葡萄牙杯".equals(source.sourceCompetition())));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldAuditFotMobAndFutbol24CompetitionSourceLabelCollisions() {
+        List<ClubCompetitionScheduleUpdater.FotMobLeagueSource> fotMobSources =
+                (List<ClubCompetitionScheduleUpdater.FotMobLeagueSource>)
+                        ReflectionTestUtils.getField(
+                                ClubCompetitionScheduleUpdater.class,
+                                "FOTMOB_SOURCES");
+        List<ClubCompetitionScheduleUpdater.Futbol24LeagueSource> futbol24Sources =
+                (List<ClubCompetitionScheduleUpdater.Futbol24LeagueSource>)
+                        ReflectionTestUtils.getField(
+                                ClubCompetitionScheduleUpdater.class,
+                                "FUTBOL24_SOURCES");
+
+        assertNotNull(fotMobSources);
+        assertNotNull(futbol24Sources);
+
+        Map<String, Set<String>> fotMobDuplicateLabels = fotMobSources.stream()
+                .collect(Collectors.groupingBy(
+                        ClubCompetitionScheduleUpdater.FotMobLeagueSource::sourceCompetition,
+                        Collectors.mapping(
+                                ClubCompetitionScheduleUpdater.FotMobLeagueSource::leagueId,
+                                Collectors.toSet())))
+                .entrySet().stream()
+                .filter(entry -> entry.getValue().size() > 1)
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        Map<String, Set<String>> futbol24DuplicateLabels = futbol24Sources.stream()
+                .collect(Collectors.groupingBy(
+                        ClubCompetitionScheduleUpdater.Futbol24LeagueSource::sourceCompetition,
+                        Collectors.mapping(
+                                ClubCompetitionScheduleUpdater.Futbol24LeagueSource::leagueId,
+                                Collectors.toSet())))
+                .entrySet().stream()
+                .filter(entry -> entry.getValue().size() > 1)
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
+        assertEquals(Map.of("Play-offs 1/2", Set.of("172", "9422")), fotMobDuplicateLabels);
+        assertEquals(Map.of(), futbol24DuplicateLabels);
+
+        Map<String, ClubCompetitionScheduleUpdater.FotMobLeagueSource> fotMobByLabel =
+                fotMobSources.stream().collect(Collectors.toMap(
+                        ClubCompetitionScheduleUpdater.FotMobLeagueSource::sourceCompetition,
+                        source -> source,
+                        (first, ignored) -> first));
+        Map<String, String> sharedProviderLabels = futbol24Sources.stream()
+                .filter(source -> fotMobByLabel.containsKey(source.sourceCompetition()))
+                .collect(Collectors.toMap(
+                        ClubCompetitionScheduleUpdater.Futbol24LeagueSource::sourceCompetition,
+                        source -> fotMobByLabel.get(source.sourceCompetition()).leagueId()
+                                + "/" + source.leagueId()));
+
+        assertEquals(Map.of(
+                "葡超杯", "188/338",
+                "芬超", "51/322",
+                "奥地利杯", "278/17",
+                "苏足总杯", "137/520",
+                "塞杯", "183/534",
+                "卢森杯", "9527/868",
+                "法罗杯", "9523/291"), sharedProviderLabels);
     }
 
     @Test
