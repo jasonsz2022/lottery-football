@@ -33,7 +33,7 @@ public enum HistoricalMatchType {
         return HistoricalMatchType.valueOf(value.trim().toUpperCase(Locale.ROOT).replace('-', '_'));
     }
 
-    public static HistoricalMatchType fromCompetition(Competition competition) {
+    public static HistoricalMatchType fromCode(String value, String sourceCompetition) {\n        String normalizedSourceCompetition = sourceCompetition == null ? "" : sourceCompetition.trim();\n        if (normalizedSourceCompetition.equals("杯赛")\n                || normalizedSourceCompetition.equals("俱乐部赛")\n                || normalizedSourceCompetition.equals("俱乐部杯")\n                || normalizedSourceCompetition.equals("公开赛杯")\n                || normalizedSourceCompetition.equals("联赛杯")) {\n            return UNCLASSIFIED;\n        }\n        return fromCode(value);\n    }\n\n    public static HistoricalMatchType fromCompetition(Competition competition) {
         if (competition == Competition.INTERNATIONAL_FRIENDLY) {
             return INTERNATIONAL_FRIENDLY;
         }
