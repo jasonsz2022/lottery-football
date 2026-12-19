@@ -83,3 +83,34 @@ The first remediation slice is now committed to the PR branch:
 ## Remaining scope
 
 This is containment for the two confirmed collision paths, not yet a complete provider-wide identity migration. Futbol24 provider IDs are still not carried into the source key, and future cross-provider collisions with an identical label still require a provider-qualified identity design. No cross-provider alias was introduced. Full validation is pending for the latest code commit.
+
+
+## FotMob / Futbol24 label collision audit
+
+A second, configuration-level comparison was completed after the initial containment:
+
+- FotMob has 70 configured league sources; Futbol24 has 30.
+- **Within FotMob**, the only duplicated `sourceCompetition` label is `Play-offs 1/2`, shared by IDs `172` and `9422`. This is the Sweden/Korea collision already isolated with provider-qualified group names.
+- **Within Futbol24**, all 30 configured source labels are unique. No same-provider duplicate label collision was found.
+- Across providers, seven labels overlap:
+
+| Source label | FotMob ID | Futbol24 ID | Internal competition |
+|---|---:|---:|---|
+| 葡超杯 | 188 | 338 | CLUB_OFFICIAL_OTHER |
+| 芬超 | 51 | 322 | FINNISH_VEIKKAUSLIIGA |
+| 奥地利杯 | 278 | 17 | CLUB_OFFICIAL_OTHER |
+| 苏足总杯 | 137 | 520 | SCOTTISH_FA_CUP |
+| 塞杯 | 183 | 534 | CLUB_OFFICIAL_OTHER |
+| 卢森杯 | 9527 | 868 | CLUB_OFFICIAL_OTHER |
+| 法罗杯 | 9523 | 291 | CLUB_OFFICIAL_OTHER |
+
+The seven overlaps are not evidence of numeric-ID equivalence: the IDs remain provider-local and are never compared as global identifiers. The labels are exact configured source names. The existing regression test `shouldDeduplicatePortugueseSuperCupFinalAcrossProviders` also verifies one concrete Portuguese Super Cup fixture represented by both providers. The other overlapping labels have not been used as proof that any two individual match rows are the same fixture; fixture-level deduplication must continue to require its existing team/date/score/context checks.
+
+**Decision:** no new provider prefix or alias was added to these seven labels. Doing so indiscriminately would split intended cross-provider coverage and could break the existing Portuguese Super Cup cross-provider fixture deduplication. The actual same-provider collision is isolated at FotMob IDs 172/9422; Futbol24 currently has no equivalent duplicate-label collision. The existing provider-qualified FotMob/ESPN containment remains unchanged.
+
+A regression test now audits the configured source lists and fails if:
+- FotMob develops any additional duplicate source label beyond the reviewed `Play-offs 1/2` pair;
+- Futbol24 develops any duplicate source label; or
+- the seven cross-provider label overlaps or their configured IDs change without an explicit review.
+
+This remains a configuration audit, not a live-provider refresh. No historical CSV, database, cache, or deployed service was changed.
