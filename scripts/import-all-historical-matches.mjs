@@ -39,6 +39,7 @@ const DIRECT_COMPETITIONS = new Map([
   ['芬超', 'FINNISH_VEIKKAUSLIIGA'],
   ['韩职', 'K_LEAGUE_1'],
   ['韩国杯', 'KOREA_FA_CUP'],
+  ['韩国足总杯', 'KOREA_FA_CUP'],
   ['韩足总杯', 'KOREA_FA_CUP'],
   ['苏足总杯', 'SCOTTISH_FA_CUP'],
   ['苏格兰足总杯', 'SCOTTISH_FA_CUP'],
