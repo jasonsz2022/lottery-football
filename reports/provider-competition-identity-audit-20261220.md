@@ -68,3 +68,18 @@ Numeric identifiers are provider-local. For example, FotMob and Futbol24 both co
 ## Safety
 
 This audit did not modify historical CSV files, runtime databases, cached schedules, or deployed services. It did not invoke any live provider endpoint or refresh workflow. No source alias was added based solely on a similar label.
+
+
+## Initial collision containment implemented
+
+The first remediation slice is now committed to the PR branch:
+
+- FotMob IDs `172` and `9422` now receive distinct provider-qualified `groupName` keys: `[FotMob:172] ...` and `[FotMob:9422] ...`.
+- ESPN `CLUB_OFFICIAL_OTHER` schedule parsing now prefixes the configured league slug, for example `[ESPN:uefa.europa.conf]`. This applies to both previously unlabeled and explicitly labeled ESPN supplemental club sources.
+- The provider token is deliberately placed at the beginning of the key. The existing round-suffix normalizer can remove trailing numeric round text; a suffix-only provider token would therefore be unsafe.
+- Because historical CSV rows do not contain these provider IDs/slugs, old unqualified history labels do not match the new qualified schedule keys. This is intentional fail-closed behavior: no historical rows are guessed into either ambiguous feed.
+- Added regression tests asserting that the two FotMob feeds and distinct ESPN league slugs remain different after `CompetitionSourceIdentity.canonicalKey()` normalization.
+
+## Remaining scope
+
+This is containment for the two confirmed collision paths, not yet a complete provider-wide identity migration. Futbol24 provider IDs are still not carried into the source key, and future cross-provider collisions with an identical label still require a provider-qualified identity design. No cross-provider alias was introduced. Full validation is pending for the latest code commit.
