@@ -162,6 +162,23 @@ class ClubCompetitionScheduleUpdaterTest {
                 "塞杯", "183/534",
                 "卢森杯", "9527/868",
                 "法罗杯", "9523/291"), sharedProviderLabels);
+
+        Map<String, String> sameNumericIdsAcrossProviders = futbol24Sources.stream()
+                .filter(futbol24 -> fotMobSources.stream()
+                        .anyMatch(fotMob -> fotMob.leagueId().equals(futbol24.leagueId())))
+                .collect(Collectors.toMap(
+                        ClubCompetitionScheduleUpdater.Futbol24LeagueSource::leagueId,
+                        futbol24 -> fotMobSources.stream()
+                                .filter(fotMob -> fotMob.leagueId().equals(futbol24.leagueId()))
+                                .findFirst()
+                                .orElseThrow()
+                                .sourceCompetition() + "/" + futbol24.sourceCompetition()));
+
+        assertEquals(Map.of(
+                "48", "英冠/罗甲",
+                "51", "芬超/苏超",
+                "133", "英联赛杯/土超",
+                "525", "亚冠精英/阿塞杯"), sameNumericIdsAcrossProviders);
     }
 
     @Test
