@@ -24,6 +24,9 @@ class CompetitionTest {
                 Competition.KOREA_FA_CUP,
                 Competition.fromSourceCompetition("韩足总杯 第3轮", Competition.CLUB_OFFICIAL_OTHER));
         assertEquals(
+                Competition.KOREA_FA_CUP,
+                Competition.fromSourceCompetition("韩国足总杯 第3轮", Competition.CLUB_OFFICIAL_OTHER));
+        assertEquals(
                 Competition.SCOTTISH_FA_CUP,
                 Competition.fromSourceCompetition("苏足总杯 第1轮", Competition.CLUB_OFFICIAL_OTHER));
     }
