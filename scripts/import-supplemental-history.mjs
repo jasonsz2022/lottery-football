@@ -3803,14 +3803,23 @@ const replacedRows = originalRows.filter(row => (
   && row.match_date <= options.sourceMaxDate
 ))
 const replacedRowSet = new Set(replacedRows)
-const retainedSourceRows = options.updateExistingRegulationScoresOnly
+const retainedSourceRows = (options.updateExistingRegulationScoresOnly
   ? originalRows.map(row => ({ ...row }))
   : originalRows.filter(row => (
     row.match_date >= options.minDate
     && row.match_date <= options.maxDate
     && !EXCLUDED_HISTORICAL_MATCH_IDS.has(row.match_id)
     && !replacedRowSet.has(row)
-  ))
+  ))).map(row => {
+    if (options.updateExistingRegulationScoresOnly) {
+      return row
+    }
+    const normalizedSourceCompetition = SOURCE_COMPETITION_ALIASES.get(row.source_competition)
+      ?? row.source_competition
+    return row.competition === 'K_LEAGUE_1' && normalizedSourceCompetition === '韩国杯'
+      ? { ...row, competition: 'KOREA_FA_CUP' }
+      : row
+  })
 const retainedHistory = options.updateExistingRegulationScoresOnly
   ? {
       rows: retainedSourceRows,
