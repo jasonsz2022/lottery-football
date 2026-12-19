@@ -833,6 +833,7 @@ public class TeamStrengthService {
                 case OFFICIAL -> officialMatchWeight;
                 case INTERNATIONAL_FRIENDLY -> internationalFriendlyWeight;
                 case CLUB_FRIENDLY -> clubFriendlyWeight;
+                case UNCLASSIFIED -> 0.0D;
             };
         }
 
