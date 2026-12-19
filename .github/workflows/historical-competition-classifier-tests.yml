@@ -8,6 +8,9 @@ on:
       - 'scripts/lib/historical-competition-classifier.mjs'
       - 'scripts/tests/historical-competition-classifier.test.mjs'
       - 'scripts/import-all-historical-matches.mjs'
+      - 'src/main/java/com/eason/worldcup/model/Competition.java'
+      - 'src/main/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdater.java'
+      - 'src/test/java/com/eason/worldcup/model/CompetitionTest.java'
       - '.github/workflows/historical-competition-classifier-tests.yml'
   pull_request:
     paths:
@@ -29,3 +32,14 @@ jobs:
           node-version: 20
       - name: Run historical competition classifier tests
         run: node --test scripts/tests/historical-competition-classifier.test.mjs
+  competition-java-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Run competition identity regression tests
+        run: mvn -B -Dtest=CompetitionTest test
