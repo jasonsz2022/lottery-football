@@ -163,6 +163,9 @@ class ClubTeamNameTranslatorTest {
         assertEquals("Turan", ClubTeamNameTranslator.translate(
                 Competition.CLUB_OFFICIAL_OTHER,
                 "Turan"));
+        assertEquals("安养FC", ClubTeamNameTranslator.translate(
+                Competition.KOREA_FA_CUP,
+                "FC Anyang"));
     }
 
     @Test
