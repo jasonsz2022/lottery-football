@@ -188,6 +188,33 @@ public class DataRepository {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Returns historical matches for one exact source competition inside the
+     * broad CLUB_OFFICIAL_OTHER bucket. No team-based cross-competition
+     * expansion is allowed for this identity-sensitive bucket.
+     */
+    public List<HistoricalMatch> getClubHistoricalMatches(
+            Competition competition,
+            String sourceCompetition) {
+        if (competition != Competition.CLUB_OFFICIAL_OTHER
+                || sourceCompetition == null
+                || sourceCompetition.isBlank()) {
+            return competition == Competition.CLUB_OFFICIAL_OTHER
+                    ? Collections.emptyList()
+                    : getClubHistoricalMatches(competition);
+        }
+        String sourceKey = normalizeCompetitionSource(sourceCompetition);
+        return clubHistoricalMatches.stream()
+                .filter(match -> match.getMatchType() != HistoricalMatchType.UNCLASSIFIED)
+                .filter(match -> sourceKey.equals(normalizeCompetitionSource(match.getSourceCompetition())))
+                .collect(Collectors.toList());
+    }
+
+    private String normalizeCompetitionSource(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
     public List<MatchSchedule> getSchedules() {
         return schedules;
     }
