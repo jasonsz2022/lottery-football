@@ -114,7 +114,9 @@ public enum Competition {
         if (normalized.startsWith("韩职") || normalized.startsWith("韩国职业联赛")) {
             return K_LEAGUE_1;
         }
-        if (normalized.startsWith("韩国杯") || normalized.startsWith("韩足总杯")) {
+        if (normalized.startsWith("韩国杯")
+                || normalized.startsWith("韩国足总杯")
+                || normalized.startsWith("韩足总杯")) {
             return KOREA_FA_CUP;
         }
         if (normalized.startsWith("苏足总杯")
