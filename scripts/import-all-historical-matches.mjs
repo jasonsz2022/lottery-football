@@ -90,7 +90,7 @@ const INTERNATIONAL_OFFICIAL_LEAGUES = new Set([
 ])
 
 const INTERNATIONAL_FRIENDLY_LEAGUES = new Set(['国际赛'])
-const CLUB_FRIENDLY_LEAGUES = new Set(['俱乐部赛'])
+const CLUB_FRIENDLY_LEAGUES = new Set([])
 const NEUTRAL_COMPETITIONS = new Set([
   'WORLD_CUP',
   'EUROPEAN_CHAMPIONSHIP',
