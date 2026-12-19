@@ -16,6 +16,7 @@ on:
       - 'src/main/java/com/eason/worldcup/util/ClubTeamNameTranslator.java'
       - 'src/test/java/com/eason/worldcup/model/CompetitionTest.java'
       - 'src/test/java/com/eason/worldcup/util/ClubTeamNameTranslatorTest.java'
+      - 'src/test/resources/data/team_name_mappings.csv'
       - '.github/workflows/historical-competition-classifier-tests.yml'
   pull_request:
     paths:
