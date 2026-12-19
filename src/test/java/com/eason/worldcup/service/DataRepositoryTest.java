@@ -73,6 +73,33 @@ class DataRepositoryTest {
         assertSame(friendly, matches.get(0));
     }
 
+    @Test
+    void shouldKeepClubOfficialOtherHistoryScopedToExactSourceCompetition() {
+        HistoricalMatch faCup = historicalMatch(
+                Competition.CLUB_OFFICIAL_OTHER.getDisplayName(),
+                HistoricalMatchType.OFFICIAL);
+        faCup.setSourceCompetition("英足总杯");
+        HistoricalMatch league = historicalMatch(
+                Competition.CLUB_OFFICIAL_OTHER.getDisplayName(),
+                HistoricalMatchType.OFFICIAL);
+        league.setSourceCompetition("英甲");
+        HistoricalMatch unresolved = historicalMatch(
+                Competition.CLUB_OFFICIAL_OTHER.getDisplayName(),
+                HistoricalMatchType.UNCLASSIFIED);
+        unresolved.setSourceCompetition("英足总杯");
+        ReflectionTestUtils.setField(repository, "clubHistoricalMatches", List.of(faCup, league, unresolved));
+
+        List<HistoricalMatch> matches =
+                repository.getClubHistoricalMatches(Competition.CLUB_OFFICIAL_OTHER, "英足总杯");
+
+        assertEquals(1, matches.size());
+        assertSame(faCup, matches.get(0));
+        assertEquals(0, repository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "未知赛事").size());
+        assertEquals(0, repository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, null).size());
+    }
+
     private HistoricalMatch historicalMatch(String tournament, HistoricalMatchType matchType) {
         HistoricalMatch match = new HistoricalMatch();
         match.setTournament(tournament);
