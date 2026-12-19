@@ -243,7 +243,8 @@ public class TeamStrengthService {
                 ? getClubModelForPredictionDate(
                         effectiveCompetition,
                         ApplicationTime.today().plusDays(1),
-                        DEFAULT_MATCH_TYPE_WEIGHTS)
+                        DEFAULT_MATCH_TYPE_WEIGHTS,
+                        null)
                 : currentModel;
         return round(model.getBaselineGoals(), 4);
     }
@@ -451,7 +452,8 @@ public class TeamStrengthService {
     private StrengthModel getClubModelForPredictionDate(
             Competition competition,
             LocalDate predictionDate,
-            MatchTypeWeights matchTypeWeights) {
+            MatchTypeWeights matchTypeWeights,
+            String sourceCompetition) {
         LocalDate cutoffDate = predictionDate == null ? ApplicationTime.today().plusDays(1) : predictionDate;
         ClubModelKey key = new ClubModelKey(competition, cutoffDate, matchTypeWeights, sourceCompetitionKey(competition, sourceCompetition));
         return clubModelByPredictionDate.computeIfAbsent(
