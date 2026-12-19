@@ -94,7 +94,11 @@ public final class ClubTeamNameTranslator {
         if (exactMatch != null) {
             return exactMatch;
         }
-        return mappings.withoutClubTokens().get(canonicalClubName(teamName));
+        String clubKey = canonicalClubName(teamName);
+        if (mappings.ambiguousWithoutClubTokens().contains(clubKey)) {
+            return null;
+        }
+        return mappings.withoutClubTokens().get(clubKey);
     }
 
     private static MappingData loadMappings() {
@@ -192,6 +196,10 @@ public final class ClubTeamNameTranslator {
             MappingValue clubCurrent = mappings.withoutClubTokens.get(clubKey);
             if (clubCurrent == null || candidate.priority() > clubCurrent.priority()) {
                 mappings.withoutClubTokens.put(clubKey, candidate);
+                mappings.ambiguousWithoutClubTokens.remove(clubKey);
+            } else if (candidate.priority() == clubCurrent.priority()
+                    && !candidate.standardName().equals(clubCurrent.standardName())) {
+                mappings.ambiguousWithoutClubTokens.add(clubKey);
             }
         }
     }
@@ -221,7 +229,8 @@ public final class ClubTeamNameTranslator {
 
     private record NameMappings(
             Map<String, MappingValue> exact,
-            Map<String, MappingValue> withoutClubTokens) {
+            Map<String, MappingValue> withoutClubTokens,
+            Set<String> ambiguousWithoutClubTokens) {
 
     }
 
@@ -235,10 +244,13 @@ public final class ClubTeamNameTranslator {
 
         private final Map<String, MappingValue> withoutClubTokens = new HashMap<>();
 
+        private final Set<String> ambiguousWithoutClubTokens = new HashSet<>();
+
         private NameMappings toImmutable() {
             return new NameMappings(
                     Collections.unmodifiableMap(new HashMap<>(exact)),
-                    Collections.unmodifiableMap(new HashMap<>(withoutClubTokens)));
+                    Collections.unmodifiableMap(new HashMap<>(withoutClubTokens)),
+                    Collections.unmodifiableSet(new HashSet<>(ambiguousWithoutClubTokens)));
         }
 
     }
