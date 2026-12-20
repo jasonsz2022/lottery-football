@@ -668,10 +668,6 @@ public class DataRepository {
                 right.getGroupName());
     }
 
-    private String canonicalCompetitionContext(String groupName) {
-        return CompetitionSourceIdentity.deduplicationKey(groupName, "");
-    }
-
     private boolean areSimilarScheduleTeams(
             MatchSchedule left,
             boolean leftHomeTeam,
