@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Test audit parser and classification
+        run: node --test scripts/tests/audit-fotmob-playoff-event-provenance.test.mjs
       - name: Run read-only FotMob event ID audit
         env:
           FOTMOB_REQUEST_PAUSE_MS: \${{ inputs.request_pause_ms }}
