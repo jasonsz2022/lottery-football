@@ -364,7 +364,7 @@ class DataRepositoryTest {
     }
 
     @Test
-    void shouldDeduplicateAdjacentDateQualificationAcrossProviders() {
+    void shouldKeepGenericQualificationSeparateFromNamedCompetitionAcrossProviders() {
         MatchSchedule espn = completedSchedule(
                 "ESPN-CLUB_OFFICIAL_OTHER-401896218",
                 "Derry City",
@@ -390,7 +390,7 @@ class DataRepositoryTest {
                 espn,
                 fotMob));
 
-        assertEquals(1, schedules.size());
+        assertEquals(2, schedules.size());
     }
 
     @Test
