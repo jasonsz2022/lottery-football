@@ -275,3 +275,38 @@ The first code patch should introduce one shared typed context classifier and us
 This report-only step does not change that runtime behavior. The production change is intentionally deferred until the matrix is encoded as tests, because changing only one of the two implementations would leave a second wildcard path active.
 
 **Safety:** no historical CSV, production database, runtime cache, or deployed service was modified. No provider endpoint was called.
+
+
+## Ninth phase — typed context containment implemented
+
+A shared typed context classifier was added to `CompetitionSourceIdentity`:
+
+- `NAMED`: a nonblank canonical source identity.
+- `GENERIC_QUALIFICATION`: only a generic `资格赛` / `预选赛` label, optionally with a round.
+- `MISSING`: absent or blank source label.
+
+Only two `NAMED` contexts with equal canonical keys are now context-compatible. Generic qualification and missing contexts fail closed because `MatchSchedule` does not currently carry a separate verified event identity that could authorize a merge.
+
+Both `DataRepository` and `ClubCompetitionScheduleUpdater` now include typed context keys in:
+- first-stage fixture identity;
+- adjacent-date team/date candidate buckets; and
+- completed-score/team-result candidate keys.
+
+Missing context keys are isolated by provider event match ID. Generic qualification labels retain their normalized raw label in the candidate key, but are never automatically reconciled. Named reviewed aliases continue to use `CompetitionSourceIdentity.canonicalKey()`.
+
+Regression changes:
+- Replaced the prior generic-qualification wildcard positive expectation with a negative test: `资格赛第二轮` no longer merges automatically with `欧协联资格赛 第2轮`.
+- Added missing-versus-named and generic-versus-generic separation cases to both repository and updater test suites.
+- Preserved the Portuguese Super Cup cross-provider positive case using the reviewed common source label and existing fixture evidence.
+- Existing different named competition separation tests remain in place.
+
+Implementation commits on the PR branch:
+- `c494ba5` typed source-context classification and compatibility rules.
+- `0cd2ced` repository candidate and team-result identity scoping.
+- `f0dfe37` updater candidate and team-result identity scoping.
+- `8b0808d` repository regression tests.
+- `334430a` updater regression tests.
+
+**Validation status:** source and test changes are committed, but no Actions run or local Java test result has yet been returned for the latest head. Do not treat the patch as validated until the targeted Java test workflow completes successfully.
+
+**Safety:** this is source/test-only work. No historical CSV, production database, runtime schedule cache, or deployed service was modified.
