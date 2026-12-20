@@ -106,3 +106,12 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - Rolling row-level ledger count: 38/78 independently corroborated (2021: 6; 2022–2025: 8 each); 40/78 remain NOT_ROW_VERIFIED.
 - All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Independent fixture corroboration does not establish provider event-to-league mapping.
 - No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
+
+## Stage 14 row-level fixture evidence update (2020)
+- Added independent FBref schedule evidence and row-level review notes for all 4 candidate fixtures present in the 2020 tranche. The manifest contains no 2020 Korean Play-offs 1/2 candidates; the four 2020 rows are all Swedish.
+- Swedish 2/3 playoff: Landskrona BoIS–Dalkurd 2-0; Brommapojkarna–Trelleborg 1-1; Dalkurd–Landskrona BoIS 1-1; Trelleborg–Brommapojkarna 1-1 at regulation time. All four pairings and regulation scores match the FBref season schedule.
+- The two first-leg candidate dates (2020-12-10) are one calendar day later than FBref's Swedish local schedule date (2020-12-09); return-leg dates align. For Trelleborg–Brommapojkarna, FBref additionally records Trelleborg winning the penalty shoot-out after extra time; the candidate 1-1 is the regulation score, not the post-extra-time/penalty outcome.
+- Source: https://fbref.com/en/comps/152/2020/schedule/2020-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- Rolling row-level ledger count: 42/78 independently corroborated (2020: 4; 2021: 6; 2022–2025: 8 each); 36/78 remain NOT_ROW_VERIFIED.
+- All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Independent fixture facts do not establish the provider event-to-league crosswalk; the previous FotMob HTTP 403 result remains unchanged.
+- No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
