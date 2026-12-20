@@ -1,0 +1,35 @@
+name: Read-only FotMob playoff event provenance audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_pause_ms:
+        description: Delay between league-season requests (minimum 800 ms recommended)
+        required: false
+        default: "800"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fotmob-event-provenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run read-only FotMob event ID audit
+        env:
+          FOTMOB_REQUEST_PAUSE_MS: \${{ inputs.request_pause_ms }}
+        run: node scripts/audit-fotmob-playoff-event-provenance.mjs
+      - name: Upload audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotmob-playoffs-1-2-event-id-audit
+          path: fotmob-audit-output/
+          if-no-files-found: warn
+          retention-days: 30
