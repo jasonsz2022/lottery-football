@@ -15,6 +15,9 @@ on:
   pull_request:
     paths:
       - 'scripts/audit-fotmob-playoff-event-provenance.mjs'
+      - 'scripts/audit-fotmob-search-suggest.mjs'
+      - 'scripts/tests/audit-fotmob-search-suggest.test.mjs'
+      - '.github/workflows/fotmob-search-suggest-sample-audit.yml'
       - 'scripts/tests/audit-fotmob-playoff-event-provenance.test.mjs'
       - 'reports/playoffs_1_2_historical_attribution_candidates_20261220.csv'
       - '.github/workflows/fotmob-playoff-audit-tests.yml'
