@@ -36,6 +36,11 @@ test('committed candidate manifest has 78 unique FotMob event IDs and valid sour
   assert.equal(rows.length, 78);
   const ids = rows.map(row => row.match_id);
   assert.equal(new Set(ids).size, 78);
+  const paired = rows.filter(row => row.historical_row_match_status === 'EXACT_FIXTURE_FACT_PAIR_IN_SAME_HISTORICAL_CSV_NOT_PROVIDER_ID_PROOF');
+  assert.equal(paired.length, 17);
+  assert.ok(paired.every(row => row.candidate_fotmob_league_id === '9422'));
+  assert.ok(paired.every(row => row.corroborating_historical_source_label === '韩职'));
+  assert.ok(rows.every(row => row.stored_broad_competition === 'CLUB_OFFICIAL_OTHER'));
   for (const row of rows) {
     assert.match(row.match_id, /^FOTMOB-\d+$/);
     assert.equal(row.current_source_competition, 'Play-offs 1/2');
