@@ -158,3 +158,10 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - The Mjällby–Örgryte return leg is recorded as 1-0 at regulation time; FBref notes Örgryte advanced after extra time. Korea's Suwon FC–Busan IPark legs match FBref exactly: 1-0 and 0-2, Suwon winning 3-0 on aggregate.
 - Rolling ledger: 72/78 row-level fixture facts independently corroborated; 6 remain NOT_ROW_VERIFIED. All 78 provider event-ID → league-ID mappings remain unverified; independent fixture evidence is not an authoritative FotMob crosswalk.
 - Manifest/report-only update. No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge. PR remains Draft.
+
+### Stage 14 row-level fixture evidence update (2014)
+- Independently corroborated all 6 candidate fixtures in the 2014 tranche: 4 Swedish and 2 Korean. The Swedish schedule confirms all four pairings and regulation scores; the two first-leg candidate dates are one day later than the Swedish local schedule dates, while return-leg dates align.
+- The Swedish Frej fixtures use the previously verified IK Frej / Hammarby TFF historical alias overlay. This is not Hammarby IF. Assyriska advanced over Örgryte on away goals after a 1-1 aggregate; Frej advanced over Öster 5-3 on aggregate.
+- Korea's Gwangju FC–Gyeongnam two-leg playoff matches FBref exactly: 3-1 on 2014-12-03 and 1-1 on 2014-12-06; Gwangju won 4-2 on aggregate.
+- Rolling ledger: 78/78 row-level fixture facts independently corroborated; 0 remain NOT_ROW_VERIFIED. All 78 provider event-ID → league-ID mappings remain unverified; fixture corroboration is not an authoritative FotMob crosswalk.
+- Manifest/report-only update. No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge. PR remains Draft.
