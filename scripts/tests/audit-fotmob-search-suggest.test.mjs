@@ -30,8 +30,8 @@ test('exact event ID is required; unrelated search hits are not attributed', () 
 
 test('one exact match with expected league ID is recognized', () => {
   assert.deepEqual(
-    classifySearchResult([{ id: '123', leagueId: 9422 }], '123'),
-    { status: 'EXACT_ID_FOUND_WITH_LEAGUE_ID', exactCount: 1, leagueId: '9422' }
+    classifySearchResult([{ id: '123', leagueId: 9422 }], '123', '9422'),
+    { status: 'EXACT_ID_FOUND_MATCHES_CANDIDATE_LEAGUE_ID', exactCount: 1, leagueId: '9422' }
   );
 });
 
@@ -47,5 +47,9 @@ test('missing league ID, unexpected league ID, and duplicate exact IDs are quara
   assert.equal(
     classifySearchResult([{ id: '123', leagueId: 172 }, { id: '123', leagueId: 172 }], '123').status,
     'DUPLICATE_EXACT_ID_REVIEW'
+  );
+  assert.equal(
+    classifySearchResult([{ id: '123', leagueId: 172 }], '123', '9422').status,
+    'EXACT_ID_FOUND_CONTRADICTS_CANDIDATE_LEAGUE_ID_REVIEW'
   );
 });
