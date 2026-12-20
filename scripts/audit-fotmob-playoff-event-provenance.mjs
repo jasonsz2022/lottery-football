@@ -6,14 +6,18 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const MANIFEST = 'reports/playoffs_1_2_historical_attribution_candidates_20261220.csv';
 const OUTPUT_DIR = process.env.OUTPUT_DIR || 'fotmob-audit-output';
 const LEAGUES = [{ id: '172' }, { id: '9422' }];
 const PAUSE_MS = Number(process.env.FOTMOB_REQUEST_PAUSE_MS || 800);
+if (!Number.isFinite(PAUSE_MS) || PAUSE_MS < 800) {
+  throw new Error('FOTMOB_REQUEST_PAUSE_MS must be a finite number >= 800');
+}
 const MAX_RETRIES = 3;
 
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = [];
   let row = [], field = '', quoted = false;
   const input = text.replace(/^\uFEFF/, '');
@@ -120,7 +124,7 @@ async function fetchSeason(leagueId, season) {
   };
 }
 
-function classify(matches, queryStatuses) {
+export function classify(matches, queryStatuses) {
   const successCount = queryStatuses.filter(x => x.status === 'SUCCESS').length;
   const matchedLeagueIds = [...new Set(matches.map(x => x.league_id))].sort();
   if (matchedLeagueIds.length === 2) return 'EVENT_ID_FOUND_IN_BOTH_LEAGUES_REVIEW_COLLISION';
@@ -243,7 +247,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
