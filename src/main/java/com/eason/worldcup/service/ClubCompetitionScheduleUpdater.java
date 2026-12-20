@@ -2422,6 +2422,11 @@ public class ClubCompetitionScheduleUpdater {
         if (!hasCompatibleCompetitionContext(left, right)) {
             return false;
         }
+        if (Objects.equals(left.getMatchDate(), right.getMatchDate())
+                && (left.getKickoffTime() != null || right.getKickoffTime() != null)
+                && !Objects.equals(left.getKickoffTime(), right.getKickoffTime())) {
+            return false;
+        }
         long dateDifference = Math.abs(ChronoUnit.DAYS.between(
                 left.getMatchDate(),
                 right.getMatchDate()));
@@ -2480,6 +2485,10 @@ public class ClubCompetitionScheduleUpdater {
         return CompetitionSourceIdentity.contextsCompatible(
                 left.getGroupName(),
                 right.getGroupName());
+    }
+
+    private String scheduleKickoffIdentity(MatchSchedule schedule) {
+        return schedule.getKickoffTime() == null ? "UNKNOWN_KICKOFF" : schedule.getKickoffTime().toString();
     }
 
     private String canonicalCompetitionContext(String groupName, String matchId) {
@@ -2565,7 +2574,8 @@ public class ClubCompetitionScheduleUpdater {
                 + "|" + canonicalTeamName(teamName)
                 + "|" + canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId())
                 + "|" + goalsFor
-                + "|" + goalsAgainst;
+                + "|" + goalsAgainst
+                + "|" + scheduleKickoffIdentity(schedule);
     }
 
     private boolean isLikelyDuplicateSchedule(MatchSchedule left, MatchSchedule right) {
@@ -2648,7 +2658,8 @@ public class ClubCompetitionScheduleUpdater {
                 + "|" + schedule.getMatchDate()
                 + "|" + firstTeam
                 + "|" + secondTeam
-                + "|" + fixtureCompetitionContext(schedule);
+                + "|" + fixtureCompetitionContext(schedule)
+                + "|" + scheduleKickoffIdentity(schedule);
     }
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
