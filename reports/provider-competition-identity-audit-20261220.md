@@ -434,3 +434,14 @@ The importer-key omission remains a structural risk for two different source lab
 The raw historical inventory did not show a same-source, same-day, same-team-pair group with differing scores. This does not disprove the model double-header limitation: identical-score double-headers, records absent from this CSV, and future runtime schedules are not ruled out by that check.
 
 **Disposition:** preserve all 17 candidate pairs for source-provenance review; do not auto-merge, reclassify, or delete them based only on date/team/score. No CSV content was modified.
+
+
+### Korean Play-offs candidate pairs — model-membership implication
+
+The source configuration identifies FotMob league ID `9422` as the Korean member of the `Play-offs 1/2` pair (ID `172` is Sweden). The 17 candidate pairs listed above therefore align with the configured Korean playoff feed: each `FOTMOB-...` row is labelled `Play-offs 1/2`, while its matching `EXCEL-...` row is labelled `韩职`.
+
+The Java loader recalculates competition from `source_competition`, rather than trusting the stored broad enum alone. Thus `韩职` can resolve to `K_LEAGUE_1`, while `Play-offs 1/2` remains `CLUB_OFFICIAL_OTHER`. This explains why the same raw stored-column enum does not imply the same runtime competition identity.
+
+There is a separate model-membership consequence: `DataRepository.getClubHistoricalMatches(competition)` retains team-membership expansion for named club competitions such as `K_LEAGUE_1`. Since the Korean playoff clubs also appear in K League history, those playoff rows can be admitted into a K League team-history sample through the existing expansion rule. Within one model, the date/team-pair fixture map collapses the matching `EXCEL`/FotMob pair to one entry; the generic Play-offs source model separately sees the exact-source FotMob row. This is not evidence of double counting inside one model, but it does mean the same real match may contribute to both the K League team-history model and the dedicated Play-offs source model.
+
+Whether this cross-model reuse is desirable is a model-policy decision, not an identity correction to make automatically. Keep the 17 pairs unchanged until the intended treatment of promotion/relegation playoff matches in regular-league team strength is explicitly decided. No historical row, model code, or data file was changed.
