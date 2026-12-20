@@ -13,6 +13,8 @@ test('CSV parser handles commas, escaped quotes, and CRLF', () => {
 test('classification distinguishes exact, collision, missing, and failed lookups', () => {
   const successful = [{ status: 'SUCCESS' }, { status: 'SUCCESS' }];
   assert.equal(classify([{ league_id: '172' }], successful), 'EVENT_ID_FOUND_IN_EXACTLY_ONE_LEAGUE');
+  assert.equal(classify([{ league_id: '172' }], [{ query_status: 'SUCCESS' }, { query_status: 'SUCCESS' }]), 'EVENT_ID_FOUND_IN_EXACTLY_ONE_LEAGUE');
+  assert.equal(classify([{ league_id: '172' }, { league_id: '172' }], successful), 'EVENT_ID_DUPLICATED_WITHIN_LEAGUE_REVIEW');
   assert.equal(classify([{ league_id: '172' }, { league_id: '9422' }], successful), 'EVENT_ID_FOUND_IN_BOTH_LEAGUES_REVIEW_COLLISION');
   assert.equal(classify([], successful), 'NO_EVENT_ID_MATCH_IN_RETURNED_FIXTURE_SETS');
   assert.equal(
