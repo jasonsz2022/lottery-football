@@ -211,3 +211,67 @@ The final model fixture key does not include the source label, but this occurs o
 5. Consider extending model fixture identity with a verified event identity or kickoff discriminator only after auditing historical double-header data; do not blindly add score because score corrections must still reconcile to the same fixture.
 
 **Safety:** this follow-up was a source-code and test-inventory audit only. It did not modify historical CSV, formal databases, existing cache files, deployed services, or provider data. No provider API was called.
+
+
+## Ninth phase — typed competition-context test matrix
+
+The ninth-phase implementation review inspected the actual candidate-index and second-pass deduplication paths in both DataRepository and ClubCompetitionScheduleUpdater.
+
+### Additional confirmed finding — candidate buckets omit source context
+
+For CLUB_OFFICIAL_OTHER, both buildAdjacentTeamBuckets() implementations currently index candidates by internal competition, date, and team name only. The source context is checked later by hasCompatibleCompetitionContext().
+
+This does not by itself prove a false merge, because the later predicate still runs. It does mean candidates from unrelated official competitions share the same index buckets and rely entirely on the permissive context predicate for separation. The same architectural weakness exists in both implementations. A follow-up should include context state in the bucket key, while retaining a safe path for any explicitly verified cross-provider equivalence.
+
+### Confirmed behavior in both implementations
+
+- First-stage fixture identity includes a canonical source context for CLUB_OFFICIAL_OTHER.
+- Adjacent-date deduplication uses a candidate bucket without source context.
+- Completed-score/team-result deduplication uses a key without source context, then calls the same compatibility predicate.
+- The compatibility predicate currently accepts either blank context as a wildcard.
+- Generic qualification labels matching only 资格赛 / 预选赛 and an optional round are converted to blank context.
+- ClubCompetitionScheduleUpdaterTest.shouldDeduplicateAdjacentDateQualificationAcrossProviders explicitly expects a generic label (资格赛第二轮) to reconcile with a named qualifier (欧协联资格赛 第2轮). This is not sufficient evidence that the two records refer to the same competition; the current test is preserving the wildcard behavior rather than proving a reviewed alias.
+- shouldDeduplicatePortugueseSuperCupFinalAcrossProviders provides a stronger positive case: both providers use the same reviewed source identity (葡超杯, with a round suffix on one side), and fixture date, teams, and kickoff agree.
+
+### Proposed typed context states
+
+The remediation should stop overloading an empty string with multiple meanings:
+
+| State | Meaning | Automatic cross-provider context match |
+|---|---|---|
+| NAMED | Nonblank canonical source label | Only when canonical keys are equal |
+| GENERIC_QUALIFICATION | Label is only 资格赛 / 预选赛 plus optional round | No, unless a separate verified event identity is present |
+| MISSING | Null, blank, or absent source label | No, unless a separate verified event identity is present |
+
+A nonblank label is not automatically a reviewed alias. NAMED only means that a concrete canonical label exists; equality must still be exact after the existing reviewed alias normalizer. Provider-qualified prefixes remain part of the key.
+
+### Regression matrix to add before changing production deduplication
+
+| Case | Left context | Right context | Expected result |
+|---|---|---|---|
+| Same reviewed competition alias across providers | 葡超杯 | 葡超杯 第final轮 | Context-compatible; fixture evidence still required |
+| Different named competitions | 波甲 | 波兰杯 | Reject |
+| Missing versus named | missing | 波兰杯 | Reject |
+| Missing versus missing | missing | missing | Reject absent verified event identity |
+| Generic qualifier versus named qualifier | 资格赛第二轮 | 欧协联资格赛 第2轮 | Reject absent verified event identity |
+| Generic qualifier versus generic qualifier | 资格赛第二轮 | 预选赛第二轮 | Reject absent verified event identity |
+| Provider-qualified identities differ | [FotMob:172] Play-offs 1/2 | [FotMob:9422] Play-offs 1/2 | Reject |
+| Same named competition, adjacent local dates | 芬超 | 芬超 | May reconcile when teams/result evidence matches |
+| Same teams/date but different named competitions | 波甲 | 波兰杯 | Keep both |
+| Same-day double-header in one competition | same named source | same named source | Keep both when event/kickoff evidence proves distinct fixtures |
+
+The first case must continue to pass; the old generic-qualification test should be replaced or split into a negative test and a positive test backed by an actual stable event identity. No provider event ID should be treated as globally comparable unless its provider namespace and mapping are explicit.
+
+### Implementation boundary
+
+The first code patch should introduce one shared typed context classifier and use it in both deduplication implementations. It should then:
+1. make context compatibility fail closed for MISSING and GENERIC_QUALIFICATION;
+2. add context state/key to adjacent-date candidate buckets for CLUB_OFFICIAL_OTHER;
+3. add context state/key to completed-score/team-result candidate keys;
+4. preserve exact named-source alias reconciliation, including the Portuguese Super Cup regression;
+5. keep provider-specific preferSchedule() logic unchanged;
+6. add the same negative/positive cases to both implementations, not just the updater-level test.
+
+This report-only step does not change that runtime behavior. The production change is intentionally deferred until the matrix is encoded as tests, because changing only one of the two implementations would leave a second wildcard path active.
+
+**Safety:** no historical CSV, production database, runtime cache, or deployed service was modified. No provider endpoint was called.
