@@ -133,3 +133,12 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - Rolling row-level ledger count: 54/78 independently corroborated (2018: 6; 2019: 6; 2020: 4; 2021: 6; 2022–2025: 8 each); 24/78 remain NOT_ROW_VERIFIED.
 - All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Fixture corroboration does not establish provider crosswalk; prior FotMob historical requests returned HTTP 403.
 - No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
+
+## Stage 14 row-level fixture evidence update (2017)
+- Added independent evidence and row-level notes for all 6 candidate fixtures in the 2017 tranche: 4 Swedish and 2 Korean. The Korean promotion/relegation playoff was a two-leg tie, hence 2 Korean candidates.
+- Sweden: Akropolis–IK Frej 1-1; Mjällby–Örgryte 2-1; IK Frej–Akropolis 0-0; Örgryte–Mjällby candidate 2-1 in regulation, with RSSSF recording 3-1 after extra time. Svensk Elitfotboll's contemporary 2017 schedule confirms the two pairings and local dates (8 and 11 November); the two candidate first-leg dates are 9 November, one day later, and the discrepancy is retained without assuming cause. Hammarby TFF in the candidate rows is reconciled with IK Frej via the already verified historical alias overlay; it is not Hammarby IF.
+- Korea: Busan IPark–Sangju Sangmu 0-1 (2017-11-22); Sangju Sangmu–Busan IPark candidate 0-1 is the regulation score on 2017-11-26. FBref and RSSSF confirm both legs; FBref records the second leg as 0-1 after extra time and Sangju's 5-4 penalty win.
+- Sources: Svensk Elitfotboll contemporary schedule https://svenskelitfotboll.se/sa-har-spelas-kvalet-till-allsvenskan-och-superettan/; RSSSF Sweden 2017 results https://www.rsssf.org/tablesz/zwed2017.html; FBref Korea 2017 schedule https://fbref.com/en/comps/262/2017/schedule/2017-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures; RSSSF Korea 2017 results https://www.rsssf.org/tabless/skor2017.html.
+- Rolling row-level ledger count: 60/78 independently corroborated (2017: 6; 2018: 6; 2019: 6; 2020: 4; 2021: 6; 2022–2025: 8 each); 18/78 remain NOT_ROW_VERIFIED.
+- All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Fixture corroboration does not establish provider crosswalk; prior FotMob historical requests returned HTTP 403.
+- Manifest/report-only update. No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
