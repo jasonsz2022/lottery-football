@@ -105,6 +105,47 @@ class ClubCompetitionScheduleUpdaterTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void shouldKeepAllEspnClubOfficialSourcesNamespacedByUniqueLeagueSlug() {
+        List<Object> baseSources = (List<Object>) ReflectionTestUtils.getField(
+                ClubCompetitionScheduleUpdater.class, "BASE_ESPN_SOURCES");
+        List<Object> supplementalSources = (List<Object>) ReflectionTestUtils.getField(
+                ClubCompetitionScheduleUpdater.class, "SUPPLEMENTAL_ESPN_SOURCES");
+
+        assertNotNull(baseSources);
+        assertNotNull(supplementalSources);
+        List<Object> allSources = new ArrayList<>(baseSources);
+        allSources.addAll(supplementalSources);
+
+        Set<String> allSlugs = new java.util.HashSet<>();
+        int clubOfficialCount = 0;
+        for (Object source : allSources) {
+            Competition competition = (Competition) ReflectionTestUtils.getField(source, "competition");
+            String leagueSlug = (String) ReflectionTestUtils.getField(source, "leagueSlug");
+            String sourceCompetition = (String) ReflectionTestUtils.getField(source, "sourceCompetition");
+
+            assertNotNull(leagueSlug);
+            assertFalse(leagueSlug.isBlank());
+            assertTrue(allSlugs.add(leagueSlug), "Duplicate ESPN league slug: " + leagueSlug);
+
+            if (competition == Competition.CLUB_OFFICIAL_OTHER) {
+                clubOfficialCount++;
+                String groupName = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                        competition, sourceCompetition, "2026", leagueSlug);
+                assertTrue(groupName.startsWith("[ESPN:" + leagueSlug + "] "),
+                        "Missing provider-qualified source identity for " + leagueSlug);
+                String fallbackGroupName = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                        competition, "", "2026", leagueSlug);
+                assertTrue(fallbackGroupName.startsWith("[ESPN:" + leagueSlug + "] "),
+                        "Stage fallback lost provider identity for " + leagueSlug);
+            }
+        }
+
+        assertEquals(23, clubOfficialCount);
+        assertEquals(56, allSlugs.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void shouldAuditFotMobAndFutbol24CompetitionSourceLabelCollisions() {
         List<ClubCompetitionScheduleUpdater.FotMobLeagueSource> fotMobSources =
                 (List<ClubCompetitionScheduleUpdater.FotMobLeagueSource>)
