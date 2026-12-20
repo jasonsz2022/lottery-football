@@ -181,6 +181,27 @@ class DataRepositoryTest {
     }
 
     @Test
+    void shouldKeepSameDaySameOpponentDoubleHeaderWithDifferentKickoffTimes() {
+        MatchSchedule afternoon = completedSchedule(
+                "FOTMOB-CHAMPIONS_LEAGUE-DOUBLE-001", "测试主队", "测试客队");
+        afternoon.setMatchDate(LocalDate.of(2026, 8, 15));
+        afternoon.setKickoffTime(LocalTime.of(15, 0));
+        afternoon.setHomeScore(1);
+        afternoon.setAwayScore(0);
+        MatchSchedule evening = completedSchedule(
+                "ESPN-CHAMPIONS_LEAGUE-DOUBLE-002", "测试主队", "测试客队");
+        evening.setMatchDate(LocalDate.of(2026, 8, 15));
+        evening.setKickoffTime(LocalTime.of(19, 0));
+        evening.setHomeScore(1);
+        evening.setAwayScore(0);
+
+        List<MatchSchedule> schedules = repository.deduplicateSchedulesByFixture(
+                List.of(afternoon, evening));
+
+        assertEquals(2, schedules.size());
+    }
+
+    @Test
     void shouldKeepClubOfficialSchedulesWithMissingOrGenericContextSeparate() {
         MatchSchedule missing = completedSchedule("FUTBOL24-MISSING-001", "测试主队", "测试客队");
         missing.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
