@@ -722,7 +722,7 @@ class ClubCompetitionScheduleUpdaterTest {
     }
 
     @Test
-    void shouldDeduplicateAdjacentDateQualificationAcrossProviders() {
+    void shouldKeepGenericQualificationSeparateFromNamedCompetitionAcrossProviders() {
         MatchSchedule espn = completedSchedule(
                 "ESPN-CLUB_OFFICIAL_OTHER-401896218",
                 "Derry City",
@@ -748,7 +748,32 @@ class ClubCompetitionScheduleUpdaterTest {
                 espn,
                 fotMob));
 
-        assertEquals(1, schedules.size());
+        assertEquals(2, schedules.size());
+    }
+
+    @Test
+    void shouldKeepMissingAndGenericOfficialContextsSeparate() {
+        MatchSchedule missing = completedSchedule(
+                "FUTBOL24-CLUB_OFFICIAL_OTHER-MISSING-001", "测试队甲", "测试队乙");
+        missing.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        missing.setGroupName("");
+        MatchSchedule named = completedSchedule(
+                "FOTMOB-CLUB_OFFICIAL_OTHER-NAMED-001", "测试队甲", "测试队乙");
+        named.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        named.setGroupName("波兰杯");
+        MatchSchedule genericOne = completedSchedule(
+                "ESPN-CLUB_OFFICIAL_OTHER-GENERIC-001", "测试队丙", "测试队丁");
+        genericOne.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericOne.setGroupName("资格赛第二轮");
+        MatchSchedule genericTwo = completedSchedule(
+                "FOTMOB-CLUB_OFFICIAL_OTHER-GENERIC-002", "测试队丙", "测试队丁");
+        genericTwo.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericTwo.setGroupName("预选赛第二轮");
+
+        List<MatchSchedule> schedules = updater.deduplicateSchedulesByFixture(
+                List.of(missing, named, genericOne, genericTwo));
+
+        assertEquals(4, schedules.size());
     }
 
     @Test
