@@ -169,6 +169,20 @@ class ClubTeamNameTranslatorTest {
     }
 
     @Test
+    void shouldUnifyIkFrejHistoricalNamesWithHammarbyTff() throws IOException {
+        assumeMappingsImported();
+
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate("IK Frej"));
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate("IK Frej Täby"));
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate(
+                Competition.CLUB_FRIENDLY,
+                "IK Frej"));
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate(
+                Competition.CLUB_OFFICIAL_OTHER,
+                "IK Frej"));
+    }
+
+    @Test
     void shouldUseSportteryStandardNamesForCurrentAliases() throws IOException {
         assumeMappingsImported();
 
