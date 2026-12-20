@@ -15,7 +15,7 @@ const PAUSE_MS = Number(process.env.FOTMOB_REQUEST_PAUSE_MS || 800);
 if (!Number.isFinite(PAUSE_MS) || PAUSE_MS < 800) {
   throw new Error('FOTMOB_REQUEST_PAUSE_MS must be a finite number >= 800');
 }
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 2;
 
 export function parseCsv(text) {
   const rows = [];
@@ -62,7 +62,7 @@ async function fetchSeason(leagueId, season) {
           accept: 'application/json',
           'user-agent': 'lottery-football-readonly-provenance-audit/1.0'
         },
-        signal: AbortSignal.timeout(25000)
+        signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) {
         const error = new Error('HTTP ' + response.status);
@@ -108,7 +108,7 @@ async function fetchSeason(leagueId, season) {
       };
     } catch (error) {
       lastError = error;
-      if (error?.name === 'TimeoutError' && attempt < MAX_RETRIES) {
+      if ((error?.name === 'TimeoutError' || error?.name === 'TypeError') && attempt < MAX_RETRIES) {
         await sleep(1000 * (attempt + 1));
         continue;
       }
@@ -125,9 +125,10 @@ async function fetchSeason(leagueId, season) {
 }
 
 export function classify(matches, queryStatuses) {
-  const successCount = queryStatuses.filter(x => x.status === 'SUCCESS').length;
+  const successCount = queryStatuses.filter(x => (x.status || x.query_status) === 'SUCCESS').length;
   const matchedLeagueIds = [...new Set(matches.map(x => x.league_id))].sort();
   if (matchedLeagueIds.length === 2) return 'EVENT_ID_FOUND_IN_BOTH_LEAGUES_REVIEW_COLLISION';
+  if (matches.length > 1) return 'EVENT_ID_DUPLICATED_WITHIN_LEAGUE_REVIEW';
   if (matchedLeagueIds.length === 1) {
     return successCount === 2
       ? 'EVENT_ID_FOUND_IN_EXACTLY_ONE_LEAGUE'
