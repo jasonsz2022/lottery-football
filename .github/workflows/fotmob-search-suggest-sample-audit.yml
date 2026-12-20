@@ -1,0 +1,39 @@
+name: Read-only FotMob search-suggest playoff sample audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_pause_ms:
+        description: Delay between the six public GET requests (2000–30000 ms)
+        required: true
+        default: "2000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fotmob-search-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate script syntax
+        run: node --check scripts/audit-fotmob-search-suggest.mjs
+      - name: Run offline unit tests
+        run: node --test scripts/tests/audit-fotmob-search-suggest.test.mjs
+      - name: Query six fixed candidate events using public search
+        env:
+          FOTMOB_SEARCH_PAUSE_MS: ${{ inputs.request_pause_ms }}
+        run: node scripts/audit-fotmob-search-suggest.mjs
+      - name: Upload raw responses and audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotmob-search-suggest-sample-audit
+          path: fotmob-search-audit-output/
+          if-no-files-found: warn
+          retention-days: 30
