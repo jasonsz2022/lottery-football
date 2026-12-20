@@ -96,3 +96,13 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - Rolling row-level ledger count: 32/78 independently corroborated (8 each in 2022, 2023, 2024 and 2025); 46/78 remain NOT_ROW_VERIFIED. The prior season-level audit is not promoted to row-level verification.
 - All 78 remain UNVERIFIED at the provider numeric FotMob event-ID → league-ID layer. Fixture-level evidence does not establish the provider event-to-league crosswalk; the prior FotMob HTTP 403 result remains unchanged.
 - No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
+
+
+## Stage 14 row-level evidence update (2021)
+- Added independent FBref schedule references and row-level notes for all 6 candidate fixtures present in the 2021 tranche: 4 Swedish and 2 Korean. The 2021 Korea playoff was a two-leg tie, so this tranche contains 6 rows, not 8.
+- Swedish 2/3 playoff: Dalkurd–GAIS 2-1; Skövde–Akropolis IF 3-0; GAIS–Dalkurd 1-1; Akropolis IF–Skövde 0-0. All pairings and scores match the FBref season schedule. The two first-leg candidate dates are one calendar day later than Swedish local schedule dates.
+- Korea 1/2 playoff: Daejeon Hana–Gangwon FC 1-0 and Gangwon FC–Daejeon Hana 4-1. Both legs match the FBref season schedule.
+- Sources: https://fbref.com/en/comps/152/2021/schedule/2021-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures and https://fbref.com/en/comps/262/2021/schedule/2021-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- Rolling row-level ledger count: 38/78 independently corroborated (2021: 6; 2022–2025: 8 each); 40/78 remain NOT_ROW_VERIFIED.
+- All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Independent fixture corroboration does not establish provider event-to-league mapping.
+- No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
