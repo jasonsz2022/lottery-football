@@ -3,6 +3,7 @@
  * Read-only FotMob event provenance audit.
  * Reads the committed candidate manifest and queries league-specific season endpoints.
  * It never writes repository data or calls a write API.
+ * Event-ID lookups are scoped to the 12 candidate calendar years only.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
