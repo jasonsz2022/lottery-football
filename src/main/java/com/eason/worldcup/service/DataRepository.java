@@ -513,7 +513,9 @@ public class DataRepository {
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
         return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
-                ? canonicalCompetitionContext(schedule.getGroupName())
+                ? CompetitionSourceIdentity.deduplicationKey(
+                        schedule.getGroupName(),
+                        schedule.getMatchId())
                 : "";
     }
 
@@ -596,7 +598,8 @@ public class DataRepository {
                         canonicalScheduleTeamName(schedule, false))
                 .stream()
                 .filter(teamName -> !teamName.isBlank())
-                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName)
+                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName
+                        + "|" + fixtureCompetitionContext(schedule))
                 .distinct()
                 .toList();
     }
@@ -660,23 +663,13 @@ public class DataRepository {
         if (left.getCompetition() != Competition.CLUB_OFFICIAL_OTHER) {
             return true;
         }
-        String leftContext = canonicalCompetitionContext(left.getGroupName());
-        String rightContext = canonicalCompetitionContext(right.getGroupName());
-        return leftContext.isBlank()
-                || rightContext.isBlank()
-                || leftContext.equals(rightContext);
+        return CompetitionSourceIdentity.contextsCompatible(
+                left.getGroupName(),
+                right.getGroupName());
     }
 
     private String canonicalCompetitionContext(String groupName) {
-        String canonicalCompetition = CompetitionSourceIdentity.canonicalKey(groupName);
-        return isGenericQualificationContext(canonicalCompetition)
-                ? ""
-                : canonicalCompetition;
-    }
-
-    private boolean isGenericQualificationContext(String competitionContext) {
-        return competitionContext.matches(
-                "(?:资格赛|预选赛)(?:第?[一二三四五六七八九十百零0-9]+轮)?");
+        return CompetitionSourceIdentity.deduplicationKey(groupName, "");
     }
 
     private boolean areSimilarScheduleTeams(
@@ -756,6 +749,7 @@ public class DataRepository {
         return schedule.getCompetition()
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalScheduleTeamName(schedule, homeTeam)
+                + "|" + fixtureCompetitionContext(schedule)
                 + "|" + goalsFor
                 + "|" + goalsAgainst;
     }
