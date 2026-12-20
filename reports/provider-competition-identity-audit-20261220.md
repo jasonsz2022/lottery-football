@@ -525,3 +525,12 @@ Using the same competition-aware/global team-name mapping logic, all 78 `Play-of
 This also explains the earlier top-flight-only membership counts: 28 Swedish playoff rows overlap Allsvenskan teams; the other 20 Swedish rows involve teams found in the Swedish second tier. All 30 Korean rows overlap K League 1 teams in this CSV snapshot.
 
 **Important provenance boundary:** this is a strong local attribution derived from domestic league team membership, not an authoritative FotMob eventId→leagueId mapping. It is suitable for prioritizing review and designing a deterministic migration candidate list, but should not alone authorize rewriting historical source labels. A final migration should verify these assignments against an authoritative provider event/league mapping or reviewed fixture records, and preserve a reproducible audit trail.
+### Runtime provider namespacing creates a deliberate historical cold-start boundary
+
+The runtime FotMob labels now include provider league ID prefixes: `[FotMob:172] Play-offs 1/2` and `[FotMob:9422] Play-offs 1/2`. `CompetitionSourceIdentity.canonicalKey()` preserves these prefixes, while the historical CSV still stores the unqualified label `Play-offs 1/2`.
+
+`DataRepository.getClubHistoricalMatches(CLUB_OFFICIAL_OTHER, sourceCompetition)` requires exact canonical source-key equality. Therefore, once the runtime source is namespaced, none of the 78 unqualified historical `Play-offs 1/2` rows match either provider-qualified runtime source. This is a deliberate fail-closed consequence of the collision containment patch: it prevents Korean and Swedish historical samples from being silently pooled, but also means both newly separated source models lose those historical rows until an authoritative migration is available.
+
+Do not add a fallback from `[FotMob:172]` or `[FotMob:9422]` to unqualified `Play-offs 1/2`; that would reintroduce the exact cross-country pooling the prefix was added to prevent. A safe migration must first assign each historical event to the correct league ID, then rewrite/copy only verified rows into provider-qualified source identities, with an audit trail and regression tests. The 48/30 team-based attribution is a candidate map, not yet the required authority.
+
+Operational impact to track: the source-specific runtime models may currently be cold-started from provider-qualified completed schedules only, with no historical CSV rows. This is a known safety-versus-coverage tradeoff, not a code regression to bypass with fuzzy matching.
