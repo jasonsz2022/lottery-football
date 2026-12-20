@@ -181,6 +181,28 @@ class DataRepositoryTest {
     }
 
     @Test
+    void shouldKeepClubOfficialSchedulesWithMissingOrGenericContextSeparate() {
+        MatchSchedule missing = completedSchedule("FUTBOL24-MISSING-001", "测试主队", "测试客队");
+        missing.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        missing.setGroupName("");
+        MatchSchedule named = completedSchedule("FOTMOB-NAMED-001", "测试主队", "测试客队");
+        named.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        named.setGroupName("波兰杯");
+
+        MatchSchedule genericOne = completedSchedule("ESPN-GENERIC-001", "资格赛主队", "资格赛客队");
+        genericOne.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericOne.setGroupName("资格赛第二轮");
+        MatchSchedule genericTwo = completedSchedule("FOTMOB-GENERIC-002", "资格赛主队", "资格赛客队");
+        genericTwo.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericTwo.setGroupName("预选赛第二轮");
+
+        List<MatchSchedule> schedules = repository.deduplicateSchedulesByFixture(
+                List.of(missing, named, genericOne, genericTwo));
+
+        assertEquals(4, schedules.size());
+    }
+
+    @Test
     void shouldKeepClubFriendlyDoubleHeader() {
         MatchSchedule first = completedSchedule("FRIENDLY-001", "测试队", "对手甲");
         first.setCompetition(Competition.CLUB_FRIENDLY);
