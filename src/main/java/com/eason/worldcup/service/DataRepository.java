@@ -508,7 +508,12 @@ public class DataRepository {
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalScheduleTeamName(schedule, true)
                 + "|" + canonicalScheduleTeamName(schedule, false)
-                + "|" + fixtureCompetitionContext(schedule);
+                + "|" + fixtureCompetitionContext(schedule)
+                + "|" + scheduleKickoffIdentity(schedule);
+    }
+
+    private String scheduleKickoffIdentity(MatchSchedule schedule) {
+        return schedule.getKickoffTime() == null ? "UNKNOWN_KICKOFF" : schedule.getKickoffTime().toString();
     }
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
@@ -606,6 +611,11 @@ public class DataRepository {
 
     private boolean isAdjacentFixtureDuplicate(MatchSchedule left, MatchSchedule right) {
         if (!hasCompatibleCompetitionContext(left, right)) {
+            return false;
+        }
+        if (Objects.equals(left.getMatchDate(), right.getMatchDate())
+                && (left.getKickoffTime() != null || right.getKickoffTime() != null)
+                && !Objects.equals(left.getKickoffTime(), right.getKickoffTime())) {
             return false;
         }
         long dateDifference = Math.abs(ChronoUnit.DAYS.between(
@@ -747,7 +757,8 @@ public class DataRepository {
                 + "|" + canonicalScheduleTeamName(schedule, homeTeam)
                 + "|" + fixtureCompetitionContext(schedule)
                 + "|" + goalsFor
-                + "|" + goalsAgainst;
+                + "|" + goalsAgainst
+                + "|" + scheduleKickoffIdentity(schedule);
     }
 
     private boolean isLikelyDuplicateSchedule(MatchSchedule left, MatchSchedule right) {
