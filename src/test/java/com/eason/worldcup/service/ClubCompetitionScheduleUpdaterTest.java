@@ -722,6 +722,31 @@ class ClubCompetitionScheduleUpdaterTest {
     }
 
     @Test
+    void shouldKeepSameDaySameOpponentDoubleHeaderWithDifferentKickoffTimes() {
+        MatchSchedule afternoon = completedSchedule(
+                "FOTMOB-FINNISH_VEIKKAUSLIIGA-DOUBLE-001", "测试主队", "测试客队");
+        afternoon.setCompetition(Competition.FINNISH_VEIKKAUSLIIGA);
+        afternoon.setGroupName("芬超");
+        afternoon.setMatchDate(LocalDate.of(2026, 8, 15));
+        afternoon.setKickoffTime(LocalTime.of(15, 0));
+        afternoon.setHomeScore(1);
+        afternoon.setAwayScore(0);
+        MatchSchedule evening = completedSchedule(
+                "FUTBOL24-FINNISH_VEIKKAUSLIIGA-DOUBLE-002", "测试主队", "测试客队");
+        evening.setCompetition(Competition.FINNISH_VEIKKAUSLIIGA);
+        evening.setGroupName("芬超");
+        evening.setMatchDate(LocalDate.of(2026, 8, 15));
+        evening.setKickoffTime(LocalTime.of(19, 0));
+        evening.setHomeScore(1);
+        evening.setAwayScore(0);
+
+        List<MatchSchedule> schedules = updater.deduplicateSchedulesByFixture(
+                List.of(afternoon, evening));
+
+        assertEquals(2, schedules.size());
+    }
+
+    @Test
     void shouldKeepGenericQualificationSeparateFromNamedCompetitionAcrossProviders() {
         MatchSchedule espn = completedSchedule(
                 "ESPN-CLUB_OFFICIAL_OTHER-401896218",
