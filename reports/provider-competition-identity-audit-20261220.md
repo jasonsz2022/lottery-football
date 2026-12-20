@@ -607,3 +607,20 @@ The workflow uploaded artifact `fotmob-playoffs-1-2-event-id-audit` (artifact ID
 **Interpretation:** this run does not confirm or refute any 48/30 team-overlap attribution. It establishes only that FotMob denied all direct league-endpoint requests from the GitHub Actions runner. No attempt was made to bypass the HTTP 403 restriction or disguise the client. The manual workflow remains available for a future authorized execution from an environment with legitimate FotMob API access; its temporary PR trigger was removed after this single attempt to avoid repeated denied requests.
 
 No historical CSV, model data, importer, production database, runtime cache, or deployed service was modified.
+
+
+### Additional 17 exact historical-row cross-references (not provider proof)
+
+After the live FotMob endpoint returned HTTP 403, the checked-in historical CSV was re-audited locally for an additional corroboration layer. Seventeen of the 78 FotMob rows have exactly one row in the same CSV with identical:
+- date;
+- stored broad competition (`CLUB_OFFICIAL_OTHER`);
+- home and away teams in the same orientation;
+- home and away scores;
+- source label `韩职`.
+
+The candidate manifest now records the paired `EXCEL-<row ordinal>` match ID, the `韩职` source label, and an explicit status:
+`EXACT_FIXTURE_FACT_PAIR_IN_SAME_HISTORICAL_CSV_NOT_PROVIDER_ID_PROOF`.
+
+All 17 paired rows fall within the 30 Korea-associated team-overlap candidates (FotMob ID 9422); there are no ambiguous multiple-row matches in this exact-key scan. This adds fixture-fact corroboration for those 17 candidate rows, but it is **not** an independent provider record and does not prove the FotMob event-to-league mapping. The `EXCEL-` ID is an importer row ordinal, not a stable upstream event ID. It must not be used as a cross-provider identity key or as authority to rewrite historical source labels.
+
+The other 61 rows have no exact `韩职` row under this exact key. That absence does not establish Swedish provenance or exclude Korean provenance. All 78 remain unverified pending an authorized authoritative mapping source.
