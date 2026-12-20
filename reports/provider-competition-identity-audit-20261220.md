@@ -588,3 +588,22 @@ A non-match in a returned fixture set is explicitly **not** treated as proof of 
 Safety boundary: workflow permissions are `contents: read`; it performs GET requests only and writes artifacts in the ephemeral runner workspace. It does not change historical CSV, model code/data, importer configuration, production database, runtime cache, or deployed services.
 
 Offline tests cover CSV quoting/CRLF parsing, all classification states including partial query failure and duplicate IDs, and the 78-row manifest invariants. The offline test workflow is separate from the manual provider-query workflow, so ordinary PR validation does not repeatedly query FotMob.
+
+
+### Live FotMob endpoint verification attempt — HTTP 403
+
+Executed the read-only workflow once on 2026-12-20:
+- GitHub Actions run: `50609680773`
+- Candidate event IDs: 78
+- Calendar years queried: 2014–2025 (12 years)
+- League IDs queried independently: 172 and 9422
+- Total league-season requests: 24
+- Successful responses: 0
+- Failed responses: 24, all `HTTP 403`
+- Result classification: all 78 candidates remain `UNVERIFIED_AT_LEAST_ONE_LEAGUE_QUERY_FAILED`.
+
+The workflow uploaded artifact `fotmob-playoffs-1-2-event-id-audit` (artifact ID `17359247824`, expires 2027-01-19). The JSON/CSV outputs preserve each failed league-season request and all 78 unverified candidate rows.
+
+**Interpretation:** this run does not confirm or refute any 48/30 team-overlap attribution. It establishes only that FotMob denied all direct league-endpoint requests from the GitHub Actions runner. No attempt was made to bypass the HTTP 403 restriction or disguise the client. The manual workflow remains available for a future authorized execution from an environment with legitimate FotMob API access; its temporary PR trigger was removed after this single attempt to avoid repeated denied requests.
+
+No historical CSV, model data, importer, production database, runtime cache, or deployed service was modified.
