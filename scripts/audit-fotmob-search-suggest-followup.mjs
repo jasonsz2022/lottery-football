@@ -17,13 +17,13 @@ export const CANDIDATES = Object.freeze([
   { matchId: '1861033', date: '2014-11-07', home: '厄格里特', away: 'Assyriska FF', score: '1-1', candidateLeagueId: '172',
     terms: ['1861033', 'Örgryte Assyriska FF 2014', 'Assyriska FF Örgryte 2014'] },
   { matchId: '1861034', date: '2014-11-07', home: 'Hammarby TFF', away: '厄斯特什', score: '3-0', candidateLeagueId: '172',
-    terms: ['1861034', 'IK Frej Öster 2014', 'Frej Östers IF 2014'] },
+    terms: ['1861034', 'Hammarby TFF Östers IF 2014', 'Östers IF Hammarby TFF 2014'] },
   { matchId: '1870064', date: '2014-12-03', home: '光州FC', away: '庆南FC', score: '3-1', candidateLeagueId: '9422',
     terms: ['1870064', 'Gwangju FC Gyeongnam FC 2014', 'Gyeongnam Gwangju 2014'] },
   { matchId: '3214142', date: '2019-11-08', home: 'Landskrona BoIS', away: '厄斯特什', score: '1-1', candidateLeagueId: '172',
     terms: ['3214142', 'Landskrona BoIS Östers IF 2019', 'Landskrona Öster 2019'] },
   { matchId: '3214144', date: '2019-11-08', home: 'Umeå', away: 'Hammarby TFF', score: '1-1', candidateLeagueId: '172',
-    terms: ['3214144', 'Umeå FC IK Frej 2019', 'Umeå Frej 2019'] }
+    terms: ['3214144', 'Umeå Hammarby TFF 2019', 'Hammarby TFF Umeå 2019'] }
 ]);
 
 if (!Number.isInteger(PAUSE_MS) || PAUSE_MS < 2000 || PAUSE_MS > 30000) {

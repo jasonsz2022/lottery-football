@@ -9,6 +9,18 @@ test('follow-up is fixed at five unresolved IDs and exactly three terms per cand
   assert.equal(CANDIDATES.reduce((sum, candidate) => sum + candidate.terms.length, 0), 15);
 });
 
+test('the corrected team terms match each candidate home and away teams', () => {
+  const byId = new Map(CANDIDATES.map(candidate => [candidate.matchId, candidate]));
+  assert.deepEqual(byId.get('1861034').terms, [
+    '1861034', 'Hammarby TFF Östers IF 2014', 'Östers IF Hammarby TFF 2014'
+  ]);
+  assert.deepEqual(byId.get('3214144').terms, [
+    '3214144', 'Umeå Hammarby TFF 2019', 'Hammarby TFF Umeå 2019'
+  ]);
+  assert.ok(!CANDIDATES.find(candidate => candidate.matchId === '1861034').terms.some(term => /IK Frej/.test(term)));
+  assert.ok(!CANDIDATES.find(candidate => candidate.matchId === '3214144').terms.some(term => /IK Frej/.test(term)));
+});
+
 test('extracts only match suggestion payloads', () => {
   assert.deepEqual(extractPayloads({
     matchSuggest: [{ options: [{ payload: { id: '123', leagueId: 172 } }, { payload: { id: '456' } }] }],
