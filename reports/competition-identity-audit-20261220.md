@@ -124,3 +124,12 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - Rolling row-level ledger count: 48/78 independently corroborated (2019: 6; 2020: 4; 2021: 6; 2022–2025: 8 each); 30/78 remain NOT_ROW_VERIFIED.
 - All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Fixture corroboration does not establish provider crosswalk; the previous FotMob HTTP 403 result remains unchanged.
 - No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
+
+## Stage 14 row-level fixture evidence update (2018)
+- Added independent source references and row-level notes for all 6 candidate fixtures present in the 2018 tranche: 4 Swedish and 2 Korean. Korea's 2018 promotion/relegation playoff was a two-leg tie, so there are 2 Korean candidates.
+- Swedish 2/3 playoff: Oskarshamns AIK–Varbergs BoIS 4-2; Syrianska FC–IFK Värnamo 1-0; Varbergs BoIS–Oskarshamns AIK 2-0; IFK Värnamo–Syrianska FC 2-2. The Swedish FA's contemporary reports independently confirm all pairings and scores. The candidate date for Syrianska–Värnamo is 2018-11-15 while the Swedish FA records the local match date as 2018-11-14; this one-day discrepancy is recorded without assuming its cause.
+- Korea 1/2 playoff: Busan IPark–FC Seoul 1-3 (2018-12-06) and FC Seoul–Busan IPark 1-1 (2018-12-09) match FBref; contemporary Yonhap reports independently corroborate both legs. FC Seoul won 4-2 on aggregate.
+- Sources: Swedish FA first-leg report https://www.svenskfotboll.se/nyheter/serier/2018/11/kval-fordel-syrianska-och-oskarshamn/; Swedish FA return-leg report https://www.svenskfotboll.se/nyheter/serier/2018/11/s1-varberg-och-syrianska-klara-for-superettan/; Korea FBref schedule https://fbref.com/en/comps/262/2018/schedule/2018-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures; Yonhap first-leg report https://en.yna.co.kr/view/AEN20181206010600315 and second-leg report https://en.yna.co.kr/view/AEN20181209003700315.
+- Rolling row-level ledger count: 54/78 independently corroborated (2018: 6; 2019: 6; 2020: 4; 2021: 6; 2022–2025: 8 each); 24/78 remain NOT_ROW_VERIFIED.
+- All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Fixture corroboration does not establish provider crosswalk; prior FotMob historical requests returned HTTP 403.
+- No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
