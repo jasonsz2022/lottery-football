@@ -1,0 +1,33 @@
+name: FotMob playoff provenance audit tests
+
+on:
+  push:
+    branches:
+      - fix/ambiguous-club-competition-classification-20261219
+    paths:
+      - 'scripts/audit-fotmob-playoff-event-provenance.mjs'
+      - 'scripts/tests/audit-fotmob-playoff-event-provenance.test.mjs'
+      - 'reports/playoffs_1_2_historical_attribution_candidates_20261220.csv'
+      - '.github/workflows/fotmob-playoff-audit-tests.yml'
+  pull_request:
+    paths:
+      - 'scripts/audit-fotmob-playoff-event-provenance.mjs'
+      - 'scripts/tests/audit-fotmob-playoff-event-provenance.test.mjs'
+      - 'reports/playoffs_1_2_historical_attribution_candidates_20261220.csv'
+      - '.github/workflows/fotmob-playoff-audit-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check script syntax
+        run: node --check scripts/audit-fotmob-playoff-event-provenance.mjs
+      - name: Run offline audit tests
+        run: node --test scripts/tests/audit-fotmob-playoff-event-provenance.test.mjs
