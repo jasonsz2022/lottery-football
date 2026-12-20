@@ -2412,7 +2412,8 @@ public class ClubCompetitionScheduleUpdater {
                         canonicalTeamName(schedule.getAwayTeamCn()))
                 .stream()
                 .filter(teamName -> !teamName.isBlank())
-                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName)
+                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName
+                        + "|" + canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId()))
                 .distinct()
                 .toList();
     }
@@ -2476,23 +2477,13 @@ public class ClubCompetitionScheduleUpdater {
         if (left.getCompetition() != Competition.CLUB_OFFICIAL_OTHER) {
             return true;
         }
-        String leftContext = canonicalCompetitionContext(left.getGroupName());
-        String rightContext = canonicalCompetitionContext(right.getGroupName());
-        return leftContext.isBlank()
-                || rightContext.isBlank()
-                || leftContext.equals(rightContext);
+        return CompetitionSourceIdentity.contextsCompatible(
+                left.getGroupName(),
+                right.getGroupName());
     }
 
-    private String canonicalCompetitionContext(String groupName) {
-        String competitionContext = canonicalTeamName(canonicalSourceCompetitionName(groupName));
-        return isGenericQualificationContext(competitionContext)
-                ? ""
-                : competitionContext;
-    }
-
-    private boolean isGenericQualificationContext(String competitionContext) {
-        return competitionContext.matches(
-                "(?:资格赛|预选赛)(?:第?[一二三四五六七八九十百零0-9]+轮)?");
+    private String canonicalCompetitionContext(String groupName, String matchId) {
+        return CompetitionSourceIdentity.deduplicationKey(groupName, matchId);
     }
 
     private boolean areSimilarScheduleTeams(
@@ -2572,6 +2563,7 @@ public class ClubCompetitionScheduleUpdater {
         return schedule.getCompetition()
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalTeamName(teamName)
+                + "|" + canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId())
                 + "|" + goalsFor
                 + "|" + goalsAgainst;
     }
