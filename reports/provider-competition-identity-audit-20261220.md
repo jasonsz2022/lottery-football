@@ -133,3 +133,17 @@ The configured lists also contain four identical numeric IDs with different prov
 | 525 | 亚冠精英 | 阿塞杯 |
 
 This is direct configuration evidence that a bare league ID cannot be used as a cross-provider identity. The regression test now locks these four counterexamples as well as the label-overlap inventory.
+
+
+## ESPN source identity follow-up
+
+The ESPN source configuration was re-audited after adding slug-qualified group names:
+
+- 56 configured ESPN sources were found: 13 base sources and 43 supplemental sources.
+- All 56 `leagueSlug` values are unique within the configured ESPN source list; no duplicate slug is assigned to two configured source entries.
+- 23 sources use `CLUB_OFFICIAL_OTHER`. All 23 now receive a leading `[ESPN:<leagueSlug>]` token in `groupName`, including the sources whose configured `sourceCompetition` is blank.
+- For blank labels, `parseEspnEvent` uses the season-stage name; if the season slug is unknown, `toStageName` falls back to the competition display name. Both cases remain separated because the provider slug is prefixed after this fallback is resolved.
+- The slug prefix is not removed by the existing round-suffix normalization because it is at the beginning of the group name.
+- The ESPN event `matchId` still uses the provider + internal competition enum + ESPN event ID, not the league slug. This is acceptable only if ESPN event IDs are globally unique across ESPN leagues; the configuration audit alone cannot prove that provider guarantee. No change to match ID format was made in this slice because changing it would require checking persisted schedule compatibility and existing deduplication behavior.
+
+A new regression test audits all configured ESPN sources, requires all 56 slugs to be unique, and verifies every `CLUB_OFFICIAL_OTHER` source keeps its slug prefix both with a configured label and through the stage-name fallback. This is a configuration-level guard; no live ESPN API calls or formal data modifications were made.
