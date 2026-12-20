@@ -564,3 +564,27 @@ Two implementation boundaries matter:
 **Next verification procedure:** in an isolated read-only audit, query the existing league endpoint for both IDs across the seasons covering the 78 candidate dates; collect only fixture IDs and minimal fixture identity fields; compare the 78 event IDs against both league-specific sets; report exact matches, duplicates, and misses. Do not add the two IDs to production backfill configuration merely to perform this audit, do not write cache/database state, and do not rewrite historical source labels. If old season fixtures are no longer returned, retain the affected rows as unverified rather than falling back to team inference.
 
 This is a source-code-derived verification route, not yet a completed live provider verification. No external FotMob request was made in this phase.
+
+
+### Read-only FotMob event-ID provenance workflow (implementation)
+
+Added a manual GitHub Actions workflow and a Node 20 audit script:
+- `.github/workflows/fotmob-playoff-event-provenance-audit.yml`
+- `scripts/audit-fotmob-playoff-event-provenance.mjs`
+- `scripts/tests/audit-fotmob-playoff-event-provenance.test.mjs`
+- `.github/workflows/fotmob-playoff-audit-tests.yml`
+
+The audit reads the 78-row candidate manifest, extracts each numeric event ID from `FOTMOB-<eventId>`, and queries the existing league-specific FotMob endpoint independently for IDs 172 and 9422 for each candidate calendar year. Both source configurations use calendar-year seasons. Requests are sequential, throttled (minimum 800 ms between calls), have bounded timeout/retry behavior, and require no API key or write permission.
+
+The generated CSV/JSON are uploaded as a 30-day Actions artifact; they are not committed back to the repository. Results distinguish:
+- event ID found in exactly one league response;
+- event ID found in both league responses;
+- duplicate event ID within one league response;
+- no event ID in either successfully returned fixture set;
+- partial/failed lookup, which remains unverified.
+
+A non-match in a returned fixture set is explicitly **not** treated as proof of wrong attribution because historical API coverage may be incomplete. Exact ID hits include fixture date, round, and team names for review. No historical label migration is automated.
+
+Safety boundary: workflow permissions are `contents: read`; it performs GET requests only and writes artifacts in the ephemeral runner workspace. It does not change historical CSV, model code/data, importer configuration, production database, runtime cache, or deployed services.
+
+Offline tests cover CSV quoting/CRLF parsing, all classification states including partial query failure and duplicate IDs, and the 78-row manifest invariants. The offline test workflow is separate from the manual provider-query workflow, so ordinary PR validation does not repeatedly query FotMob.
