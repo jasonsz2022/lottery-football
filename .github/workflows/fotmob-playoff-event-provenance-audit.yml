@@ -1,10 +1,6 @@
 name: Read-only FotMob playoff event provenance audit
 
 on:
-  pull_request:
-    paths:
-      - 'scripts/audit-fotmob-playoff-event-provenance.mjs'
-      - 'reports/playoffs_1_2_historical_attribution_candidates_20261220.csv'
   workflow_dispatch:
     inputs:
       request_pause_ms:
