@@ -1,0 +1,39 @@
+name: Read-only FotMob match-page HTML probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_pause_ms:
+        description: Delay between the five public HTML GET requests (2000–30000 ms)
+        required: true
+        default: "3000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  match-page-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate script syntax
+        run: node --check scripts/audit-fotmob-match-page.mjs
+      - name: Run offline unit tests
+        run: node --test scripts/tests/audit-fotmob-match-page.test.mjs
+      - name: Fetch five public match pages (one GET each, no API calls or retries)
+        env:
+          FOTMOB_PAGE_PAUSE_MS: ${{ inputs.request_pause_ms }}
+        run: node scripts/audit-fotmob-match-page.mjs
+      - name: Upload identity-only page probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotmob-match-page-probe
+          path: fotmob-match-page-output/
+          if-no-files-found: warn
+          retention-days: 30
