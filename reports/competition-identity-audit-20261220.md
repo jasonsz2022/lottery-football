@@ -87,3 +87,12 @@ A shared `CompetitionSourceIdentity` utility now canonicalizes only reviewed equ
 Recognized round suffixes are removed before comparison. Unknown labels remain distinct and blank labels remain unusable; no fuzzy semantic matching is performed. The same canonical identity is used by `DataRepository` and `TeamStrengthService`, preventing a mismatch where the historical query, completed schedule filter, and model cache would otherwise use different source keys.
 
 Regression tests cover each reviewed alias, round suffix handling, unknown-label separation, and DataRepository retrieval through an alias. More provider-specific aliases should only be added after checking actual source payloads and competition identity, not by guessing from similar names.
+
+
+## Stage 14 row-level evidence update (2022)
+- Added row-level independent schedule evidence for the 2022 tranche: 8/8 candidate fixtures (4 Korean + 4 Swedish) now have independent FBref source URLs and explicit fixture review notes in the candidate manifest.
+- Korean candidates match the 2022 Korea Republic 1/2 Relegation/Promotion play-off schedule: FC Anyang–Suwon 0-0; Daejeon Hana–Sangmu 2-1; Sangmu–Daejeon Hana 0-4; Suwon–FC Anyang candidate 1-1 regulation-time vs FBref 2-1 after extra time (FBref marks Required Extra Time). Source: https://fbref.com/en/comps/262/2022/schedule/2022-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- Swedish candidates match the 2022 Swedish 2/3 Relegation/Promotion play-off schedule: Sandvikens IF–Örgryte 0-2; Falkenberg–Östersund 1-1; Örgryte–Sandvikens IF 2-3; Östersund–Falkenberg 2-0. The first-leg FotMob candidate dates are one calendar day later than the Swedish local schedule dates; return-leg dates align. Source: https://fbref.com/en/comps/152/2022/2022-Swedish-23-RelegationPromotion-play-offs-Stats
+- Rolling row-level ledger count: 32/78 independently corroborated (8 each in 2022, 2023, 2024 and 2025); 46/78 remain NOT_ROW_VERIFIED. The prior season-level audit is not promoted to row-level verification.
+- All 78 remain UNVERIFIED at the provider numeric FotMob event-ID → league-ID layer. Fixture-level evidence does not establish the provider event-to-league crosswalk; the prior FotMob HTTP 403 result remains unchanged.
+- No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
