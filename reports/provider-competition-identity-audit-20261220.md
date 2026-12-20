@@ -624,3 +624,63 @@ The candidate manifest now records the paired `EXCEL-<row ordinal>` match ID, th
 All 17 paired rows fall within the 30 Korea-associated team-overlap candidates (FotMob ID 9422); there are no ambiguous multiple-row matches in this exact-key scan. This adds fixture-fact corroboration for those 17 candidate rows, but it is **not** an independent provider record and does not prove the FotMob event-to-league mapping. The `EXCEL-` ID is an importer row ordinal, not a stable upstream event ID. It must not be used as a cross-provider identity key or as authority to rewrite historical source labels.
 
 The other 61 rows have no exact `韩职` row under this exact key. That absence does not establish Swedish provenance or exclude Korean provenance. All 78 remain unverified pending an authorized authoritative mapping source.
+
+
+### Independent competition-fixture corroboration and historical Swedish club alias
+
+A second, independent evidence pass was performed after the FotMob endpoint returned HTTP 403. This pass checks the fixture facts against public season schedules; it does **not** claim a direct FotMob event-ID-to-league-ID mapping.
+
+#### Korean playoff candidates
+
+All 30 Korea-associated rows in the 78-row candidate manifest match the corresponding fixture records in independent season schedules for the Korea Republic 1/2 Relegation/Promotion play-off:
+- 2014: https://fbref.com/en/comps/262/2014/schedule/2014-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2015: https://fbref.com/en/comps/262/2015/schedule/2015-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2016: https://fbref.com/en/squads/bba63bc9/2016/c262/Seongnam-Stats-Korea-Republic-12-RelegationPromotion-play-off
+- 2017: https://fbref.com/en/comps/262/2017/schedule/2017-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2018: https://fbref.com/en/comps/262/2018/schedule/2018-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2019: https://fbref.com/en/comps/262/2019/schedule/2019-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2021: https://fbref.com/en/comps/262/2021/schedule/2021-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2022: https://fbref.com/en/comps/262/2022/schedule/2022-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2023: https://fbref.com/en/comps/262/2023/schedule/2023-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- 2024: https://fbref.com/en/comps/262/2024/schedule/2024-Korea-Republic-12-RelegationPromotion-Play-off-Scores-and-Fixtures
+- 2025: https://fbref.com/en/comps/262/2025/schedule/2025-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+
+This materially corroborates the **competition identity of the 30 fixture rows** as Korean promotion/relegation playoffs. It still does not prove that each numeric FotMob event ID was returned by league ID 9422; that provider-level link remains unverified until an authoritative event-to-league mapping is available. The 17 exact same-CSV 韩职 pairs remain corroborating historical rows, not independent provider records.
+
+Additional official/independent references include the Korea Professional Football League's 2024 playoff preview and Yonhap's contemporaneous match report:
+- https://www.kleague.com/news_view.do?orderBy=seq&page=1&seq=91452&viewOption=album
+- https://en.yna.co.kr/view/AEN20241128011300315
+
+#### 2014 Swedish playoff fixtures and club-name continuity
+
+The four 2014 Sweden-associated candidates are consistent with the Swedish 2/3 Relegation/Promotion play-offs. The Swedish Football Association's 2014 season report and FBref list the two ties as Örgryte–Assyriska and Frej–Öster; EverySport's 2014 Kval till Superettan results page uses Hammarby TFF for the Frej–Öster tie and lists the same scores:
+- Swedish FA 2014 report: https://svff.svenskfotboll.se/49ec74/globalassets/svff/dokumentdokumentblock/verksamhetsberattelser/vb2014.pdf#page=73
+- FBref 2014 schedule: https://fbref.com/en/comps/152/2014/schedule/2014-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- EverySport 2014 Kval till Superettan: https://www.everysport.com/fotboll-herr/2014/serie/kval-till-superettan/69619
+
+The apparent Hammarby TFF versus IK Frej discrepancy is explained by an official historical club-name statement: the Swedish Football Association says Hammarby TFF is the club that was named IK Frej Täby until 2020:
+- https://www.svenskfotboll.se/4adc0b/globalassets/svff/dokumentdokumentblock/verksamhetsberattelser/vagarna-in-i-allsvenskan-superettan-och-ettan.pdf#page=63
+
+The checked-in team mapping previously kept these names as separate global standard identities:
+- Hammarby TFF: 175 historical rows;
+- IK Frej: 9 historical rows.
+
+The 2014 FotMob rows use Hammarby TFF for the two Frej–Öster playoff fixtures; the historical Swedish identity source confirms that these are the same club, not two different opponents. The two first-leg candidate dates are one day later than the Swedish local-date schedules, while the second-leg dates agree; preserve this as a date/time-zone representation caveat rather than treating it as evidence of a different competition.
+
+#### Alias containment implemented
+
+Added src/main/resources/data/verified_team_name_aliases.csv, with evidence URL provenance, and taught ClubTeamNameTranslator to load this small verified-alias overlay after the generated team_name_mappings.csv. The overlay maps:
+- IK Frej → Hammarby TFF
+- IK Frej Täby → Hammarby TFF
+
+Both use the existing VERIFIED_ALIAS priority, so the verified historical identity overrides the older low-priority self-standard rows, including the CLUB_FRIENDLY row. No mapping was added from Hammarby IF to Hammarby TFF; those remain distinct clubs.
+
+Added shouldUnifyIkFrejHistoricalNamesWithHammarbyTff to ClubTeamNameTranslatorTest, covering global, CLUB_FRIENDLY, and CLUB_OFFICIAL_OTHER lookups.
+
+#### Remaining provenance boundary
+
+- The independent season schedules corroborate the fixture/competition facts for all 30 Korea-associated candidates.
+- The 2014 Swedish subset is independently corroborated, including the historical club-name continuity.
+- The other 44 Sweden-associated rows still need row-level independent schedule checks; team overlap alone is not promoted to verified status.
+- None of these public schedule pages exposes a reliable FotMob numeric event ID → league ID crosswalk. All 78 candidate rows therefore remain unverified at the **provider event-ID provenance** layer.
+- No historical_matches.csv rows were rewritten; no importer was executed; no production database, runtime cache, or deployed service was modified.
