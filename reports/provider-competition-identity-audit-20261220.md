@@ -534,3 +534,15 @@ The runtime FotMob labels now include provider league ID prefixes: `[FotMob:172]
 Do not add a fallback from `[FotMob:172]` or `[FotMob:9422]` to unqualified `Play-offs 1/2`; that would reintroduce the exact cross-country pooling the prefix was added to prevent. A safe migration must first assign each historical event to the correct league ID, then rewrite/copy only verified rows into provider-qualified source identities, with an audit trail and regression tests. The 48/30 team-based attribution is a candidate map, not yet the required authority.
 
 Operational impact to track: the source-specific runtime models may currently be cold-started from provider-qualified completed schedules only, with no historical CSV rows. This is a known safety-versus-coverage tradeoff, not a code regression to bypass with fuzzy matching.
+
+### Provisional row-level attribution manifest (audit artifact only)
+
+Added `reports/playoffs_1_2_historical_attribution_candidates_20261220.csv` with one row for each of the 78 historical records currently labeled `Play-offs 1/2`. The manifest preserves the original `match_id`, date, source label, teams, and score, and records:
+- exact-name overlap against the historical `瑞超` + `瑞甲` team reference sets;
+- exact-name overlap against the historical `韩职` + `韩挑战联` team reference sets;
+- a provisional FotMob league ID candidate (172 or 9422);
+- explicit `CANDIDATE_NOT_VERIFIED` status and the required authoritative event-to-league verification.
+
+Reproducible snapshot check: 78 data rows, 48 Sweden-associated candidates (ID 172), 30 Korea-associated candidates (ID 9422), zero rows overlapping both or neither reference sets. This manifest uses exact stored team-name membership for its row-level flags; it does not infer a league ID from the `FOTMOB-` event ID, use fuzzy team matching, or claim an authoritative provider mapping.
+
+**Disposition:** the CSV is a separate review artifact only. It does not alter `historical_matches.csv`, source labels, model samples, importer behavior, databases, runtime caches, or deployed services. None of the 78 proposed assignments is approved for migration until an authoritative FotMob eventId→leagueId mapping or reviewed fixture-level evidence confirms it.
