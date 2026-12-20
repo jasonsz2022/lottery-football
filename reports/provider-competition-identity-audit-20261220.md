@@ -445,3 +445,49 @@ The Java loader recalculates competition from `source_competition`, rather than 
 There is a separate model-membership consequence: `DataRepository.getClubHistoricalMatches(competition)` retains team-membership expansion for named club competitions such as `K_LEAGUE_1`. Since the Korean playoff clubs also appear in K League history, those playoff rows can be admitted into a K League team-history sample through the existing expansion rule. Within one model, the date/team-pair fixture map collapses the matching `EXCEL`/FotMob pair to one entry; the generic Play-offs source model separately sees the exact-source FotMob row. This is not evidence of double counting inside one model, but it does mean the same real match may contribute to both the K League team-history model and the dedicated Play-offs source model.
 
 Whether this cross-model reuse is desirable is a model-policy decision, not an identity correction to make automatically. Keep the 17 pairs unchanged until the intended treatment of promotion/relegation playoff matches in regular-league team strength is explicitly decided. No historical row, model code, or data file was changed.
+
+
+## Eleventh phase — promotion/relegation playoff leakage into named-league model samples
+
+### Confirmed code path
+
+`DataRepository.getClubHistoricalMatches(Competition)` first collects the team set from rows whose computed tournament equals the named competition display name. It then returns:
+- all rows for that named tournament; plus
+- every other classified club historical row where either team appears in the named competition team set.
+
+There is no source-competition or match-type boundary on the team-expansion branch (other than excluding `UNCLASSIFIED`). The source-specific overload is used only for `CLUB_OFFICIAL_OTHER`; named leagues use the team-expansion overload.
+
+`TeamStrengthService.buildClubMatchesBefore()` consumes that expanded list. Therefore, any official playoff row stored under `CLUB_OFFICIAL_OTHER` can enter a named league's historical training sample when either club is also in that league's team set.
+
+### Checked-in CSV membership audit
+
+The 237,047-row CSV and `team_name_mappings.csv` were read-only inspected. Candidate playoff rows were matched against named-league team sets using the same competition-aware/global team-name mapping concept used by `ClubTeamNameTranslator`. Counts below are rows admitted by at least one team overlap in the checked-in historical snapshot:
+
+| Named-league model | Source label admitted | Rows admitted |
+|---|---|---:|
+| `K_LEAGUE_1` | `Play-offs 1/2` | 30 |
+| `SWEDISH_ALLSVENSKAN` | `Play-offs 1/2` | 28 |
+| `EREDIVISIE` | `荷乙附加赛` | 146 |
+
+This is concrete sample-membership evidence, not merely a hypothetical risk. The 30 Korean and 28 Swedish rows share the generic display label `Play-offs 1/2`, but the provider configuration previously audited establishes that the feed contains separate FotMob leagues (Korea ID 9422 and Sweden ID 172). The Dutch label `荷乙附加赛` is also admitted to the Eredivisie model through team overlap.
+
+The counts describe historical rows admitted to each model's candidate sample list; they do not imply every row contributes equal statistical weight or survives all later date/weight filters. They also do not prove that the competition's intended model policy is wrong. Promotion/relegation playoffs are official competitive matches, but they are not regular-season league fixtures. Their use as team-strength evidence is a modelling decision that should be explicit.
+
+### Distinction from the earlier 17 Korean duplicate candidates
+
+The 17 Korean pairs (34 rows) identified in the previous phase are cross-source exact-fact candidates. The 30 Korean playoff rows above are a separate membership count: all Korean playoff rows admitted to the K League model by team expansion, including rows that do not have an EXCEL counterpart. Do not conflate the two counts.
+
+### Runtime schedule boundary
+
+For completed schedule rows, `TeamStrengthService.isClubCompetitionTeamMatch()` additionally requires `schedule.getCompetition() == competition` before team-membership expansion. Thus a schedule still typed as `CLUB_OFFICIAL_OTHER` is not admitted to a named league by this path. The confirmed leakage above is in historical CSV loading, where source-label classification and broad-category team expansion interact.
+
+### Remediation decision — do not apply a blanket playoff exclusion yet
+
+A global rule excluding all playoff-labelled records from all named league models could remove legitimate and useful evidence, and labels such as `Play-offs 1/2` are provider-ambiguous. The safe design should:
+1. preserve a canonical, provider-qualified competition identity for the historical playoff row where provenance exists;
+2. distinguish regular-season league fixtures from promotion/relegation playoff fixtures in the sample-selection policy;
+3. define whether playoff matches should be excluded, down-weighted, or admitted only to the relevant league's team-strength model;
+4. avoid applying Swedish playoff rows to Korean models or vice versa despite the shared display label;
+5. add tests proving both inclusion/exclusion policy and source isolation before changing training samples.
+
+No model source code, historical CSV, team mapping, database, runtime cache, or deployed service was changed in this phase.
