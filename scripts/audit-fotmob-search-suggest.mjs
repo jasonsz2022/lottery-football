@@ -42,7 +42,7 @@ export function extractMatchSuggestions(payload) {
   return matches;
 }
 
-export function classifySearchResult(matches, expectedId) {
+export function classifySearchResult(matches, expectedId, candidateLeagueId = null) {
   const exact = matches.filter(item => String(item.id) === String(expectedId));
   if (exact.length === 0) return { status: 'NOT_FOUND_IN_SEARCH_SUGGEST_UNKNOWN', exactCount: 0, leagueId: null };
   if (exact.length > 1) return { status: 'DUPLICATE_EXACT_ID_REVIEW', exactCount: exact.length, leagueId: null };
@@ -51,7 +51,16 @@ export function classifySearchResult(matches, expectedId) {
   if (!EXPECTED_LEAGUES.has(leagueId)) {
     return { status: 'EXACT_ID_FOUND_UNEXPECTED_LEAGUE_ID_REVIEW', exactCount: 1, leagueId };
   }
-  return { status: 'EXACT_ID_FOUND_WITH_LEAGUE_ID', exactCount: 1, leagueId };
+  if (candidateLeagueId != null && String(candidateLeagueId) !== leagueId) {
+    return { status: 'EXACT_ID_FOUND_CONTRADICTS_CANDIDATE_LEAGUE_ID_REVIEW', exactCount: 1, leagueId };
+  }
+  return {
+    status: candidateLeagueId == null
+      ? 'EXACT_ID_FOUND_WITH_LEAGUE_ID'
+      : 'EXACT_ID_FOUND_MATCHES_CANDIDATE_LEAGUE_ID',
+    exactCount: 1,
+    leagueId
+  };
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -108,7 +117,7 @@ async function main() {
     });
     const matches = response.status === 'SUCCESS' ? extractMatchSuggestions(response.payload) : [];
     const classified = response.status === 'SUCCESS'
-      ? classifySearchResult(matches, sample.matchId)
+      ? classifySearchResult(matches, sample.matchId, row.candidate_fotmob_league_id)
       : { status: 'UNVERIFIED_SEARCH_REQUEST_FAILED', exactCount: 0, leagueId: null };
     const exact = matches.filter(item => String(item.id) === sample.matchId);
     results.push({
