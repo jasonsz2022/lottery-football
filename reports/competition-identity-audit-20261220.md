@@ -115,3 +115,12 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - Rolling row-level ledger count: 42/78 independently corroborated (2020: 4; 2021: 6; 2022–2025: 8 each); 36/78 remain NOT_ROW_VERIFIED.
 - All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Independent fixture facts do not establish the provider event-to-league crosswalk; the previous FotMob HTTP 403 result remains unchanged.
 - No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
+
+## Stage 14 row-level fixture evidence update (2019)
+- Added independent schedule references and row-level review notes for all 6 candidate fixtures present in the 2019 tranche: 4 Swedish and 2 Korean. Korea's 2019 promotion/relegation playoff was a two-leg tie, so there are 2 Korean candidates in this tranche.
+- Swedish 2/3 playoff: Landskrona BoIS–Öster 1-1; Umeå FC–IK Frej Täby 1-1; Öster–Landskrona BoIS 1-0; IK Frej Täby–Umeå FC 2-2. All pairings and regulation scores match FBref. The two first-leg candidate dates are one calendar day later than the Swedish local schedule dates. Candidate Hammarby TFF names are reconciled using the previously verified IK Frej Täby → Hammarby TFF historical alias; this does not imply Hammarby IF identity.
+- Korea 1/2 playoff: Busan IPark–Gyeongnam 0-0 and Gyeongnam–Busan IPark 0-2 match FBref's two-leg schedule; Busan IPark won 2-0 on aggregate.
+- Sources: https://fbref.com/en/comps/152/2019/schedule/2019-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures and https://fbref.com/en/comps/262/2019/schedule/2019-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures. Contemporary Swedish competition organizer preview: https://superettan.se/nyheter/sa-spelas-kvalet-till-allsvenskan-och-superettan/.
+- Rolling row-level ledger count: 48/78 independently corroborated (2019: 6; 2020: 4; 2021: 6; 2022–2025: 8 each); 30/78 remain NOT_ROW_VERIFIED.
+- All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Fixture corroboration does not establish provider crosswalk; the previous FotMob HTTP 403 result remains unchanged.
+- No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
