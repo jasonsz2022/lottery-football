@@ -729,3 +729,12 @@ The candidate CSV now has per-row independent source name/URL, fixture fact stat
 2024 Swedish (4 rows): FBref schedule corroborates all pairings: https://fbref.com/en/comps/152/2024/schedule/2024-Swedish-23-RelegationPromotion-Play-offs-Scores-and-Fixtures. Ledger notes first-leg date offsets and Sundsvall–FC Stockholm regulation 1-2 versus 3-2 after extra time.
 
 No historical source rows were rewritten; no importer was executed; no production database, runtime cache, or deployed service was modified.
+
+
+### Stage 14 follow-up: 2023 row-level evidence tranche
+
+The row-level evidence ledger has now been extended to 2023. Eight additional candidate rows (four Swedish and four Korean) have direct FBref season-schedule URLs and row-specific comparison notes. Swedish fixtures: https://fbref.com/en/comps/152/2023/schedule/2023-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures. Korean fixtures: https://fbref.com/en/comps/262/2023/schedule/2023-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures.
+
+The 2023 Swedish pairings and scores match; the two first-leg candidate dates are one day later than Swedish local dates. The 2023 Korea pairings match; the Suwon FC–Busan IPark return leg is recorded as 2-1 regulation time in the candidate versus 5-2 after extra time in FBref. These score conventions are explicitly recorded per row.
+
+Updated ledger totals: 24/78 rows have row-level independent fixture evidence (2023–2025, 8 per season); 54/78 remain NOT_ROW_VERIFIED. All 78 remain unverified for provider numeric event-ID-to-league-ID provenance. No source historical data or runtime state was modified.
