@@ -310,3 +310,30 @@ Implementation commits on the PR branch:
 **Validation status:** source and test changes are committed, but no Actions run or local Java test result has yet been returned for the latest head. Do not treat the patch as validated until the targeted Java test workflow completes successfully.
 
 **Safety:** this is source/test-only work. No historical CSV, production database, runtime schedule cache, or deployed service was modified.
+
+
+## Ninth phase — same-day same-opponent double-header containment
+
+The fixture-key audit found a concrete identity gap in both deduplication implementations:
+
+- `DataRepository.buildScheduleIdentity()` and `ClubCompetitionScheduleUpdater.buildFixtureIdentity()` included competition, date, teams, and (for the generic official bucket) typed source context, but omitted kickoff time.
+- Both completed team-result keys also omitted kickoff time.
+- The adjacent-date pass could merge same-date records with matching teams/results even when their known kickoff times differed.
+- The updater's first-stage key sorts the two team names, while the repository key preserves home/away order; neither key used kickoff time to distinguish same-day repeat fixtures.
+
+A regression test was added to each implementation using the same competition, same date, same home/away pair, same score, distinct provider event IDs, and different kickoff times. The expected result is to retain both fixtures.
+
+Containment now:
+1. includes kickoff time (or an explicit unknown-kickoff token) in both first-stage fixture identities;
+2. includes kickoff time in both completed team-result identities; and
+3. rejects adjacent-date deduplication when the calendar date is equal and either kickoff is known but the kickoff values differ.
+
+The adjacent-date cross-provider reconciliation path remains available when dates differ, preserving existing midnight/time-zone rollover cases. Same-day rows with both kickoff times absent retain the previous behavior; they cannot be proven distinct by kickoff evidence alone and remain a documented limitation. Same-day provider rows with one known kickoff and one missing kickoff are conservatively kept separate by the new conflict check.
+
+Regression tests:
+- `DataRepositoryTest.shouldKeepSameDaySameOpponentDoubleHeaderWithDifferentKickoffTimes`
+- `ClubCompetitionScheduleUpdaterTest.shouldKeepSameDaySameOpponentDoubleHeaderWithDifferentKickoffTimes`
+
+**Validation:** the prior typed-context patch passed both Actions jobs in run `50573184004`. The same-day double-header code and tests are newer commits and remain pending their own Actions validation.
+
+**Safety:** source/test/report changes only. No historical CSV, production database, runtime schedule cache, or deployed service was modified. No live provider requests were made.
