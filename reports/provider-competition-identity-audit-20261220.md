@@ -714,3 +714,18 @@ Combined fixture-level result:
 - Sweden-associated candidates: 48/48 match the Swedish 2/3 Relegation/Promotion play-off season schedules after the verified club alias and date/scoring-convention checks above.
 - This independently corroborates the **competition identity of all 78 fixture rows**, and supports the 30/48 team-based attribution split at fixture level.
 - It still does **not** prove a direct numeric FotMob event ID → league ID relationship for each event. All 78 remain unverified at the provider event-ID provenance layer until a provider-authoritative event-to-league crosswalk is available.
+
+
+### Stage 14: row-level independent fixture evidence ledger (2024–2025 tranche)
+
+The candidate CSV now has per-row independent source name/URL, fixture fact status, review notes, and a separate provider event-to-league mapping status. Explicit row-level verification covers 16/78 candidates: 8 from 2024 and 8 from 2025, with 4 Korean and 4 Swedish fixtures per year. The other 62 remain NOT_ROW_VERIFIED; season-level review is not silently promoted to row-level verification. Every row remains UNVERIFIED_HTTP_403_NO_AUTHORITATIVE_EVENT_TO_LEAGUE_CROSSWALK at the provider ID layer.
+
+2025 Korean (4 rows): FBref 2025 Korea Republic 1/2 Relegation/Promotion schedule corroborates all four pairings/results: https://fbref.com/en/comps/262/2025/schedule/2025-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures. Yonhap contemporaneous reports corroborate key legs: https://en.yna.co.kr/view/AEN20251207002000315 and https://en.yna.co.kr/view/AEN20251208010000315.
+
+2025 Swedish (4 rows): Swedish FA official reports and FBref corroborate all four pairings: https://www.svenskfotboll.se/nyheter/serier/2025/11/orebro-och-norrby-i-superettan-2026/ ; https://www.svenskfotboll.se/nyheter/serier/2025/11/kval-superettan/ ; https://fbref.com/en/comps/152/2025-2026/2025-2026-Stats. Ledger notes one-day date differences on first legs and regulation-time 1-0 versus 2-1 after extra time for Örebro–Hammarby TFF.
+
+2024 Korean (4 rows): FBref schedule corroborates all pairings: https://fbref.com/en/comps/262/2024/schedule/2024-Korea-Republic-12-RelegationPromotion-Play-off-Scores-and-Fixtures. Daegu–Chungnam Asan return leg is noted as regulation 2-1 versus 3-1 after extra time.
+
+2024 Swedish (4 rows): FBref schedule corroborates all pairings: https://fbref.com/en/comps/152/2024/schedule/2024-Swedish-23-RelegationPromotion-Play-offs-Scores-and-Fixtures. Ledger notes first-leg date offsets and Sundsvall–FC Stockholm regulation 1-2 versus 3-2 after extra time.
+
+No historical source rows were rewritten; no importer was executed; no production database, runtime cache, or deployed service was modified.
