@@ -2653,7 +2653,7 @@ public class ClubCompetitionScheduleUpdater {
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
         return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
-                ? canonicalCompetitionContext(schedule.getGroupName())
+                ? canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId())
                 : "";
     }
 
