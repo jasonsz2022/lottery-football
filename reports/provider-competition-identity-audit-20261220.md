@@ -349,3 +349,69 @@ The same-day fixture-key change protects the schedule repository and updater, bu
 - Therefore, two legitimate same-source, same-day fixtures between the same teams can still collapse to one training sample, even after the schedule-layer fix preserves them.
 
 This is a confirmed structural limitation in the model-sample dedup path, not evidence that a particular historical row is currently affected. Do not add score as a substitute event identity: two matches can share a score, and home/away reversal can complicate the comparison. A safe future fix requires preserving a trustworthy fixture discriminator through `HistoricalMatch` construction/import (for example, source-scoped provider event identity and/or kickoff where available), then defining cross-provider reconciliation separately. No change to model-sample behavior is included in this patch.
+
+
+## Tenth phase — historical import ID provenance and model handoff audit
+
+The historical import and Java model handoff were traced end-to-end. This confirms that the CSV `match_id` cannot currently serve as a training-sample event discriminator, and reveals an earlier deduplication boundary that must be considered before changing the model key.
+
+### Finding 8 — imported historical match IDs are row ordinals, not event identities
+
+`scripts/import-all-historical-matches.mjs` assigns:
+
+```js
+match_id: `EXCEL-${index + options.sourceRowOffset}`
+```
+
+The value is derived from the row index in the supplied source CSV. It is not an official match ID, provider ID, or stable cross-provider event key. Reordering or replacing the source file can change it. The script does not carry an upstream event identifier into the output schema.
+
+**Decision:** do not use `EXCEL-...` as a cross-provider event identity, and do not assume it is stable across importer runs or source-file revisions.
+
+### Finding 9 — importer fixture dedup omits source competition
+
+The importer's `fixtureKey()` consists of:
+- match date;
+- broad internal competition code;
+- canonicalized home and away teams; and
+- home and away score.
+
+It does not include `source_competition`, kickoff time, or a source event identifier. The first imported row for a key is retained and subsequent rows are counted as duplicate source rows and discarded. Thus, if two different named competitions are classified into the same broad enum and have the same date, teams, and score, this import stage can collapse them even when their `source_competition` labels differ.
+
+The importer also builds `teamFixtureKey()` without source competition and uses it when reconciling retained existing rows against newly imported rows. This is another place where broad-category/team/date identity can influence replacement decisions.
+
+This is a code-path risk, not a claim that a particular pair of existing CSV rows has been incorrectly removed. Establishing actual affected records requires inspecting the source workbook/CSV inputs and importer statistics or running a read-only audit against a copy of those inputs.
+
+### Finding 10 — Java loader discards CSV match_id
+
+The CSV header includes `match_id` at column 0, but `DataRepository.loadHistoricalMatches()` reads date, competition, teams, scores, neutral, match type, and source competition only. It never reads column 0 or assigns an ID to `HistoricalMatch`.
+
+The `HistoricalMatch` model has no match ID or kickoff field. Consequently, even the row-ordinal ID present in the CSV is discarded before model training.
+
+### Finding 11 — schedule-to-model conversion drops provider event identity and kickoff
+
+`MatchSchedule` does carry `matchId` and `kickoffTime`. However, `TeamStrengthService.toHistoricalMatch()` copies date, source label, teams, score, and neutral status only. It does not copy either `matchId` or `kickoffTime`.
+
+For `CLUB_OFFICIAL_OTHER`, schedule rows are source-filtered before conversion, which preserves the existing source partition boundary. But after conversion, `buildClubFixtureKey(HistoricalMatch)` still sees only date plus unordered normalized team pair. Therefore the same-source same-day double-header collapse remains possible in the training sample map, and the schedule event ID/kickoff cannot currently help resolve it.
+
+### End-to-end identity conclusion
+
+The three layers currently have different identity capabilities:
+
+| Layer | Available identity | Limitation |
+|---|---|---|
+| Historical importer | Source row ordinal; date/category/teams/score | Row ID is not stable; dedup key omits source competition and kickoff |
+| Historical CSV → Java | CSV source label and match facts | Java loader discards `match_id`; `HistoricalMatch` has no event ID/kickoff |
+| Runtime schedule → model | Provider-prefixed `matchId`, kickoff, source group | `toHistoricalMatch()` drops ID/kickoff before model dedup |
+
+A safe model-key change cannot simply add the existing CSV `match_id`: it is not a trusted event identity and is not even retained by the Java loader. Nor can raw runtime provider IDs be compared across providers without a provider namespace and a separately verified cross-provider mapping.
+
+### Next safe remediation boundary
+
+Before changing training-sample deduplication:
+1. Audit the actual historical source inputs and importer duplicate statistics to determine whether cross-competition same-date/team/score collisions occur in practice.
+2. Decide whether the importer key should include canonical `source_competition` (and how reviewed aliases are represented) rather than the broad enum alone.
+3. Define a typed event-identity value that distinguishes historical rows with no trusted event ID from runtime provider-scoped IDs.
+4. Preserve kickoff and source-scoped event identity through `HistoricalMatch` conversion where available.
+5. Keep cross-provider reconciliation separate: only merge provider-scoped IDs when a verified event mapping or sufficiently strong reviewed fixture evidence exists; otherwise retain both rather than guess.
+
+No production importer execution, historical CSV rewrite, database/cache modification, live provider request, or deployed-service change was performed in this audit.
