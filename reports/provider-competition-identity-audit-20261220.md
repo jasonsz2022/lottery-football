@@ -512,3 +512,16 @@ Because the historical CSV rows carry only the unqualified label, the exact-sour
 The historical row ID prefix FOTMOB- contains the event ID but not the FotMob league ID. Team overlap can identify 30 Korean-associated and 28 Swedish-associated rows in the named-league sample audit, but the remaining rows cannot be assigned to a provider league solely from the source label. Do not infer league ID from the event ID or assign the remaining rows by guess.
 
 **Safe disposition:** keep the existing runtime provider-qualified group names; do not merge or rewrite historical rows. A future migration needs a verified mapping from historical FotMob event IDs to league IDs (or another authoritative source-to-event mapping) before it can split the 78 historical rows into [FotMob:172] and [FotMob:9422] identities. Until then, the historical Play-offs 1/2 source model must be treated as mixed/ambiguous rather than a clean single-country tournament sample.
+### Follow-up attribution of all 78 historical Play-offs 1/2 rows
+
+A second read-only pass expanded the domestic team reference sets beyond top-flight clubs:
+- Swedish reference set: teams appearing in historical `瑞超` and `瑞甲` rows.
+- Korean reference set: teams appearing in historical `韩职` and `韩挑战联` rows.
+
+Using the same competition-aware/global team-name mapping logic, all 78 `Play-offs 1/2` rows can be assigned by team-country overlap with no unresolved row:
+- 48 rows are Sweden-associated (FotMob league ID 172 per the provider configuration audit).
+- 30 rows are Korea-associated (FotMob league ID 9422 per the provider configuration audit).
+
+This also explains the earlier top-flight-only membership counts: 28 Swedish playoff rows overlap Allsvenskan teams; the other 20 Swedish rows involve teams found in the Swedish second tier. All 30 Korean rows overlap K League 1 teams in this CSV snapshot.
+
+**Important provenance boundary:** this is a strong local attribution derived from domestic league team membership, not an authoritative FotMob eventId→leagueId mapping. It is suitable for prioritizing review and designing a deterministic migration candidate list, but should not alone authorize rewriting historical source labels. A final migration should verify these assignments against an authoritative provider event/league mapping or reviewed fixture records, and preserve a reproducible audit trail.
