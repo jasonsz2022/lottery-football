@@ -151,3 +151,10 @@ Regression tests cover each reviewed alias, round suffix handling, unknown-label
 - Rolling row-level ledger count: 66/78 independently corroborated (2016: 6; 2017–2019: 6 each; 2020: 4; 2021: 6; 2022–2025: 8 each); 12/78 remain NOT_ROW_VERIFIED.
 - All 78 remain unverified at provider numeric FotMob event-ID → league-ID layer. Fixture corroboration does not establish provider crosswalk; prior FotMob historical requests returned HTTP 403.
 - Manifest/report-only update. No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge.
+
+### Stage 14 row-level fixture evidence update (2015)
+- Independently corroborated all 6 candidate fixtures in the 2015 tranche: 4 Swedish and 2 Korean. Both countries' playoffs were two-leg ties in this candidate set.
+- FBref's Swedish schedule confirms all four pairings and regulation scores. The two Swedish first-leg candidate dates are one day later than the schedule's Swedish local dates; the discrepancy is retained without assuming cause. The Frej/Hammarby TFF historical club-name reconciliation uses only the previously verified IK Frej alias; it is not Hammarby IF.
+- The Mjällby–Örgryte return leg is recorded as 1-0 at regulation time; FBref notes Örgryte advanced after extra time. Korea's Suwon FC–Busan IPark legs match FBref exactly: 1-0 and 0-2, Suwon winning 3-0 on aggregate.
+- Rolling ledger: 72/78 row-level fixture facts independently corroborated; 6 remain NOT_ROW_VERIFIED. All 78 provider event-ID → league-ID mappings remain unverified; independent fixture evidence is not an authoritative FotMob crosswalk.
+- Manifest/report-only update. No historical_matches.csv rewrite, importer execution, database/cache mutation, deployed-service change, or merge. PR remains Draft.
