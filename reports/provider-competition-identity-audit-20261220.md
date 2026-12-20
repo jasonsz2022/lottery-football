@@ -158,3 +158,56 @@ The 56-source inventory also shows deliberate reuse of broad internal competitio
 - `INTERNATIONAL_OFFICIAL` is used by 13 national-team tournament/qualification feeds. This is a broad international-official category, not a provider-specific tournament identity. These feeds do not enter the `CLUB_OFFICIAL_OTHER` source-partitioned club model path.
 
 These shared enums are not hidden slug collisions: each configured slug is unique. They are category-level aggregation decisions. The current targeted fix isolates the 23 generic official club sources, where cross-tournament pooling was specifically unsafe. Whether the five club-friendly feeds should be split into separate friendly submodels is a separate model-design question and was not changed here; no evidence was found in this configuration audit to justify altering that intentional category pooling.
+
+
+## Schedule deduplication and cache lifecycle follow-up
+
+The next audit traced the three distinct paths: fixture display deduplication, cache replacement/persistence, and historical model sample construction. No live provider calls or persistent runtime data were used.
+
+### Finding 5 — empty competition context is a wildcard in adjacent and result-based deduplication
+
+Both `DataRepository` and `ClubCompetitionScheduleUpdater` use a first-stage fixture identity containing competition, date, canonicalized teams, and (for `CLUB_OFFICIAL_OTHER`) canonicalized group/source context.
+
+However, their later deduplication passes call `hasCompatibleCompetitionContext()`, which returns true when either side's context is blank. The adjacent-date pass can therefore merge a source-unlabelled generic-official fixture with a named competition fixture when teams/date/result criteria match. The completed-score/team-result pass has the same wildcard behavior.
+
+The generic qualification helper also maps labels matching only `资格赛` / `预选赛` plus an optional round to an empty context. This intentionally permits cross-provider matching of generic qualification labels, but it also removes the distinction between unrelated qualification competitions if their teams/date/results happen to collide.
+
+**Risk:** a broad `CLUB_OFFICIAL_OTHER` record with missing or generic context may be merged into a specific cup, playoff, or continental qualifier. This is a false-merge risk, not a model-source filter bypass: source-scoped historical model construction still requires an exact nonblank canonical source key before schedule rows enter that source's training sample.
+
+**Why no immediate blanket tightening was applied:** the current tests explicitly rely on cross-provider matching for equivalent competition labels and for generic qualification labels. Simply changing blank to incompatible would stop some legitimate merges, while retaining the wildcard leaves the ambiguity. A safe fix needs an explicit distinction between (a) verified same-competition aliases, (b) intentionally generic context with independently verified fixture identity, and (c) missing context. Those states are currently represented by a plain string and cannot be reliably distinguished.
+
+### Finding 6 — ESPN cache rows from before slug namespacing can survive beside new rows
+
+The cache loader restores stored `groupName` values and recalculates the broad enum, but it does not migrate old ESPN generic-official group names to the new `[ESPN:<leagueSlug>]` form. The ESPN source refresh also has no `CompetitionSeason` replacement marker equivalent to the FotMob loaded-season replacement path.
+
+Consequently, an old cached ESPN generic-official row with an unqualified group name and a newly fetched row with a slug-prefixed group name will have different fixture/context identities. The deduplication code correctly refuses to assume they are the same competition, but the old cache row can remain alongside the refreshed row. This is a bounded cache migration/staleness issue, not evidence that two distinct ESPN competitions are merged.
+
+**Constraint:** the old cache row does not store the ESPN league slug, and a blank/ambiguous historical group name cannot be safely assigned to a slug based only on teams and date. A migration must either obtain a trustworthy source identifier from a stable event mapping or explicitly quarantine/drop only the affected legacy cache records under a reviewed policy. Guessing the slug from the team pair is not acceptable.
+
+### Finding 7 — cache replacement is source-context-sensitive and persistence re-deduplicates
+
+- FotMob loaded-season replacement matches competition, calendar year, and canonical source label. This correctly avoids deleting another competition's cache rows, but provider-qualified labels intentionally do not match older unqualified labels.
+- Cache load filters excluded competitions and recalculates the internal competition enum, but retains the stored source label as-is.
+- Cache save filters excluded rows and reruns fixture deduplication before writing. It does not perform a provider-identity migration.
+- Club refresh merges the deduplicated remote/cache set into the in-memory schedule list; the general repository then performs its own fixture and adjacent-date deduplication.
+- The two deduplication implementations are similar but not identical, so a future identity fix must be applied and tested in both paths rather than changing only one.
+
+### Model sample boundary confirmed
+
+For `CLUB_OFFICIAL_OTHER`, `TeamStrengthService.buildClubMatchesBefore()`:
+1. returns no samples when the requested source name is blank;
+2. obtains historical rows using the exact canonical source filter in `DataRepository.getClubHistoricalMatches(competition, sourceCompetition)`;
+3. admits schedule rows only when their competition is `CLUB_OFFICIAL_OTHER` and their canonical `groupName` equals the requested source key;
+4. deduplicates selected historical and schedule rows by date plus unordered normalized team pair.
+
+The final model fixture key does not include the source label, but this occurs only after source-specific filtering. Therefore, different source competitions are not pooled by that map in the current call path. A separate risk remains if the same teams play twice in one source competition on the same date: the current model fixture key cannot distinguish a double-header by kickoff, score, or provider event identity. No concrete affected historical row was established in this code-only audit, so this is recorded as a limitation rather than a confirmed data defect.
+
+### Next remediation requirements
+
+1. Introduce a typed/explicit competition-context state (verified identity, generic qualification, missing/unknown) before changing wildcard behavior.
+2. Add a regression matrix covering same event across providers, same teams/date in different official competitions, missing context versus named context, generic qualification versus named qualifier, and legitimate same-day double-headers.
+3. Design a one-time legacy ESPN cache policy that never guesses the missing league slug; test cache load → refresh → save with old and new identity forms.
+4. Align the two fixture-deduplication implementations or extract a shared identity policy, while retaining their provider-specific quality preferences.
+5. Consider extending model fixture identity with a verified event identity or kickoff discriminator only after auditing historical double-header data; do not blindly add score because score corrections must still reconcile to the same fixture.
+
+**Safety:** this follow-up was a source-code and test-inventory audit only. It did not modify historical CSV, formal databases, existing cache files, deployed services, or provider data. No provider API was called.
