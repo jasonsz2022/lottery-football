@@ -415,3 +415,22 @@ Before changing training-sample deduplication:
 5. Keep cross-provider reconciliation separate: only merge provider-scoped IDs when a verified event mapping or sufficiently strong reviewed fixture evidence exists; otherwise retain both rather than guess.
 
 No production importer execution, historical CSV rewrite, database/cache modification, live provider request, or deployed-service change was performed in this audit.
+
+
+### Checked-in historical CSV inventory (read-only)
+
+The checked-in `historical_matches.csv` was parsed directly from the audited branch without writing or changing it:
+
+- 237,047 data rows.
+- 237,047 unique `match_id` values; no duplicate IDs in this snapshot.
+- 46,805 IDs use the `EXCEL-` row-ordinal form.
+- 190,242 IDs use non-EXCEL forms (including provider-prefixed IDs).
+- The Java loader still discards all of these IDs, regardless of their original form.
+
+A raw stored-column grouping by date, stored `competition`, unordered teams, and score found 17 groups (34 rows) with identical match facts but different `source_competition` labels. All observed pairs are between `韩职` rows with `EXCEL-` IDs and `Play-offs 1/2` rows with FotMob IDs. These are strong duplicate-event candidates, but they are not automatically mergeable: the labels differ and their stored broad enum is not authoritative. In the current importer and Java loader, `competitionFor(sourceCompetition)` / `Competition.fromSourceCompetition()` can resolve `韩职` to `K_LEAGUE_1`, while `Play-offs 1/2` remains in `CLUB_OFFICIAL_OTHER`; therefore these 17 raw-column groups are not proof that the current importer would collide them under its recomputed competition key. They do demonstrate a real source-label/category disagreement that deserves a dedicated Korean playoff provenance audit.
+
+The importer-key omission remains a structural risk for two different source labels that both resolve to the same broad enum and share date, canonical teams, and score. The current checked-in CSV inventory did not establish such a same-enum cross-source collision after source-label classification is accounted for. Do not state that 17 importer collisions have occurred.
+
+The raw historical inventory did not show a same-source, same-day, same-team-pair group with differing scores. This does not disprove the model double-header limitation: identical-score double-headers, records absent from this CSV, and future runtime schedules are not ruled out by that check.
+
+**Disposition:** preserve all 17 candidate pairs for source-provenance review; do not auto-merge, reclassify, or delete them based only on date/team/score. No CSV content was modified.
