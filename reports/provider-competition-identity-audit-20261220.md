@@ -447,7 +447,7 @@ There is a separate model-membership consequence: `DataRepository.getClubHistori
 Whether this cross-model reuse is desirable is a model-policy decision, not an identity correction to make automatically. Keep the 17 pairs unchanged until the intended treatment of promotion/relegation playoff matches in regular-league team strength is explicitly decided. No historical row, model code, or data file was changed.
 
 
-## Eleventh phase — promotion/relegation playoff leakage into named-league model samples
+## Eleventh phase — promotion/relegation playoff inclusion and source-pooling audit
 
 ### Confirmed code path
 
@@ -491,3 +491,24 @@ A global rule excluding all playoff-labelled records from all named league model
 5. add tests proving both inclusion/exclusion policy and source isolation before changing training samples.
 
 No model source code, historical CSV, team mapping, database, runtime cache, or deployed service was changed in this phase.
+
+### Interpretation correction — team expansion is a model design, not automatically leakage
+
+The counts above must not be read as proof that the named-league models are incorrectly contaminated. The method deliberately builds a team-strength sample: once a team is in the target competition's team set, its other classified club matches can be used as evidence. The broader read-only inventory confirms this is not playoff-specific: league models also admit domestic cup, continental competition, and other official matches involving their teams. That is consistent with a cross-competition team-strength design.
+
+Accordingly:
+- The 30 / 28 / 146 counts are factual candidate sample-membership counts.
+- Whether those matches should be down-weighted or excluded is a model-policy question.
+- No blanket playoff exclusion should be implemented solely because these rows enter a named-league team-strength sample.
+
+### Confirmed identity issue remains: the historical Play-offs 1/2 source model pools two provider leagues
+
+The separate CLUB_OFFICIAL_OTHER exact-source model path does not use team expansion. It selects all historical rows whose canonical source label equals the requested source label. In the checked-in CSV, 78 rows carry the same unqualified label Play-offs 1/2. The previously audited provider configuration establishes that this display label is shared by two distinct FotMob league IDs:
+- ID 172 — Sweden
+- ID 9422 — Korea
+
+Because the historical CSV rows carry only the unqualified label, the exact-source model currently cannot distinguish these two tournament identities. Thus both provider leagues are pooled in the same Play-offs 1/2 historical model. This is the concrete source-identity collision; it is distinct from the intentional cross-competition team-strength sample expansion described above.
+
+The historical row ID prefix FOTMOB- contains the event ID but not the FotMob league ID. Team overlap can identify 30 Korean-associated and 28 Swedish-associated rows in the named-league sample audit, but the remaining rows cannot be assigned to a provider league solely from the source label. Do not infer league ID from the event ID or assign the remaining rows by guess.
+
+**Safe disposition:** keep the existing runtime provider-qualified group names; do not merge or rewrite historical rows. A future migration needs a verified mapping from historical FotMob event IDs to league IDs (or another authoritative source-to-event mapping) before it can split the 78 historical rows into [FotMob:172] and [FotMob:9422] identities. Until then, the historical Play-offs 1/2 source model must be treated as mixed/ambiguous rather than a clean single-country tournament sample.
