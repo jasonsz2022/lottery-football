@@ -28,13 +28,9 @@ if (CANDIDATES.length !== 5 || new Set(CANDIDATES.map(x => x.matchId)).size !== 
   throw new Error('Probe is fixed to five unique candidate IDs');
 }
 
-function readPath(object, pathParts) {
-  return pathParts.reduce((value, key) => value?.[key], object);
-}
-
 export function extractPageIdentity(html) {
   if (typeof html !== 'string') return null;
-  const match = html.match(/<script\\b[^>]*\\bid=["']__NEXT_DATA__["'][^>]*>([\\s\\S]*?)<\\/script>/i);
+  const match = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
   if (!match) return null;
   let nextData;
   try {
@@ -149,7 +145,7 @@ async function main() {
     safety_note: 'One bounded sequential HTML request per fixed candidate, following ordinary redirects. No /api/* requests, credentials, browser automation, proxy, retry, or cache-busting. Only identity fields from __NEXT_DATA__ are retained. A candidate is confirmed only when returned matchId and leagueId exactly match both candidate values. Missing data, HTTP errors, and mismatches never imply event absence or permit inferred attribution. Original manifest values are copied for comparison and never changed.'
   };
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
-  await fs.writeFile(path.join(OUTPUT_DIR, 'fotmob-match-page-probe.json'), JSON.stringify(output, null, 2) + '\\n', 'utf8');
+  await fs.writeFile(path.join(OUTPUT_DIR, 'fotmob-match-page-probe.json'), JSON.stringify(output, null, 2) + '\n', 'utf8');
   console.log('Summary: ' + JSON.stringify(counts));
 }
 
