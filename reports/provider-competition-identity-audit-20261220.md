@@ -546,3 +546,21 @@ Added `reports/playoffs_1_2_historical_attribution_candidates_20261220.csv` with
 Reproducible snapshot check: 78 data rows, 48 Sweden-associated candidates (ID 172), 30 Korea-associated candidates (ID 9422), zero rows overlapping both or neither reference sets. This manifest uses exact stored team-name membership for its row-level flags; it does not infer a league ID from the `FOTMOB-` event ID, use fuzzy team matching, or claim an authoritative provider mapping.
 
 **Disposition:** the CSV is a separate review artifact only. It does not alter `historical_matches.csv`, source labels, model samples, importer behavior, databases, runtime caches, or deployed services. None of the 78 proposed assignments is approved for migration until an authoritative FotMob eventId→leagueId mapping or reviewed fixture-level evidence confirms it.
+
+
+### Authoritative FotMob event-to-league verification path identified
+
+A read-only source inspection of `ClubCompetitionScheduleUpdater` identified a stronger verification route than team-name attribution:
+
+- The configured league endpoint is `/api/data/leagues?id={leagueId}&ccode3=CHN&season={season}`.
+- `loadFotMobSeason()` reads `fixtures.allMatches` from that league-specific response.
+- Each returned fixture's `id` is then used as the FotMob event ID when the schedule row is built.
+- Therefore, for each candidate `FOTMOB-<eventId>`, an exact event-ID set intersection against the fixture lists fetched independently for league IDs 172 and 9422 can establish source provenance without relying on team names.
+
+Two implementation boundaries matter:
+1. `HISTORICAL_FOTMOB_LEAGUE_IDS` currently does not include either `172` or `9422`. Their ordinary runtime load starts at the caller-provided `startDate`, rather than the configured 2014-10-22 historical backfill date.
+2. The current `matchDetails?matchId={matchId}` call is used to inspect match facts for regulation-time scoring; the parser does not extract a league ID from that payload.
+
+**Next verification procedure:** in an isolated read-only audit, query the existing league endpoint for both IDs across the seasons covering the 78 candidate dates; collect only fixture IDs and minimal fixture identity fields; compare the 78 event IDs against both league-specific sets; report exact matches, duplicates, and misses. Do not add the two IDs to production backfill configuration merely to perform this audit, do not write cache/database state, and do not rewrite historical source labels. If old season fixtures are no longer returned, retain the affected rows as unverified rather than falling back to team inference.
+
+This is a source-code-derived verification route, not yet a completed live provider verification. No external FotMob request was made in this phase.
