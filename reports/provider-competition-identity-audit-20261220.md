@@ -147,3 +147,14 @@ The ESPN source configuration was re-audited after adding slug-qualified group n
 - The ESPN event `matchId` still uses the provider + internal competition enum + ESPN event ID, not the league slug. This is acceptable only if ESPN event IDs are globally unique across ESPN leagues; the configuration audit alone cannot prove that provider guarantee. No change to match ID format was made in this slice because changing it would require checking persisted schedule compatibility and existing deduplication behavior.
 
 A new regression test audits all configured ESPN sources, requires all 56 slugs to be unique, and verifies every `CLUB_OFFICIAL_OTHER` source keeps its slug prefix both with a configured label and through the stage-name fallback. This is a configuration-level guard; no live ESPN API calls or formal data modifications were made.
+
+
+### ESPN shared internal competition buckets
+
+The 56-source inventory also shows deliberate reuse of broad internal competition enums:
+
+- `EUROPA_LEAGUE` is used by `uefa.europa` and `uefa.europa_qual`. These are the main competition and its qualification feed for the same named UEFA tournament; they are not two unrelated club competitions.
+- `CLUB_FRIENDLY` is used by five ESPN feeds: `club.friendly`, `global.champs_cup`, `friendly.emirates_cup`, `eng.asia_trophy`, and `esp.joan_gamper`. These are intentionally classified into the broad friendly category; their source slugs are not currently used to partition friendly-model samples.
+- `INTERNATIONAL_OFFICIAL` is used by 13 national-team tournament/qualification feeds. This is a broad international-official category, not a provider-specific tournament identity. These feeds do not enter the `CLUB_OFFICIAL_OTHER` source-partitioned club model path.
+
+These shared enums are not hidden slug collisions: each configured slug is unique. They are category-level aggregation decisions. The current targeted fix isolates the 23 generic official club sources, where cross-tournament pooling was specifically unsafe. Whether the five club-friendly feeds should be split into separate friendly submodels is a separate model-design question and was not changed here; no evidence was found in this configuration audit to justify altering that intentional category pooling.
