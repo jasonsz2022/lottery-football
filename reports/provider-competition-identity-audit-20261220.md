@@ -337,3 +337,15 @@ Regression tests:
 **Validation:** the prior typed-context patch passed both Actions jobs in run `50573184004`. The same-day double-header code and tests are newer commits and remain pending their own Actions validation.
 
 **Safety:** source/test/report changes only. No historical CSV, production database, runtime schedule cache, or deployed service was modified. No live provider requests were made.
+
+
+### Model-sample deduplication boundary discovered during the same-day audit
+
+The same-day fixture-key change protects the schedule repository and updater, but it does not by itself protect the club model's training sample builder:
+
+- `TeamStrengthService.buildClubMatchesBefore()` filters `CLUB_OFFICIAL_OTHER` rows to the exact requested source first, then inserts them into a map keyed by `buildClubFixtureKey()`.
+- `buildFixtureKey(HistoricalMatch)` contains only date plus the unordered team pair. It omits source identity (safe only because generic-official rows are prefiltered), kickoff, score, and event identity.
+- `HistoricalMatch` currently has no `matchId` or kickoff-time field. Schedule rows converted to `HistoricalMatch` also lose those discriminators before insertion.
+- Therefore, two legitimate same-source, same-day fixtures between the same teams can still collapse to one training sample, even after the schedule-layer fix preserves them.
+
+This is a confirmed structural limitation in the model-sample dedup path, not evidence that a particular historical row is currently affected. Do not add score as a substitute event identity: two matches can share a score, and home/away reversal can complicate the comparison. A safe future fix requires preserving a trustworthy fixture discriminator through `HistoricalMatch` construction/import (for example, source-scoped provider event identity and/or kickoff where available), then defining cross-provider reconciliation separately. No change to model-sample behavior is included in this patch.
