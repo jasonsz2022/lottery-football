@@ -684,3 +684,33 @@ Added shouldUnifyIkFrejHistoricalNamesWithHammarbyTff to ClubTeamNameTranslatorT
 - The other 44 Sweden-associated rows still need row-level independent schedule checks; team overlap alone is not promoted to verified status.
 - None of these public schedule pages exposes a reliable FotMob numeric event ID → league ID crosswalk. All 78 candidate rows therefore remain unverified at the **provider event-ID provenance** layer.
 - No historical_matches.csv rows were rewritten; no importer was executed; no production database, runtime cache, or deployed service was modified.
+
+
+### Correction: expanded Swedish row-level fixture verification (supersedes the provisional 44-row gap above)
+
+The remaining 44 Sweden-associated candidates were subsequently checked against season-level fixture schedules. After normalizing the verified IK Frej / Hammarby TFF club identity, **all 48 Sweden-associated candidate rows (4 per season, 2014–2025) match the corresponding Swedish 2/3 Relegation/Promotion play-off fixture pairings**.
+
+Independent schedule references by season:
+- 2014: Swedish FA annual report and FBref schedule (listed above).
+- 2015: https://fbref.com/en/comps/152/2015/schedule/2015-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- 2016: Swedish FA annual report, which lists all four qualification fixtures and scores: https://svff.svenskfotboll.se/49ec74/globalassets/svff/dokumentdokumentblock/verksamhetsberattelser/vb2016.pdf#page=73
+- 2017: RSSSF season results and SVT's contemporaneous playoff report: https://www.rsssf.org/tablesz/zwed2017.html ; https://www.svt.se/sport/fotboll/orgryte-mjallby
+- 2018: Swedish FA's two match reports and the season schedule: https://www.svenskfotboll.se/nyheter/serier/2018/11/kval-fordel-syrianska-och-oskarshamn/ ; https://www.svenskfotboll.se/nyheter/serier/2018/11/s1-varberg-och-syrianska-klara-for-superettan/ ; https://fbref.com/en/comps/152/2018/2018-Swedish-23-RelegationPromotion-Play-offs-Stats
+- 2019: https://fbref.com/en/comps/152/2019/schedule/2019-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- 2020: https://fbref.com/en/comps/152/2020/schedule/2020-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- 2021: https://fbref.com/en/comps/152/2021/schedule/2021-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- 2022: https://fbref.com/en/comps/152/2022/2022-Swedish-23-RelegationPromotion-play-offs-Stats
+- 2023: https://fbref.com/en/comps/152/2023/schedule/2023-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- 2024: https://fbref.com/en/comps/152/2024/schedule/2024-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures
+- 2025: https://fbref.com/en/comps/152/2025/2025-Swedish-23-RelegationPromotion-play-offs-Stats
+
+Interpretation notes:
+- The candidate date and Swedish local schedule date can differ by one calendar day for some evening kickoffs. This is consistent with a time-zone representation difference and should not be used as a hard identity mismatch; the team pairing and event round must also be compared.
+- A small number of source scores reflect regulation time while the season report gives the after-extra-time final (for example, the 2017 Örgryte–Mjällby return leg). Score comparisons must retain the source's scoring convention instead of treating such a difference as a different fixture.
+- The official Swedish FA statement establishes the Hammarby TFF / IK Frej historical club identity, and the verified alias overlay now applies that identity consistently in Java team normalization.
+
+Combined fixture-level result:
+- Korea-associated candidates: 30/30 match the Korea Republic 1/2 Relegation/Promotion play-off season schedules.
+- Sweden-associated candidates: 48/48 match the Swedish 2/3 Relegation/Promotion play-off season schedules after the verified club alias and date/scoring-convention checks above.
+- This independently corroborates the **competition identity of all 78 fixture rows**, and supports the 30/48 team-based attribution split at fixture level.
+- It still does **not** prove a direct numeric FotMob event ID → league ID relationship for each event. All 78 remain unverified at the provider event-ID provenance layer until a provider-authoritative event-to-league crosswalk is available.
