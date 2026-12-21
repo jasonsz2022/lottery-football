@@ -48,6 +48,7 @@ const COMPETITION_NAMES = new Map(Object.entries({
   SWEDISH_ALLSVENSKAN: '瑞超',
   FINNISH_VEIKKAUSLIIGA: '芬超',
   K_LEAGUE_1: '韩职',
+  KOREA_FA_CUP: '韩国足总杯',
   SCOTTISH_FA_CUP: '苏足总杯'
 }))
 

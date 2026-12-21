@@ -164,7 +164,7 @@ public class TeamStrengthService {
                 internationalFriendlyWeightOverride,
                 clubFriendlyWeightOverride);
         StrengthModel model = schedule.getCompetition().isClubCompetition()
-                ? getClubPreSeasonModel(schedule.getCompetition(), schedule.getMatchDate(), matchTypeWeights)
+                ? getClubPreSeasonModel(schedule.getCompetition(), schedule.getMatchDate(), matchTypeWeights, schedule.getGroupName())
                 : getPreTournamentModel(matchTypeWeights);
         ExpectedGoals expectedGoals = calculateExpectedGoals(
                 schedule,
@@ -222,7 +222,7 @@ public class TeamStrengthService {
                 internationalFriendlyWeightOverride,
                 clubFriendlyWeightOverride);
         StrengthModel model = schedule.getCompetition().isClubCompetition()
-                ? getClubModelForPredictionDate(schedule.getCompetition(), predictionDate, matchTypeWeights)
+                ? getClubModelForPredictionDate(schedule.getCompetition(), predictionDate, matchTypeWeights, schedule.getGroupName())
                 : getCurrentModelForPredictionDate(predictionDate, matchTypeWeights);
         ExpectedGoals expectedGoals = calculateExpectedGoals(
                 schedule,
@@ -243,7 +243,8 @@ public class TeamStrengthService {
                 ? getClubModelForPredictionDate(
                         effectiveCompetition,
                         ApplicationTime.today().plusDays(1),
-                        DEFAULT_MATCH_TYPE_WEIGHTS)
+                        DEFAULT_MATCH_TYPE_WEIGHTS,
+                        null)
                 : currentModel;
         return round(model.getBaselineGoals(), 4);
     }
@@ -434,14 +435,15 @@ public class TeamStrengthService {
     private StrengthModel getClubPreSeasonModel(
             Competition competition,
             LocalDate matchDate,
-            MatchTypeWeights matchTypeWeights) {
+            MatchTypeWeights matchTypeWeights,
+            String sourceCompetition) {
         LocalDate effectiveMatchDate = matchDate == null ? ApplicationTime.today() : matchDate;
         LocalDate seasonStartDate = competition.getSeasonStartDate(effectiveMatchDate);
-        ClubModelKey key = new ClubModelKey(competition, effectiveMatchDate, matchTypeWeights);
+        ClubModelKey key = new ClubModelKey(competition, effectiveMatchDate, matchTypeWeights, sourceCompetitionKey(competition, sourceCompetition));
         return clubPreSeasonModelByStartDate.computeIfAbsent(
                 key,
                 ignored -> buildStrengthModel(
-                        buildClubMatchesBefore(competition, seasonStartDate),
+                        buildClubMatchesBefore(competition, seasonStartDate, sourceCompetition),
                         effectiveMatchDate,
                         matchTypeWeights));
     }
@@ -449,21 +451,38 @@ public class TeamStrengthService {
     private StrengthModel getClubModelForPredictionDate(
             Competition competition,
             LocalDate predictionDate,
-            MatchTypeWeights matchTypeWeights) {
+            MatchTypeWeights matchTypeWeights,
+            String sourceCompetition) {
         LocalDate cutoffDate = predictionDate == null ? ApplicationTime.today().plusDays(1) : predictionDate;
-        ClubModelKey key = new ClubModelKey(competition, cutoffDate, matchTypeWeights);
+        ClubModelKey key = new ClubModelKey(competition, cutoffDate, matchTypeWeights, sourceCompetitionKey(competition, sourceCompetition));
         return clubModelByPredictionDate.computeIfAbsent(
                 key,
                 ignored -> buildStrengthModel(
-                        buildClubMatchesBefore(competition, cutoffDate),
+                        buildClubMatchesBefore(competition, cutoffDate, sourceCompetition),
                         cutoffDate,
                         matchTypeWeights));
     }
 
     private List<HistoricalMatch> buildClubMatchesBefore(Competition competition, LocalDate cutoffDate) {
+        return buildClubMatchesBefore(competition, cutoffDate, null);
+    }
+
+    private List<HistoricalMatch> buildClubMatchesBefore(
+            Competition competition,
+            LocalDate cutoffDate,
+            String sourceCompetition) {
         Map<String, HistoricalMatch> matchesByFixture = new LinkedHashMap<>();
-        Set<String> competitionTeams = getClubCompetitionTeams(competition);
-        for (HistoricalMatch historicalMatch : dataRepository.getClubHistoricalMatches(competition)) {
+        if (competition == Competition.CLUB_OFFICIAL_OTHER
+                && (sourceCompetition == null || sourceCompetition.isBlank())) {
+            return Collections.emptyList();
+        }
+        Set<String> competitionTeams = competition == Competition.CLUB_OFFICIAL_OTHER
+                ? getClubCompetitionTeams(competition, sourceCompetition)
+                : getClubCompetitionTeams(competition);
+        List<HistoricalMatch> historicalMatches = competition == Competition.CLUB_OFFICIAL_OTHER
+                ? dataRepository.getClubHistoricalMatches(competition, sourceCompetition)
+                : dataRepository.getClubHistoricalMatches(competition);
+        for (HistoricalMatch historicalMatch : historicalMatches) {
             LocalDate matchDate = historicalMatch.getMatchDate();
             if (matchDate == null
                     || !matchDate.isBefore(cutoffDate)
@@ -475,7 +494,7 @@ public class TeamStrengthService {
         for (MatchSchedule schedule : dataRepository.getSchedules()) {
             LocalDate trainingDate = getScheduleTrainingDate(schedule);
             if (!schedule.getCompetition().isClubCompetition()
-                    || !isClubCompetitionTeamMatch(schedule, competition, competitionTeams)
+                    || !isClubCompetitionTeamMatch(schedule, competition, competitionTeams, sourceCompetition)
                     || !isCompletedWithScore(schedule)
                     || !trainingDate.isBefore(cutoffDate)
                     || isCurrentModelExcludedDate(trainingDate)) {
@@ -488,16 +507,26 @@ public class TeamStrengthService {
     }
 
     private Set<String> getClubCompetitionTeams(Competition competition) {
+        return getClubCompetitionTeams(competition, null);
+    }
+
+    private Set<String> getClubCompetitionTeams(Competition competition, String sourceCompetition) {
         Set<String> competitionTeams = new HashSet<>();
         String tournament = competition.getDisplayName();
         for (HistoricalMatch match : dataRepository.getClubHistoricalMatches()) {
-            if (!tournament.equals(match.getTournament())) {
+            if (competition == Competition.CLUB_OFFICIAL_OTHER
+                    ? !sameCompetitionSource(match.getSourceCompetition(), sourceCompetition)
+                    : !tournament.equals(match.getTournament())) {
                 continue;
             }
             competitionTeams.add(normalizeClubTeamName(match.getHomeTeam()));
             competitionTeams.add(normalizeClubTeamName(match.getAwayTeam()));
         }
         for (MatchSchedule schedule : dataRepository.getSchedules(competition)) {
+            if (competition == Competition.CLUB_OFFICIAL_OTHER
+                    && !sameCompetitionSource(schedule.getGroupName(), sourceCompetition)) {
+                continue;
+            }
             competitionTeams.add(normalizeClubTeamName(getModelTeamName(schedule, true)));
             competitionTeams.add(normalizeClubTeamName(getModelTeamName(schedule, false)));
         }
@@ -507,10 +536,32 @@ public class TeamStrengthService {
     private boolean isClubCompetitionTeamMatch(
             MatchSchedule schedule,
             Competition competition,
-            Set<String> competitionTeams) {
-        return schedule.getCompetition() == competition
-                || competitionTeams.contains(normalizeClubTeamName(getModelTeamName(schedule, true)))
+            Set<String> competitionTeams,
+            String sourceCompetition) {
+        if (schedule.getCompetition() != competition) {
+            return false;
+        }
+        if (competition == Competition.CLUB_OFFICIAL_OTHER) {
+            return sameCompetitionSource(schedule.getGroupName(), sourceCompetition);
+        }
+        return competitionTeams.contains(normalizeClubTeamName(getModelTeamName(schedule, true)))
                 || competitionTeams.contains(normalizeClubTeamName(getModelTeamName(schedule, false)));
+    }
+
+    private String sourceCompetitionKey(Competition competition, String sourceCompetition) {
+        return competition == Competition.CLUB_OFFICIAL_OTHER
+                ? normalizeCompetitionSource(sourceCompetition)
+                : "";
+    }
+
+    private boolean sameCompetitionSource(String left, String right) {
+        return !sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, left).isBlank()
+                && sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, left)
+                .equals(sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, right));
+    }
+
+    private String normalizeCompetitionSource(String value) {
+        return CompetitionSourceIdentity.canonicalKey(value);
     }
 
     private String buildClubFixtureKey(HistoricalMatch match) {
@@ -563,7 +614,9 @@ public class TeamStrengthService {
                 ? WORLD_CUP_2026
                 : schedule.getCompetition().getDisplayName());
         match.setSourceCompetition(schedule.getCompetition().getDisplayName());
-        match.setMatchType(HistoricalMatchType.fromCompetition(schedule.getCompetition()));
+        match.setMatchType(schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
+                ? HistoricalMatchType.fromCode("OFFICIAL", schedule.getGroupName())
+                : HistoricalMatchType.fromCompetition(schedule.getCompetition()));
         match.setHomeTeam(getModelTeamName(schedule, true));
         match.setAwayTeam(getModelTeamName(schedule, false));
         match.setHomeScore(schedule.getHomeScore());
@@ -816,7 +869,8 @@ public class TeamStrengthService {
     private record ClubModelKey(
             Competition competition,
             LocalDate date,
-            MatchTypeWeights matchTypeWeights) {
+            MatchTypeWeights matchTypeWeights,
+            String sourceCompetition) {
 
     }
 
@@ -833,6 +887,7 @@ public class TeamStrengthService {
                 case OFFICIAL -> officialMatchWeight;
                 case INTERNATIONAL_FRIENDLY -> internationalFriendlyWeight;
                 case CLUB_FRIENDLY -> clubFriendlyWeight;
+                case UNCLASSIFIED -> 0.0D;
             };
         }
 

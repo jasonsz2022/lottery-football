@@ -1,14 +1,18 @@
 package com.eason.worldcup.service;
 
 import com.eason.worldcup.model.Competition;
+import com.eason.worldcup.model.HistoricalMatch;
 import com.eason.worldcup.model.HistoricalMatchType;
 import com.eason.worldcup.model.MatchSchedule;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TeamStrengthServiceTest {
 
@@ -16,6 +20,38 @@ class TeamStrengthServiceTest {
     private static final double SEED_FACTOR = 1.80D;
 
     private final TeamStrengthService teamStrengthService = new TeamStrengthService(null);
+
+    @Test
+    void shouldBuildGenericOfficialClubModelFromExactSourceCompetitionOnly() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch faCupMatch = new HistoricalMatch();
+        faCupMatch.setMatchDate(LocalDate.of(2025, 1, 10));
+        faCupMatch.setSourceCompetition("英足总杯");
+        faCupMatch.setTournament(Competition.CLUB_OFFICIAL_OTHER.getDisplayName());
+        faCupMatch.setMatchType(HistoricalMatchType.OFFICIAL);
+        faCupMatch.setHomeTeam("阿森纳");
+        faCupMatch.setAwayTeam("曼联");
+        faCupMatch.setHomeScore(2);
+        faCupMatch.setAwayScore(1);
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英足总杯")).thenReturn(List.of(faCupMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(Collections.emptyList());
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule schedule = new MatchSchedule();
+        schedule.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        schedule.setGroupName("英足总杯");
+        schedule.setMatchDate(LocalDate.of(2026, 12, 20));
+        schedule.setHomeTeamCn("阿森纳");
+        schedule.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(schedule);
+
+        assertEquals(1, result.getCorrectionMatchCount());
+    }
 
     @Test
     void shouldUseQatarAs2022Host() {
@@ -111,6 +147,11 @@ class TeamStrengthServiceTest {
                 null));
         assertEquals(0.3D, teamStrengthService.resolveMatchTypeWeight(
                 HistoricalMatchType.CLUB_FRIENDLY,
+                null,
+                null,
+                null));
+        assertEquals(0.0D, teamStrengthService.resolveMatchTypeWeight(
+                HistoricalMatchType.UNCLASSIFIED,
                 null,
                 null,
                 null));

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { classifyAmbiguousClubCompetition, classifyHistoricalMatchType } from './lib/historical-competition-classifier.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputPath = path.join(root, 'src/main/resources/data/historical_matches.csv')
@@ -37,8 +38,9 @@ const DIRECT_COMPETITIONS = new Map([
   ['瑞超', 'SWEDISH_ALLSVENSKAN'],
   ['芬超', 'FINNISH_VEIKKAUSLIIGA'],
   ['韩职', 'K_LEAGUE_1'],
-  ['韩国杯', 'K_LEAGUE_1'],
-  ['韩足总杯', 'K_LEAGUE_1'],
+  ['韩国杯', 'KOREA_FA_CUP'],
+  ['韩国足总杯', 'KOREA_FA_CUP'],
+  ['韩足总杯', 'KOREA_FA_CUP'],
   ['苏足总杯', 'SCOTTISH_FA_CUP'],
   ['苏格兰足总杯', 'SCOTTISH_FA_CUP'],
   ['苏格兰杯', 'SCOTTISH_FA_CUP']
@@ -89,7 +91,7 @@ const INTERNATIONAL_OFFICIAL_LEAGUES = new Set([
 ])
 
 const INTERNATIONAL_FRIENDLY_LEAGUES = new Set(['国际赛'])
-const CLUB_FRIENDLY_LEAGUES = new Set(['俱乐部赛', '杯赛'])
+const CLUB_FRIENDLY_LEAGUES = new Set(['俱乐部友谊赛'])
 const NEUTRAL_COMPETITIONS = new Set([
   'WORLD_CUP',
   'EUROPEAN_CHAMPIONSHIP',
@@ -195,6 +197,10 @@ function competitionFor(sourceCompetition) {
   if (INTERNATIONAL_FRIENDLY_LEAGUES.has(sourceCompetition)) {
     return 'INTERNATIONAL_FRIENDLY'
   }
+  const ambiguousClubCompetition = classifyAmbiguousClubCompetition(sourceCompetition)
+  if (ambiguousClubCompetition) {
+    return ambiguousClubCompetition.competition
+  }
   if (CLUB_FRIENDLY_LEAGUES.has(sourceCompetition)) {
     return 'CLUB_FRIENDLY'
   }
@@ -206,14 +212,11 @@ function isExcludedCompetition(competition, sourceCompetition) {
     || EXCLUDED_SOURCE_COMPETITIONS.has(String(sourceCompetition ?? '').trim().toUpperCase())
 }
 
-function matchTypeFor(competition) {
-  if (competition === 'INTERNATIONAL_FRIENDLY') {
-    return 'INTERNATIONAL_FRIENDLY'
-  }
-  if (competition === 'CLUB_FRIENDLY') {
+function matchTypeFor(competition, sourceCompetition = '') {
+  if (CLUB_FRIENDLY_LEAGUES.has(sourceCompetition)) {
     return 'CLUB_FRIENDLY'
   }
-  return 'OFFICIAL'
+  return classifyHistoricalMatchType(competition, sourceCompetition)
 }
 
 function buildAliasMap(mappingRows) {
@@ -306,7 +309,7 @@ for (let index = 0; index < sourceRows.length; index += 1) {
     home_score: score[1],
     away_score: score[2],
     neutral: NEUTRAL_COMPETITIONS.has(competition) ? 'true' : 'false',
-    match_type: matchTypeFor(competition),
+    match_type: matchTypeFor(competition, sourceCompetition),
     source_competition: sourceCompetition
   })
 }
@@ -379,7 +382,7 @@ if (options.statsOutputPath) {
     .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0], 'zh-CN'))
     .map(([sourceCompetition, count]) => {
       const competition = competitionFor(sourceCompetition)
-      return [sourceCompetition, count, competition, matchTypeFor(competition)]
+      return [sourceCompetition, count, competition, matchTypeFor(competition, sourceCompetition)]
     })
   const statsCsv = [
     ['source_competition', 'match_count', 'competition', 'match_type'],

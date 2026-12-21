@@ -1,11 +1,16 @@
 package com.eason.worldcup.service;
 
 import com.eason.worldcup.model.Competition;
+import com.eason.worldcup.model.HistoricalMatch;
+import com.eason.worldcup.model.HistoricalMatchType;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.model.SportteryOdds;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -13,10 +18,99 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class DataRepositoryTest {
 
     private final DataRepository repository = new DataRepository(null, null, null, null, null, null);
+
+    @Test
+    void shouldLoadSupplementalClubCompetitionSourcesDuringStartup() {
+        ResourceLoader resourceLoader = mock(ResourceLoader.class);
+        when(resourceLoader.getResource(anyString())).thenReturn(
+                new ByteArrayResource("header\\n".getBytes(StandardCharsets.UTF_8)));
+        OpenFootballScheduleUpdater scheduleUpdater = mock(OpenFootballScheduleUpdater.class);
+        EspnScheduleUpdater espnScheduleUpdater = mock(EspnScheduleUpdater.class);
+        ClubCompetitionScheduleUpdater clubCompetitionScheduleUpdater =
+                mock(ClubCompetitionScheduleUpdater.class);
+        HistoricalOddsScheduleLoader historicalOddsScheduleLoader =
+                mock(HistoricalOddsScheduleLoader.class);
+        SportteryMarketSelectionService sportteryMarketSelectionService =
+                mock(SportteryMarketSelectionService.class);
+        DataRepository startupRepository = new DataRepository(
+                resourceLoader,
+                scheduleUpdater,
+                espnScheduleUpdater,
+                clubCompetitionScheduleUpdater,
+                historicalOddsScheduleLoader,
+                sportteryMarketSelectionService);
+        ReflectionTestUtils.setField(startupRepository, "historicalMatchesPath", "classpath:test.csv");
+
+        startupRepository.init();
+
+        verify(clubCompetitionScheduleUpdater).updateSchedules(anyList(), eq(true), isNull());
+    }
+
+    @Test
+    void shouldExcludeUnclassifiedRowsFromClubCompetitionModelSamples() {
+        HistoricalMatch friendly = historicalMatch(
+                Competition.CLUB_FRIENDLY.getDisplayName(),
+                HistoricalMatchType.CLUB_FRIENDLY);
+        HistoricalMatch ambiguousCup = historicalMatch(
+                Competition.CLUB_FRIENDLY.getDisplayName(),
+                HistoricalMatchType.UNCLASSIFIED);
+        ReflectionTestUtils.setField(repository, "clubHistoricalMatches", List.of(friendly, ambiguousCup));
+
+        List<HistoricalMatch> matches = repository.getClubHistoricalMatches(Competition.CLUB_FRIENDLY);
+
+        assertEquals(1, matches.size());
+        assertSame(friendly, matches.get(0));
+    }
+
+    @Test
+    void shouldKeepClubOfficialOtherHistoryScopedToExactSourceCompetition() {
+        HistoricalMatch faCup = historicalMatch(
+                Competition.CLUB_OFFICIAL_OTHER.getDisplayName(),
+                HistoricalMatchType.OFFICIAL);
+        faCup.setSourceCompetition("英足总杯");
+        HistoricalMatch league = historicalMatch(
+                Competition.CLUB_OFFICIAL_OTHER.getDisplayName(),
+                HistoricalMatchType.OFFICIAL);
+        league.setSourceCompetition("英甲");
+        HistoricalMatch unresolved = historicalMatch(
+                Competition.CLUB_OFFICIAL_OTHER.getDisplayName(),
+                HistoricalMatchType.UNCLASSIFIED);
+        unresolved.setSourceCompetition("英足总杯");
+        ReflectionTestUtils.setField(repository, "clubHistoricalMatches", List.of(faCup, league, unresolved));
+
+        List<HistoricalMatch> matches =
+                repository.getClubHistoricalMatches(Competition.CLUB_OFFICIAL_OTHER, "英足总杯");
+
+        assertEquals(1, matches.size());
+        assertSame(faCup, matches.get(0));
+        assertEquals(1, repository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英格兰足总杯 第1轮").size());
+        assertEquals(0, repository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "未知赛事").size());
+        assertEquals(0, repository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, null).size());
+    }
+
+    private HistoricalMatch historicalMatch(String tournament, HistoricalMatchType matchType) {
+        HistoricalMatch match = new HistoricalMatch();
+        match.setTournament(tournament);
+        match.setMatchType(matchType);
+        match.setHomeTeam("测试主队");
+        match.setAwayTeam("测试客队");
+        match.setMatchDate(LocalDate.of(2025, 1, 1));
+        return match;
+    }
 
     @Test
     void shouldMapClubCompetitionProgressIntoScheduleRefreshRange() {
@@ -84,6 +178,49 @@ class DataRepositoryTest {
 
         assertEquals(1, schedules.size());
         assertSame(sportterySchedule, schedules.get(0));
+    }
+
+    @Test
+    void shouldKeepSameDaySameOpponentDoubleHeaderWithDifferentKickoffTimes() {
+        MatchSchedule afternoon = completedSchedule(
+                "FOTMOB-CHAMPIONS_LEAGUE-DOUBLE-001", "测试主队", "测试客队");
+        afternoon.setMatchDate(LocalDate.of(2026, 8, 15));
+        afternoon.setKickoffTime(LocalTime.of(15, 0));
+        afternoon.setHomeScore(1);
+        afternoon.setAwayScore(0);
+        MatchSchedule evening = completedSchedule(
+                "ESPN-CHAMPIONS_LEAGUE-DOUBLE-002", "测试主队", "测试客队");
+        evening.setMatchDate(LocalDate.of(2026, 8, 15));
+        evening.setKickoffTime(LocalTime.of(19, 0));
+        evening.setHomeScore(1);
+        evening.setAwayScore(0);
+
+        List<MatchSchedule> schedules = repository.deduplicateSchedulesByFixture(
+                List.of(afternoon, evening));
+
+        assertEquals(2, schedules.size());
+    }
+
+    @Test
+    void shouldKeepClubOfficialSchedulesWithMissingOrGenericContextSeparate() {
+        MatchSchedule missing = completedSchedule("FUTBOL24-MISSING-001", "测试主队", "测试客队");
+        missing.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        missing.setGroupName("");
+        MatchSchedule named = completedSchedule("FOTMOB-NAMED-001", "测试主队", "测试客队");
+        named.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        named.setGroupName("波兰杯");
+
+        MatchSchedule genericOne = completedSchedule("ESPN-GENERIC-001", "资格赛主队", "资格赛客队");
+        genericOne.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericOne.setGroupName("资格赛第二轮");
+        MatchSchedule genericTwo = completedSchedule("FOTMOB-GENERIC-002", "资格赛主队", "资格赛客队");
+        genericTwo.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericTwo.setGroupName("预选赛第二轮");
+
+        List<MatchSchedule> schedules = repository.deduplicateSchedulesByFixture(
+                List.of(missing, named, genericOne, genericTwo));
+
+        assertEquals(4, schedules.size());
     }
 
     @Test
@@ -248,7 +385,7 @@ class DataRepositoryTest {
     }
 
     @Test
-    void shouldDeduplicateAdjacentDateQualificationAcrossProviders() {
+    void shouldKeepGenericQualificationSeparateFromNamedCompetitionAcrossProviders() {
         MatchSchedule espn = completedSchedule(
                 "ESPN-CLUB_OFFICIAL_OTHER-401896218",
                 "Derry City",
@@ -274,7 +411,7 @@ class DataRepositoryTest {
                 espn,
                 fotMob));
 
-        assertEquals(1, schedules.size());
+        assertEquals(2, schedules.size());
     }
 
     @Test

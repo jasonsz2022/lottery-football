@@ -102,6 +102,7 @@ const CLUB_COMPETITIONS = new Set([
   'SWEDISH_ALLSVENSKAN',
   'FINNISH_VEIKKAUSLIIGA',
   'K_LEAGUE_1',
+  'KOREA_FA_CUP',
   'SCOTTISH_FA_CUP'
 ])
 
@@ -133,6 +134,7 @@ const COMPETITION_NAMES = new Map(Object.entries({
   SWEDISH_ALLSVENSKAN: '瑞超',
   FINNISH_VEIKKAUSLIIGA: '芬超',
   K_LEAGUE_1: '韩职',
+  KOREA_FA_CUP: '韩国足总杯',
   SCOTTISH_FA_CUP: '苏足总杯'
 }))
 
@@ -405,7 +407,7 @@ const FOTMOB_LEAGUE_SOURCES = [
   },
   {
     leagueId: '9551',
-    competition: 'K_LEAGUE_1',
+    competition: 'KOREA_FA_CUP',
     matchType: 'OFFICIAL',
     sourceCompetition: '韩国杯',
     calendarYearSeason: true,
@@ -796,7 +798,7 @@ const AUTHORITATIVE_FOTMOB_LEAGUE_IDS = new Set([
 ])
 
 const SOCCERWAY_KOREA_CUP_SOURCE = {
-  competition: 'K_LEAGUE_1',
+  competition: 'KOREA_FA_CUP',
   matchType: 'OFFICIAL',
   sourceCompetition: '韩国杯',
   firstSeasonStartYear: 2014
@@ -1770,10 +1772,17 @@ function buildMappings(mappingRows, allowedCompetitions) {
 function mappedNameEntry(sourceName, mappings, competition) {
   const competitionMappings = mappings.byCompetition.get(competition)
   const competitionSources = mappings.byCompetitionSources.get(competition)
+  const sharedKLeagueMappings = competition === 'KOREA_FA_CUP'
+    ? mappings.byCompetition.get('K_LEAGUE_1')
+    : null
+  const sharedKLeagueSources = competition === 'KOREA_FA_CUP'
+    ? mappings.byCompetitionSources.get('K_LEAGUE_1')
+    : null
   let selected = null
   for (const key of nameKeys(sourceName)) {
     for (const [standardName, source, scopePriority] of [
-      [competitionMappings?.get(key), competitionSources?.get(key), 1],
+      [competitionMappings?.get(key), competitionSources?.get(key), 2],
+      [sharedKLeagueMappings?.get(key), sharedKLeagueSources?.get(key), 1],
       [mappings.global.get(key), mappings.globalSources.get(key), 0]
     ]) {
       if (!standardName) {
@@ -3801,14 +3810,23 @@ const replacedRows = originalRows.filter(row => (
   && row.match_date <= options.sourceMaxDate
 ))
 const replacedRowSet = new Set(replacedRows)
-const retainedSourceRows = options.updateExistingRegulationScoresOnly
+const retainedSourceRows = (options.updateExistingRegulationScoresOnly
   ? originalRows.map(row => ({ ...row }))
   : originalRows.filter(row => (
     row.match_date >= options.minDate
     && row.match_date <= options.maxDate
     && !EXCLUDED_HISTORICAL_MATCH_IDS.has(row.match_id)
     && !replacedRowSet.has(row)
-  ))
+  ))).map(row => {
+    if (options.updateExistingRegulationScoresOnly) {
+      return row
+    }
+    const normalizedSourceCompetition = SOURCE_COMPETITION_ALIASES.get(row.source_competition)
+      ?? row.source_competition
+    return row.competition === 'K_LEAGUE_1' && normalizedSourceCompetition === '韩国杯'
+      ? { ...row, competition: 'KOREA_FA_CUP' }
+      : row
+  })
 const retainedHistory = options.updateExistingRegulationScoresOnly
   ? {
       rows: retainedSourceRows,

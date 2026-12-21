@@ -2,13 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractMatchSuggestions, classifySearchResult, SAMPLE } from '../audit-fotmob-search-suggest.mjs';
 
-test('sample is bounded to the six approved manifest event IDs and candidate league hypotheses', () => {
+test('sample is bounded to the six approved manifest event IDs', () => {
   assert.deepEqual(SAMPLE.map(item => item.matchId), [
     '1861033', '1861034', '1870064', '3214142', '3214144', '5078166'
   ]);
-  assert.deepEqual(SAMPLE.map(item => item.candidateLeagueId), ['172', '172', '9422', '172', '172', '9422']);
   assert.equal(SAMPLE.length, 6);
-  assert.ok(SAMPLE.every(item => item.term && item.matchDate && item.homeTeam && item.awayTeam && item.score));
 });
 
 test('extracts only matchSuggest option payloads', () => {
@@ -37,7 +35,7 @@ test('one exact match with expected league ID is recognized', () => {
   );
 });
 
-test('missing league ID, unexpected league ID, duplicate IDs, and contradictory hypotheses are quarantined', () => {
+test('missing league ID, unexpected league ID, and duplicate exact IDs are quarantined', () => {
   assert.equal(
     classifySearchResult([{ id: '123' }], '123').status,
     'EXACT_ID_FOUND_WITHOUT_LEAGUE_ID_UNKNOWN'

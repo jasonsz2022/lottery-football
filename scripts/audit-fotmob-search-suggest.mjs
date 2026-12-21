@@ -1,29 +1,29 @@
 #!/usr/bin/env node
 /**
  * Bounded, read-only FotMob public search-suggest provenance probe.
- * Queries exactly six preselected fixtures. It never writes repository data,
- * historical data, databases, caches, or model/runtime state.
- *
- * Candidate facts are a frozen six-row snapshot from the reviewed PR #41
- * attribution ledger. Keeping this probe self-contained lets the workflow
- * live on the default branch without depending on PR #41 being merged.
+ * Queries exactly six preselected fixtures. It never writes repository data
+ * and never changes the historical manifest or any model/runtime state.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseCsv } from './audit-fotmob-playoff-event-provenance.mjs';
 
+const MANIFEST = 'reports/playoffs_1_2_historical_attribution_candidates_20261220.csv';
 const OUTPUT_DIR = process.env.OUTPUT_DIR || 'fotmob-search-audit-output';
 const PAUSE_MS = Number(process.env.FOTMOB_SEARCH_PAUSE_MS || 2000);
 const TIMEOUT_MS = 15000;
 const EXPECTED_LEAGUES = new Set(['172', '9422']);
 
+// Search terms are fixed and bounded; candidate IDs and expected facts are
+// always reloaded from the committed manifest and joined by exact match_id.
 export const SAMPLE = Object.freeze([
-  { matchId: '1861033', term: 'Örgryte Assyriska FF', matchDate: '2014-11-07', homeTeam: '厄格里特', awayTeam: 'Assyriska FF', score: '1-1', candidateLeagueId: '172' },
-  { matchId: '1861034', term: 'Hammarby TFF Öster', matchDate: '2014-11-07', homeTeam: 'Hammarby TFF', awayTeam: '厄斯特什', score: '3-0', candidateLeagueId: '172' },
-  { matchId: '1870064', term: 'Gwangju FC Gyeongnam FC', matchDate: '2014-12-03', homeTeam: '光州FC', awayTeam: '庆南FC', score: '3-1', candidateLeagueId: '9422' },
-  { matchId: '3214142', term: 'Landskrona BoIS Öster', matchDate: '2019-11-08', homeTeam: 'Landskrona BoIS', awayTeam: '厄斯特什', score: '1-1', candidateLeagueId: '172' },
-  { matchId: '3214144', term: 'Umeå FC IK Frej', matchDate: '2019-11-08', homeTeam: 'Umeå', awayTeam: 'Hammarby TFF', score: '1-1', candidateLeagueId: '172' },
-  { matchId: '5078166', term: 'Jeju SK Suwon Samsung Bluewings', matchDate: '2025-12-07', homeTeam: '济州SK', awayTeam: '水原三星', score: '2-0', candidateLeagueId: '9422' }
+  { matchId: '1861033', term: 'Örgryte Assyriska FF' },
+  { matchId: '1861034', term: 'Hammarby TFF Öster' },
+  { matchId: '1870064', term: 'Gwangju FC Gyeongnam FC' },
+  { matchId: '3214142', term: 'Landskrona BoIS Öster' },
+  { matchId: '3214144', term: 'Umeå FC IK Frej' },
+  { matchId: '5078166', term: 'Jeju SK Suwon Samsung Bluewings' }
 ]);
 
 if (!Number.isInteger(PAUSE_MS) || PAUSE_MS < 2000 || PAUSE_MS > 30000) {
@@ -94,11 +94,15 @@ async function fetchSuggestion(term) {
 }
 
 async function main() {
+  const rows = parseCsv(await fs.readFile(MANIFEST, 'utf8'));
+  const byId = new Map(rows.map(row => [String(row.match_id || '').replace(/^FOTMOB-/, ''), row]));
   const results = [];
   const requests = [];
 
   for (let index = 0; index < SAMPLE.length; index += 1) {
     const sample = SAMPLE[index];
+    const row = byId.get(sample.matchId);
+    if (!row) throw new Error('Sample match ID missing from committed manifest: ' + sample.matchId);
     if (index > 0) await sleep(PAUSE_MS);
     const response = await fetchSuggestion(sample.term);
     requests.push({
@@ -113,16 +117,16 @@ async function main() {
     });
     const matches = response.status === 'SUCCESS' ? extractMatchSuggestions(response.payload) : [];
     const classified = response.status === 'SUCCESS'
-      ? classifySearchResult(matches, sample.matchId, sample.candidateLeagueId)
+      ? classifySearchResult(matches, sample.matchId, row.candidate_fotmob_league_id)
       : { status: 'UNVERIFIED_SEARCH_REQUEST_FAILED', exactCount: 0, leagueId: null };
     const exact = matches.filter(item => String(item.id) === sample.matchId);
     results.push({
-      match_id: 'FOTMOB-' + sample.matchId,
-      manifest_date: sample.matchDate,
-      home_team: sample.homeTeam,
-      away_team: sample.awayTeam,
-      score: sample.score,
-      candidate_league_id: sample.candidateLeagueId,
+      match_id: row.match_id,
+      manifest_date: row.match_date,
+      home_team: row.home_team,
+      away_team: row.away_team,
+      score: row.home_score + '-' + row.away_score,
+      candidate_league_id: row.candidate_fotmob_league_id,
       search_term: sample.term,
       request_status: response.status,
       http_status: response.http_status,
@@ -131,7 +135,7 @@ async function main() {
       verification_status: classified.status,
       exact_payloads: exact
     });
-    console.log('FOTMOB-' + sample.matchId + ': ' + classified.status
+    console.log(row.match_id + ': ' + classified.status
       + (classified.leagueId ? ' leagueId=' + classified.leagueId : ''));
   }
 
@@ -141,7 +145,7 @@ async function main() {
     generated_at: new Date().toISOString(),
     source_endpoint: 'https://apigw.fotmob.com/searchapi/suggest',
     method: 'GET',
-    sample_source: 'Frozen six-row snapshot from PR #41 attribution ledger; no runtime dependency on PR #41 files',
+    manifest: MANIFEST,
     sample_limit: SAMPLE.length,
     requests_made: requests.length,
     pause_ms: PAUSE_MS,
@@ -149,7 +153,7 @@ async function main() {
     verification_counts: counts,
     results,
     requests,
-    safety_note: 'Read-only public search lookup. Exact match ID plus returned leagueId is required. Missing search hits are UNKNOWN, not proof of absence or a different league. No manifest, historical data, database, cache, or deployed service is modified.'
+    safety_note: 'Read-only public search lookup. Exact match ID plus returned leagueId is the required association. Missing search hits are UNKNOWN, not proof of absence or a different league. No manifest, historical data, database, cache, or deployed service is modified.'
   };
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
   await fs.writeFile(path.join(OUTPUT_DIR, 'fotmob-search-suggest-sample-audit.json'),

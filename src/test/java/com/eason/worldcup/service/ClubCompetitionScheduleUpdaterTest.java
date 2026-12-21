@@ -15,7 +15,9 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,6 +101,125 @@ class ClubCompetitionScheduleUpdaterTest {
                 "186".equals(source.leagueId())
                         && source.competition() == Competition.CLUB_OFFICIAL_OTHER
                         && "葡萄牙杯".equals(source.sourceCompetition())));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepAllEspnClubOfficialSourcesNamespacedByUniqueLeagueSlug() {
+        List<Object> baseSources = (List<Object>) ReflectionTestUtils.getField(
+                ClubCompetitionScheduleUpdater.class, "BASE_ESPN_SOURCES");
+        List<Object> supplementalSources = (List<Object>) ReflectionTestUtils.getField(
+                ClubCompetitionScheduleUpdater.class, "SUPPLEMENTAL_ESPN_SOURCES");
+
+        assertNotNull(baseSources);
+        assertNotNull(supplementalSources);
+        List<Object> allSources = new ArrayList<>(baseSources);
+        allSources.addAll(supplementalSources);
+
+        Set<String> allSlugs = new java.util.HashSet<>();
+        int clubOfficialCount = 0;
+        for (Object source : allSources) {
+            Competition competition = (Competition) ReflectionTestUtils.getField(source, "competition");
+            String leagueSlug = (String) ReflectionTestUtils.getField(source, "leagueSlug");
+            String sourceCompetition = (String) ReflectionTestUtils.getField(source, "sourceCompetition");
+
+            assertNotNull(leagueSlug);
+            assertFalse(leagueSlug.isBlank());
+            assertTrue(allSlugs.add(leagueSlug), "Duplicate ESPN league slug: " + leagueSlug);
+
+            if (competition == Competition.CLUB_OFFICIAL_OTHER) {
+                clubOfficialCount++;
+                String groupName = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                        competition, sourceCompetition, "2026", leagueSlug);
+                assertTrue(groupName.startsWith("[ESPN:" + leagueSlug + "] "),
+                        "Missing provider-qualified source identity for " + leagueSlug);
+                String fallbackGroupName = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                        competition, "", "2026", leagueSlug);
+                assertTrue(fallbackGroupName.startsWith("[ESPN:" + leagueSlug + "] "),
+                        "Stage fallback lost provider identity for " + leagueSlug);
+            }
+        }
+
+        assertEquals(23, clubOfficialCount);
+        assertEquals(56, allSlugs.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldAuditFotMobAndFutbol24CompetitionSourceLabelCollisions() {
+        List<ClubCompetitionScheduleUpdater.FotMobLeagueSource> fotMobSources =
+                (List<ClubCompetitionScheduleUpdater.FotMobLeagueSource>)
+                        ReflectionTestUtils.getField(
+                                ClubCompetitionScheduleUpdater.class,
+                                "FOTMOB_SOURCES");
+        List<ClubCompetitionScheduleUpdater.Futbol24LeagueSource> futbol24Sources =
+                (List<ClubCompetitionScheduleUpdater.Futbol24LeagueSource>)
+                        ReflectionTestUtils.getField(
+                                ClubCompetitionScheduleUpdater.class,
+                                "FUTBOL24_SOURCES");
+
+        assertNotNull(fotMobSources);
+        assertNotNull(futbol24Sources);
+
+        Map<String, Set<String>> fotMobDuplicateLabels = fotMobSources.stream()
+                .collect(Collectors.groupingBy(
+                        ClubCompetitionScheduleUpdater.FotMobLeagueSource::sourceCompetition,
+                        Collectors.mapping(
+                                ClubCompetitionScheduleUpdater.FotMobLeagueSource::leagueId,
+                                Collectors.toSet())))
+                .entrySet().stream()
+                .filter(entry -> entry.getValue().size() > 1)
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        Map<String, Set<String>> futbol24DuplicateLabels = futbol24Sources.stream()
+                .collect(Collectors.groupingBy(
+                        ClubCompetitionScheduleUpdater.Futbol24LeagueSource::sourceCompetition,
+                        Collectors.mapping(
+                                ClubCompetitionScheduleUpdater.Futbol24LeagueSource::leagueId,
+                                Collectors.toSet())))
+                .entrySet().stream()
+                .filter(entry -> entry.getValue().size() > 1)
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
+        assertEquals(Map.of("Play-offs 1/2", Set.of("172", "9422")), fotMobDuplicateLabels);
+        assertEquals(Map.of(), futbol24DuplicateLabels);
+
+        Map<String, ClubCompetitionScheduleUpdater.FotMobLeagueSource> fotMobByLabel =
+                fotMobSources.stream().collect(Collectors.toMap(
+                        ClubCompetitionScheduleUpdater.FotMobLeagueSource::sourceCompetition,
+                        source -> source,
+                        (first, ignored) -> first));
+        Map<String, String> sharedProviderLabels = futbol24Sources.stream()
+                .filter(source -> fotMobByLabel.containsKey(source.sourceCompetition()))
+                .collect(Collectors.toMap(
+                        ClubCompetitionScheduleUpdater.Futbol24LeagueSource::sourceCompetition,
+                        source -> fotMobByLabel.get(source.sourceCompetition()).leagueId()
+                                + "/" + source.leagueId()));
+
+        assertEquals(Map.of(
+                "葡超杯", "188/338",
+                "芬超", "51/322",
+                "奥地利杯", "278/17",
+                "苏足总杯", "137/520",
+                "塞杯", "183/534",
+                "卢森杯", "9527/868",
+                "法罗杯", "9523/291"), sharedProviderLabels);
+
+        Map<String, String> sameNumericIdsAcrossProviders = futbol24Sources.stream()
+                .filter(futbol24 -> fotMobSources.stream()
+                        .anyMatch(fotMob -> fotMob.leagueId().equals(futbol24.leagueId())))
+                .collect(Collectors.toMap(
+                        ClubCompetitionScheduleUpdater.Futbol24LeagueSource::leagueId,
+                        futbol24 -> fotMobSources.stream()
+                                .filter(fotMob -> fotMob.leagueId().equals(futbol24.leagueId()))
+                                .findFirst()
+                                .orElseThrow()
+                                .sourceCompetition() + "/" + futbol24.sourceCompetition()));
+
+        assertEquals(Map.of(
+                "48", "英冠/罗甲",
+                "51", "芬超/苏超",
+                "133", "英联赛杯/土超",
+                "525", "亚冠精英/阿塞杯"), sameNumericIdsAcrossProviders);
     }
 
     @Test
@@ -391,11 +512,13 @@ class ClubCompetitionScheduleUpdaterTest {
                 "Caernarfon",
                 "FC Levadia Tallinn");
         espnLevadia.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        espnLevadia.setGroupName("欧协联");
         MatchSchedule fotMobLevadia = completedSchedule(
                 "FOTMOB-CLUB_OFFICIAL_OTHER-5786616",
                 "Caernarfon",
                 "FCI Levadia");
         fotMobLevadia.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        fotMobLevadia.setGroupName("欧协联");
 
         List<MatchSchedule> levadiaSchedules = updater.deduplicateSchedulesByFixture(
                 List.of(espnLevadia, fotMobLevadia));
@@ -421,6 +544,25 @@ class ClubCompetitionScheduleUpdaterTest {
 
         assertEquals(1, hamKamSchedules.size());
         assertEquals("汉坎", hamKamSchedules.get(0).getAwayTeamCn());
+    }
+
+    @Test
+    void shouldKeepUnlabelledOfficialCompetitionsSeparatedAcrossProviders() {
+        MatchSchedule first = completedSchedule(
+                "ESPN-CLUB_OFFICIAL_OTHER-10001",
+                "测试主队",
+                "测试客队");
+        first.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        MatchSchedule second = completedSchedule(
+                "FOTMOB-CLUB_OFFICIAL_OTHER-20002",
+                "测试主队",
+                "测试客队");
+        second.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+
+        List<MatchSchedule> schedules = updater.deduplicateSchedulesByFixture(
+                List.of(first, second));
+
+        assertEquals(2, schedules.size());
     }
 
     @Test
@@ -601,7 +743,32 @@ class ClubCompetitionScheduleUpdaterTest {
     }
 
     @Test
-    void shouldDeduplicateAdjacentDateQualificationAcrossProviders() {
+    void shouldKeepSameDaySameOpponentDoubleHeaderWithDifferentKickoffTimes() {
+        MatchSchedule afternoon = completedSchedule(
+                "FOTMOB-FINNISH_VEIKKAUSLIIGA-DOUBLE-001", "测试主队", "测试客队");
+        afternoon.setCompetition(Competition.FINNISH_VEIKKAUSLIIGA);
+        afternoon.setGroupName("芬超");
+        afternoon.setMatchDate(LocalDate.of(2026, 8, 15));
+        afternoon.setKickoffTime(LocalTime.of(15, 0));
+        afternoon.setHomeScore(1);
+        afternoon.setAwayScore(0);
+        MatchSchedule evening = completedSchedule(
+                "FUTBOL24-FINNISH_VEIKKAUSLIIGA-DOUBLE-002", "测试主队", "测试客队");
+        evening.setCompetition(Competition.FINNISH_VEIKKAUSLIIGA);
+        evening.setGroupName("芬超");
+        evening.setMatchDate(LocalDate.of(2026, 8, 15));
+        evening.setKickoffTime(LocalTime.of(19, 0));
+        evening.setHomeScore(1);
+        evening.setAwayScore(0);
+
+        List<MatchSchedule> schedules = updater.deduplicateSchedulesByFixture(
+                List.of(afternoon, evening));
+
+        assertEquals(2, schedules.size());
+    }
+
+    @Test
+    void shouldKeepGenericQualificationSeparateFromNamedCompetitionAcrossProviders() {
         MatchSchedule espn = completedSchedule(
                 "ESPN-CLUB_OFFICIAL_OTHER-401896218",
                 "Derry City",
@@ -627,7 +794,32 @@ class ClubCompetitionScheduleUpdaterTest {
                 espn,
                 fotMob));
 
-        assertEquals(1, schedules.size());
+        assertEquals(2, schedules.size());
+    }
+
+    @Test
+    void shouldKeepMissingAndGenericOfficialContextsSeparate() {
+        MatchSchedule missing = completedSchedule(
+                "FUTBOL24-CLUB_OFFICIAL_OTHER-MISSING-001", "测试队甲", "测试队乙");
+        missing.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        missing.setGroupName("");
+        MatchSchedule named = completedSchedule(
+                "FOTMOB-CLUB_OFFICIAL_OTHER-NAMED-001", "测试队甲", "测试队乙");
+        named.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        named.setGroupName("波兰杯");
+        MatchSchedule genericOne = completedSchedule(
+                "ESPN-CLUB_OFFICIAL_OTHER-GENERIC-001", "测试队丙", "测试队丁");
+        genericOne.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericOne.setGroupName("资格赛第二轮");
+        MatchSchedule genericTwo = completedSchedule(
+                "FOTMOB-CLUB_OFFICIAL_OTHER-GENERIC-002", "测试队丙", "测试队丁");
+        genericTwo.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        genericTwo.setGroupName("预选赛第二轮");
+
+        List<MatchSchedule> schedules = updater.deduplicateSchedulesByFixture(
+                List.of(missing, named, genericOne, genericTwo));
+
+        assertEquals(4, schedules.size());
     }
 
     @Test
@@ -1883,7 +2075,7 @@ class ClubCompetitionScheduleUpdaterTest {
                         && !source.calendarYearSeason()));
         assertTrue(sources.stream().anyMatch(source ->
                 "9551".equals(source.leagueId())
-                        && source.competition() == Competition.K_LEAGUE_1
+                        && source.competition() == Competition.KOREA_FA_CUP
                         && "韩国杯".equals(source.sourceCompetition())
                         && source.calendarYearSeason()));
         assertEquals("2014", sources.stream()
@@ -2001,6 +2193,39 @@ class ClubCompetitionScheduleUpdaterTest {
                         && "171".equals(source.leagueId())
                         && "瑞典杯".equals(source.sourceCompetition())
                         && !source.calendarYearSeason()));
+    }
+
+    @Test
+    void shouldKeepFotMobPlayOffFeedsSeparateWhenDisplayLabelsCollide() {
+        ClubCompetitionScheduleUpdater.FotMobLeagueSource sweden =
+                new ClubCompetitionScheduleUpdater.FotMobLeagueSource(
+                        Competition.CLUB_OFFICIAL_OTHER, "172", "Play-offs 1/2", true);
+        ClubCompetitionScheduleUpdater.FotMobLeagueSource korea =
+                new ClubCompetitionScheduleUpdater.FotMobLeagueSource(
+                        Competition.CLUB_OFFICIAL_OTHER, "9422", "Play-offs 1/2", true);
+
+        String swedenGroup = ClubCompetitionScheduleUpdater.resolveFotMobGroupName(sweden, "");
+        String koreaGroup = ClubCompetitionScheduleUpdater.resolveFotMobGroupName(korea, "");
+
+        assertTrue(swedenGroup.contains("Play-offs 1/2"));
+        assertTrue(koreaGroup.contains("Play-offs 1/2"));
+        assertTrue(swedenGroup.startsWith("[FotMob:172]"));
+        assertTrue(koreaGroup.startsWith("[FotMob:9422]"));
+        assertFalse(CompetitionSourceIdentity.canonicalKey(swedenGroup)
+                .equals(CompetitionSourceIdentity.canonicalKey(koreaGroup)));
+    }
+
+    @Test
+    void shouldKeepUnlabelledEspnClubCompetitionsSeparatedByLeagueSlug() {
+        String conferenceLeague = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                Competition.CLUB_OFFICIAL_OTHER, "", "2026", "uefa.europa.conf");
+        String conferenceLeagueQualification = ClubCompetitionScheduleUpdater.resolveEspnGroupName(
+                Competition.CLUB_OFFICIAL_OTHER, "", "2026", "uefa.europa.conf_qual");
+
+        assertTrue(conferenceLeague.contains("[ESPN:uefa.europa.conf]"));
+        assertTrue(conferenceLeagueQualification.contains("[ESPN:uefa.europa.conf_qual]"));
+        assertFalse(CompetitionSourceIdentity.canonicalKey(conferenceLeague)
+                .equals(CompetitionSourceIdentity.canonicalKey(conferenceLeagueQualification)));
     }
 
     @Test

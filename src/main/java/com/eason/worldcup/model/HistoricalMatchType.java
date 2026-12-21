@@ -6,7 +6,8 @@ public enum HistoricalMatchType {
 
     OFFICIAL("正式比赛", 1.0D),
     INTERNATIONAL_FRIENDLY("国家队国际窗口友谊赛", 0.5D),
-    CLUB_FRIENDLY("俱乐部正常阵容友谊赛", 0.3D);
+    CLUB_FRIENDLY("俱乐部正常阵容友谊赛", 0.3D),
+    UNCLASSIFIED("赛事性质待核验", 0.0D);
 
     private final String displayName;
 
@@ -30,6 +31,18 @@ public enum HistoricalMatchType {
             return OFFICIAL;
         }
         return HistoricalMatchType.valueOf(value.trim().toUpperCase(Locale.ROOT).replace('-', '_'));
+    }
+
+    public static HistoricalMatchType fromCode(String value, String sourceCompetition) {
+        String normalizedSourceCompetition = sourceCompetition == null ? "" : sourceCompetition.trim();
+        if (normalizedSourceCompetition.equals("杯赛")
+                || normalizedSourceCompetition.equals("俱乐部赛")
+                || normalizedSourceCompetition.equals("俱乐部杯")
+                || normalizedSourceCompetition.equals("公开赛杯")
+                || normalizedSourceCompetition.equals("联赛杯")) {
+            return UNCLASSIFIED;
+        }
+        return fromCode(value);
     }
 
     public static HistoricalMatchType fromCompetition(Competition competition) {

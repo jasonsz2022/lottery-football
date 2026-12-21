@@ -22,6 +22,8 @@ public final class ClubTeamNameTranslator {
 
     private static final String TEAM_NAME_MAPPINGS_RESOURCE = "data/team_name_mappings.csv";
 
+    private static final String VERIFIED_TEAM_NAME_ALIASES_RESOURCE = "data/verified_team_name_aliases.csv";
+
     private static final Map<String, Integer> SOURCE_PRIORITIES = Map.of(
             "HISTORICAL_MATCHES", 1,
             "HISTORICAL_ODDS", 2,
@@ -71,6 +73,16 @@ public final class ClubTeamNameTranslator {
         if (competition != null) {
             NameMappings competitionMappings = MAPPINGS.byCompetition().get(competition);
             competitionMapping = lookup(competitionMappings, teamName);
+            if (competitionMapping == null && hasAmbiguousClubTokenMapping(competitionMappings, teamName)) {
+                return null;
+            }
+            if (competitionMapping == null && competition == Competition.KOREA_FA_CUP) {
+                NameMappings koreanLeagueMappings = MAPPINGS.byCompetition().get(Competition.K_LEAGUE_1);
+                competitionMapping = lookup(koreanLeagueMappings, teamName);
+                if (competitionMapping == null && hasAmbiguousClubTokenMapping(koreanLeagueMappings, teamName)) {
+                    return null;
+                }
+            }
         }
         MappingValue globalMapping = lookup(MAPPINGS.global(), teamName);
         if (competitionMapping == null) {
@@ -82,6 +94,11 @@ public final class ClubTeamNameTranslator {
         return globalMapping.standardName();
     }
 
+    private static boolean hasAmbiguousClubTokenMapping(NameMappings mappings, String teamName) {
+        return mappings != null
+                && mappings.ambiguousWithoutClubTokens().contains(canonicalClubName(teamName));
+    }
+
     private static MappingValue lookup(NameMappings mappings, String teamName) {
         if (mappings == null) {
             return null;
@@ -90,7 +107,11 @@ public final class ClubTeamNameTranslator {
         if (exactMatch != null) {
             return exactMatch;
         }
-        return mappings.withoutClubTokens().get(canonicalClubName(teamName));
+        String clubKey = canonicalClubName(teamName);
+        if (mappings.ambiguousWithoutClubTokens().contains(clubKey)) {
+            return null;
+        }
+        return mappings.withoutClubTokens().get(clubKey);
     }
 
     private static MappingData loadMappings() {
@@ -147,6 +168,8 @@ public final class ClubTeamNameTranslator {
             throw new IllegalStateException("读取球队名映射失败：" + TEAM_NAME_MAPPINGS_RESOURCE, ex);
         }
 
+        loadVerifiedAliases(global);
+
         Map<Competition, NameMappings> immutableByCompetition = new EnumMap<>(Competition.class);
         for (Map.Entry<Competition, MutableNameMappings> entry : byCompetition.entrySet()) {
             immutableByCompetition.put(entry.getKey(), entry.getValue().toImmutable());
@@ -154,6 +177,46 @@ public final class ClubTeamNameTranslator {
         return new MappingData(
                 Collections.unmodifiableMap(immutableByCompetition),
                 global.toImmutable());
+    }
+
+    private static void loadVerifiedAliases(MutableNameMappings global) {
+        InputStream inputStream = ClubTeamNameTranslator.class.getClassLoader()
+                .getResourceAsStream(VERIFIED_TEAM_NAME_ALIASES_RESOURCE);
+        if (inputStream == null) {
+            throw new IllegalStateException("找不到已核验球队别名：" + VERIFIED_TEAM_NAME_ALIASES_RESOURCE);
+        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+            String headerLine = reader.readLine();
+            if (headerLine == null) {
+                throw new IllegalStateException("已核验球队别名为空：" + VERIFIED_TEAM_NAME_ALIASES_RESOURCE);
+            }
+            List<String> headers = CsvUtils.parseLine(headerLine);
+            Map<String, Integer> headerIndexes = new LinkedHashMap<>();
+            for (int index = 0; index < headers.size(); index++) {
+                headerIndexes.put(headers.get(index), index);
+            }
+            int standardNameColumn = requiredColumn(headerIndexes, "standard_team_name");
+            int aliasNameColumn = requiredColumn(headerIndexes, "alias_team_name");
+            int sourceColumn = requiredColumn(headerIndexes, "source");
+            String line;
+            int lineNumber = 1;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                if (line.isBlank() || line.startsWith("#")) {
+                    continue;
+                }
+                List<String> row = CsvUtils.parseLine(line);
+                String standardName = CsvUtils.get(row, standardNameColumn).trim();
+                String aliasName = CsvUtils.get(row, aliasNameColumn).trim();
+                String source = CsvUtils.get(row, sourceColumn).trim();
+                if (standardName.isBlank() || aliasName.isBlank()) {
+                    throw new IllegalStateException("已核验球队别名存在空名称，第 " + lineNumber + " 行");
+                }
+                register(global, aliasName, standardName, source, lineNumber);
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("读取已核验球队别名失败：" + VERIFIED_TEAM_NAME_ALIASES_RESOURCE, ex);
+        }
     }
 
     private static int requiredColumn(Map<String, Integer> headerIndexes, String columnName) {
@@ -188,6 +251,10 @@ public final class ClubTeamNameTranslator {
             MappingValue clubCurrent = mappings.withoutClubTokens.get(clubKey);
             if (clubCurrent == null || candidate.priority() > clubCurrent.priority()) {
                 mappings.withoutClubTokens.put(clubKey, candidate);
+                mappings.ambiguousWithoutClubTokens.remove(clubKey);
+            } else if (candidate.priority() == clubCurrent.priority()
+                    && !candidate.standardName().equals(clubCurrent.standardName())) {
+                mappings.ambiguousWithoutClubTokens.add(clubKey);
             }
         }
     }
@@ -217,7 +284,8 @@ public final class ClubTeamNameTranslator {
 
     private record NameMappings(
             Map<String, MappingValue> exact,
-            Map<String, MappingValue> withoutClubTokens) {
+            Map<String, MappingValue> withoutClubTokens,
+            Set<String> ambiguousWithoutClubTokens) {
 
     }
 
@@ -231,10 +299,13 @@ public final class ClubTeamNameTranslator {
 
         private final Map<String, MappingValue> withoutClubTokens = new HashMap<>();
 
+        private final Set<String> ambiguousWithoutClubTokens = new HashSet<>();
+
         private NameMappings toImmutable() {
             return new NameMappings(
                     Collections.unmodifiableMap(new HashMap<>(exact)),
-                    Collections.unmodifiableMap(new HashMap<>(withoutClubTokens)));
+                    Collections.unmodifiableMap(new HashMap<>(withoutClubTokens)),
+                    Collections.unmodifiableSet(new HashSet<>(ambiguousWithoutClubTokens)));
         }
 
     }

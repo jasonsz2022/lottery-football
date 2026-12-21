@@ -329,7 +329,7 @@ public class ClubCompetitionScheduleUpdater {
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "9422", "Play-offs 1/2", true),
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "525", "亚冠精英", false, 2023),
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "9116", "韩挑战联", true),
-            new FotMobLeagueSource(Competition.K_LEAGUE_1, "9551", "韩国杯", true),
+            new FotMobLeagueSource(Competition.KOREA_FA_CUP, "9551", "韩国杯", true),
             new FotMobLeagueSource(Competition.CLUB_OFFICIAL_OTHER, "262", "阿塞超", false),
             new FotMobLeagueSource(Competition.K_LEAGUE_1, "9080", "韩职", true),
             new FotMobLeagueSource(Competition.SWEDISH_ALLSVENSKAN, "67", "瑞超", true),
@@ -815,6 +815,18 @@ public class ClubCompetitionScheduleUpdater {
         }
     }
 
+    static String resolveFotMobGroupName(FotMobLeagueSource source, String round) {
+        String groupName = source.sourceCompetition();
+        if ("172".equals(source.leagueId()) || "9422".equals(source.leagueId())) {
+            // Prefix the provider identity so round-suffix normalization cannot erase it.
+            // Historical rows lack the provider league ID and must remain unmatched.
+            groupName = "[FotMob:" + source.leagueId() + "] " + groupName;
+        }
+        return round == null || round.isBlank()
+                ? groupName
+                : groupName + " 第" + round + "轮";
+    }
+
     MatchSchedule parseFotMobLeagueMatch(JsonNode match, FotMobLeagueSource source, ZoneId zoneId) {
         return parseFotMobLeagueMatch(match, source, zoneId, null);
     }
@@ -877,7 +889,7 @@ public class ClubCompetitionScheduleUpdater {
                 awayTeam));
         schedule.setMatchDate(matchDateTime.toLocalDate());
         schedule.setKickoffTime(matchDateTime.toLocalTime().withSecond(0).withNano(0));
-        schedule.setGroupName(round.isBlank() ? source.sourceCompetition() : source.sourceCompetition() + " 第" + round + "轮");
+        schedule.setGroupName(resolveFotMobGroupName(source, round));
         schedule.setHomeTeamCn(ClubTeamNameTranslator.translate(competition, homeTeam));
         schedule.setAwayTeamCn(ClubTeamNameTranslator.translate(competition, awayTeam));
         schedule.setHomeTeamEn(homeTeam);
@@ -1012,17 +1024,7 @@ public class ClubCompetitionScheduleUpdater {
     }
 
     private static String canonicalSourceCompetitionName(String groupName) {
-        String normalized = groupName == null ? "" : groupName.trim();
-        String withoutRound = normalized
-                .replaceFirst("(?i)\\s*第?\\s*(?:\\d+|FINAL|决赛).*$", "")
-                .trim();
-        return switch (withoutRound) {
-            case "英格兰足总杯" -> "英足总杯";
-            case "英格兰联赛杯" -> "英联赛杯";
-            case "英格兰社区盾", "社区盾杯" -> "英社区盾";
-            case "法国超级杯" -> "法超杯";
-            default -> withoutRound;
-        };
+        return CompetitionSourceIdentity.canonicalKey(groupName);
     }
 
     private List<MatchSchedule> filterSchedulesByDate(
@@ -1060,7 +1062,8 @@ public class ClubCompetitionScheduleUpdater {
                         event,
                         source.competition(),
                         zoneId,
-                        source.sourceCompetition());
+                        source.sourceCompetition(),
+                        source.leagueSlug());
                 if (schedule != null) {
                     result.add(schedule);
                 }
@@ -1076,8 +1079,25 @@ public class ClubCompetitionScheduleUpdater {
         }
     }
 
+    static String resolveEspnGroupName(
+            Competition competition,
+            String sourceCompetition,
+            String stageName,
+            String leagueSlug) {
+        String groupName = sourceCompetition == null || sourceCompetition.isBlank()
+                ? stageName
+                : (stageName.isBlank() ? sourceCompetition : sourceCompetition + " " + stageName);
+        if (competition == Competition.CLUB_OFFICIAL_OTHER
+                && leagueSlug != null
+                && !leagueSlug.isBlank()) {
+            // ESPN's league slug is the stable source identity. Historical labels do not carry it.
+            groupName = "[ESPN:" + leagueSlug + "] " + groupName;
+        }
+        return groupName;
+    }
+
     MatchSchedule parseEspnEvent(JsonNode event, Competition competition, ZoneId zoneId) {
-        return parseEspnEvent(event, competition, zoneId, "");
+        return parseEspnEvent(event, competition, zoneId, "", "");
     }
 
     MatchSchedule parseEspnEvent(
@@ -1085,6 +1105,15 @@ public class ClubCompetitionScheduleUpdater {
             Competition competition,
             ZoneId zoneId,
             String sourceCompetition) {
+        return parseEspnEvent(event, competition, zoneId, sourceCompetition, "");
+    }
+
+    MatchSchedule parseEspnEvent(
+            JsonNode event,
+            Competition competition,
+            ZoneId zoneId,
+            String sourceCompetition,
+            String leagueSlug) {
         JsonNode eventCompetition = event.path("competitions").path(0);
         JsonNode competitors = eventCompetition.path("competitors");
         if (!competitors.isArray() || competitors.size() < 2) {
@@ -1143,9 +1172,11 @@ public class ClubCompetitionScheduleUpdater {
         schedule.setMatchDate(matchDateTime.toLocalDate());
         schedule.setKickoffTime(matchDateTime.toLocalTime().withSecond(0).withNano(0));
         String stageName = toStageName(event.path("season").path("slug").asText(""), competition);
-        schedule.setGroupName(sourceCompetition == null || sourceCompetition.isBlank()
-                ? stageName
-                : (stageName.isBlank() ? sourceCompetition : sourceCompetition + " " + stageName));
+        schedule.setGroupName(resolveEspnGroupName(
+                competition,
+                sourceCompetition,
+                stageName,
+                leagueSlug));
         schedule.setHomeTeamCn(ClubTeamNameTranslator.translate(competition, homeTeam));
         schedule.setAwayTeamCn(ClubTeamNameTranslator.translate(competition, awayTeam));
         schedule.setHomeTeamEn(homeTeam);
@@ -2381,13 +2412,19 @@ public class ClubCompetitionScheduleUpdater {
                         canonicalTeamName(schedule.getAwayTeamCn()))
                 .stream()
                 .filter(teamName -> !teamName.isBlank())
-                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName)
+                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName
+                        + "|" + canonicalCompetitionContext(schedule))
                 .distinct()
                 .toList();
     }
 
     private boolean isAdjacentFixtureDuplicate(MatchSchedule left, MatchSchedule right) {
         if (!hasCompatibleCompetitionContext(left, right)) {
+            return false;
+        }
+        if (Objects.equals(left.getMatchDate(), right.getMatchDate())
+                && (left.getKickoffTime() != null || right.getKickoffTime() != null)
+                && !Objects.equals(left.getKickoffTime(), right.getKickoffTime())) {
             return false;
         }
         long dateDifference = Math.abs(ChronoUnit.DAYS.between(
@@ -2445,23 +2482,22 @@ public class ClubCompetitionScheduleUpdater {
         if (left.getCompetition() != Competition.CLUB_OFFICIAL_OTHER) {
             return true;
         }
-        String leftContext = canonicalCompetitionContext(left.getGroupName());
-        String rightContext = canonicalCompetitionContext(right.getGroupName());
-        return leftContext.isBlank()
-                || rightContext.isBlank()
-                || leftContext.equals(rightContext);
+        return CompetitionSourceIdentity.contextsCompatible(
+                left.getGroupName(),
+                right.getGroupName());
     }
 
-    private String canonicalCompetitionContext(String groupName) {
-        String competitionContext = canonicalTeamName(canonicalSourceCompetitionName(groupName));
-        return isGenericQualificationContext(competitionContext)
-                ? ""
-                : competitionContext;
+    private String scheduleKickoffIdentity(MatchSchedule schedule) {
+        return schedule.getKickoffTime() == null ? "UNKNOWN_KICKOFF" : schedule.getKickoffTime().toString();
     }
 
-    private boolean isGenericQualificationContext(String competitionContext) {
-        return competitionContext.matches(
-                "(?:资格赛|预选赛)(?:第?[一二三四五六七八九十百零0-9]+轮)?");
+    private String canonicalCompetitionContext(MatchSchedule schedule) {
+        if (schedule.getCompetition() != Competition.CLUB_OFFICIAL_OTHER) {
+            return "";
+        }
+        return CompetitionSourceIdentity.deduplicationKey(
+                schedule.getGroupName(),
+                schedule.getMatchId());
     }
 
     private boolean areSimilarScheduleTeams(
@@ -2541,8 +2577,10 @@ public class ClubCompetitionScheduleUpdater {
         return schedule.getCompetition()
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalTeamName(teamName)
+                + "|" + canonicalCompetitionContext(schedule)
                 + "|" + goalsFor
-                + "|" + goalsAgainst;
+                + "|" + goalsAgainst
+                + "|" + scheduleKickoffIdentity(schedule);
     }
 
     private boolean isLikelyDuplicateSchedule(MatchSchedule left, MatchSchedule right) {
@@ -2625,12 +2663,13 @@ public class ClubCompetitionScheduleUpdater {
                 + "|" + schedule.getMatchDate()
                 + "|" + firstTeam
                 + "|" + secondTeam
-                + "|" + fixtureCompetitionContext(schedule);
+                + "|" + fixtureCompetitionContext(schedule)
+                + "|" + scheduleKickoffIdentity(schedule);
     }
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
         return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
-                ? canonicalCompetitionContext(schedule.getGroupName())
+                ? canonicalCompetitionContext(schedule)
                 : "";
     }
 

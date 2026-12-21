@@ -109,7 +109,7 @@ public class DataRepository {
 
     @PostConstruct
     public void init() {
-        reloadData();
+        reloadData(true);
     }
 
     public synchronized void reloadData() {
@@ -170,7 +170,8 @@ public class DataRepository {
         String tournament = competition.getDisplayName();
         Set<String> competitionTeams = new HashSet<>();
         for (HistoricalMatch match : clubHistoricalMatches) {
-            if (!tournament.equals(match.getTournament())) {
+            if (match.getMatchType() == HistoricalMatchType.UNCLASSIFIED
+                    || !tournament.equals(match.getTournament())) {
                 continue;
             }
             competitionTeams.add(normalizeTeamName(match.getHomeTeam()));
@@ -180,10 +181,37 @@ public class DataRepository {
             return Collections.emptyList();
         }
         return clubHistoricalMatches.stream()
+                .filter(match -> match.getMatchType() != HistoricalMatchType.UNCLASSIFIED)
                 .filter(match -> tournament.equals(match.getTournament())
                         || competitionTeams.contains(normalizeTeamName(match.getHomeTeam()))
                         || competitionTeams.contains(normalizeTeamName(match.getAwayTeam())))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Returns historical matches for one exact source competition inside the
+     * broad CLUB_OFFICIAL_OTHER bucket. No team-based cross-competition
+     * expansion is allowed for this identity-sensitive bucket.
+     */
+    public List<HistoricalMatch> getClubHistoricalMatches(
+            Competition competition,
+            String sourceCompetition) {
+        if (competition != Competition.CLUB_OFFICIAL_OTHER
+                || sourceCompetition == null
+                || sourceCompetition.isBlank()) {
+            return competition == Competition.CLUB_OFFICIAL_OTHER
+                    ? Collections.emptyList()
+                    : getClubHistoricalMatches(competition);
+        }
+        String sourceKey = normalizeCompetitionSource(sourceCompetition);
+        return clubHistoricalMatches.stream()
+                .filter(match -> match.getMatchType() != HistoricalMatchType.UNCLASSIFIED)
+                .filter(match -> sourceKey.equals(normalizeCompetitionSource(match.getSourceCompetition())))
+                .collect(Collectors.toList());
+    }
+
+    private String normalizeCompetitionSource(String value) {
+        return CompetitionSourceIdentity.canonicalKey(value);
     }
 
     public List<MatchSchedule> getSchedules() {
@@ -307,7 +335,9 @@ public class DataRepository {
                 match.setHomeScore(Integer.parseInt(CsvUtils.get(row, HOME_SCORE_COLUMN)));
                 match.setAwayScore(Integer.parseInt(CsvUtils.get(row, AWAY_SCORE_COLUMN)));
                 match.setNeutral(CsvUtils.parseBoolean(CsvUtils.get(row, NEUTRAL_COLUMN)));
-                match.setMatchType(HistoricalMatchType.fromCode(CsvUtils.get(row, MATCH_TYPE_COLUMN)));
+                match.setMatchType(HistoricalMatchType.fromCode(
+                        CsvUtils.get(row, MATCH_TYPE_COLUMN),
+                        sourceCompetition));
                 match.setSourceCompetition(sourceCompetition.isBlank()
                         ? competition.getDisplayName()
                         : sourceCompetition);
@@ -478,12 +508,19 @@ public class DataRepository {
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalScheduleTeamName(schedule, true)
                 + "|" + canonicalScheduleTeamName(schedule, false)
-                + "|" + fixtureCompetitionContext(schedule);
+                + "|" + fixtureCompetitionContext(schedule)
+                + "|" + scheduleKickoffIdentity(schedule);
+    }
+
+    private String scheduleKickoffIdentity(MatchSchedule schedule) {
+        return schedule.getKickoffTime() == null ? "UNKNOWN_KICKOFF" : schedule.getKickoffTime().toString();
     }
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
         return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
-                ? canonicalCompetitionContext(schedule.getGroupName())
+                ? CompetitionSourceIdentity.deduplicationKey(
+                        schedule.getGroupName(),
+                        schedule.getMatchId())
                 : "";
     }
 
@@ -566,13 +603,19 @@ public class DataRepository {
                         canonicalScheduleTeamName(schedule, false))
                 .stream()
                 .filter(teamName -> !teamName.isBlank())
-                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName)
+                .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName
+                        + "|" + fixtureCompetitionContext(schedule))
                 .distinct()
                 .toList();
     }
 
     private boolean isAdjacentFixtureDuplicate(MatchSchedule left, MatchSchedule right) {
         if (!hasCompatibleCompetitionContext(left, right)) {
+            return false;
+        }
+        if (Objects.equals(left.getMatchDate(), right.getMatchDate())
+                && (left.getKickoffTime() != null || right.getKickoffTime() != null)
+                && !Objects.equals(left.getKickoffTime(), right.getKickoffTime())) {
             return false;
         }
         long dateDifference = Math.abs(ChronoUnit.DAYS.between(
@@ -630,36 +673,9 @@ public class DataRepository {
         if (left.getCompetition() != Competition.CLUB_OFFICIAL_OTHER) {
             return true;
         }
-        String leftContext = canonicalCompetitionContext(left.getGroupName());
-        String rightContext = canonicalCompetitionContext(right.getGroupName());
-        return leftContext.isBlank()
-                || rightContext.isBlank()
-                || leftContext.equals(rightContext);
-    }
-
-    private String canonicalCompetitionContext(String groupName) {
-        String withoutRound = groupName == null
-                ? ""
-                : groupName.replaceFirst(
-                        "(?i)\\s*第?\\s*(?:\\d+(?:/\\d+)?|FINAL|决赛).*$",
-                        "");
-        String canonicalCompetition = switch (withoutRound.trim()) {
-            case "英格兰足总杯" -> "英足总杯";
-            case "英格兰联赛杯" -> "英联赛杯";
-            case "英格兰社区盾", "社区盾杯" -> "英社区盾";
-            case "法国超级杯" -> "法超杯";
-            default -> withoutRound;
-        };
-        String normalizedCompetition = normalizeTeamName(canonicalCompetition)
-                .replaceAll("[^\\p{L}\\p{N}]", "");
-        return isGenericQualificationContext(normalizedCompetition)
-                ? ""
-                : normalizedCompetition;
-    }
-
-    private boolean isGenericQualificationContext(String competitionContext) {
-        return competitionContext.matches(
-                "(?:资格赛|预选赛)(?:第?[一二三四五六七八九十百零0-9]+轮)?");
+        return CompetitionSourceIdentity.contextsCompatible(
+                left.getGroupName(),
+                right.getGroupName());
     }
 
     private boolean areSimilarScheduleTeams(
@@ -739,8 +755,10 @@ public class DataRepository {
         return schedule.getCompetition()
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalScheduleTeamName(schedule, homeTeam)
+                + "|" + fixtureCompetitionContext(schedule)
                 + "|" + goalsFor
-                + "|" + goalsAgainst;
+                + "|" + goalsAgainst
+                + "|" + scheduleKickoffIdentity(schedule);
     }
 
     private boolean isLikelyDuplicateSchedule(MatchSchedule left, MatchSchedule right) {

@@ -4,7 +4,7 @@
 
 ## 历史比赛数据
 
-`src/main/resources/data/historical_matches.csv` 保存 160 种来源赛事及其全部参赛球队的比赛，当前包含去重后的 237,047 场，日期范围为 2014-10-22 至 2026-08-25；导入流程以 2014-10-22 作为历史数据最早截点。18 类前端可查询赛事保留独立内部代码，其余比赛按国家队正式赛、国家队友谊赛、俱乐部正式赛和俱乐部友谊赛归类，原始赛事名保存在 `source_competition`。字段为：
+`src/main/resources/data/historical_matches.csv` 保存 160 种来源赛事及其全部参赛球队的比赛，当前包含去重后的 237,047 场，日期范围为 2014-10-22 至 2026-08-25；导入流程以 2014-10-22 作为历史数据最早截点。18 类前端可查询赛事保留独立内部代码，其余比赛按国家队正式赛、国家队友谊赛、俱乐部正式赛和俱乐部友谊赛归类，原始赛事名保存在 `source_competition`。泛化来源标签（“杯赛”“俱乐部赛”“俱乐部杯”“公开赛杯”“联赛杯”）不能单独证明赛事身份或比赛性质，标记为 `UNCLASSIFIED`，模型权重为 0，并从俱乐部赛事强度训练样本中排除。已明确识别的长尾联赛、国内杯赛、超级杯、升降级附加赛和洲际俱乐部赛事，即使暂时共用 `CLUB_OFFICIAL_OTHER` 内部桶，仍按已知来源保留 `OFFICIAL` 性质；未列入已知来源清单的新标签继续待核验，不自动提升为正式比赛。明确标记为“俱乐部友谊赛”的记录保留友谊赛分类。字段为：
 
 ```text
 match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,neutral,match_type,source_competition
@@ -81,7 +81,7 @@ match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,
 - FotMob `leagueId=180/342/171/168`：苏格兰联赛杯、芬兰联赛杯、瑞典杯和瑞甲完整赛季历史
 - FotMob `leagueId=172/9422`：瑞典与韩国 Play-offs 1/2 完整赛季历史，统一保留来源赛事名 `Play-offs 1/2`
 - FotMob `leagueId=525`：亚冠精英及其改制前赛事历史；2014 至 2022 使用自然年赛季，2023-24 起使用跨年赛季
-- FotMob `leagueId=9116/9551`：韩挑战联和韩国杯赛程
+- FotMob `leagueId=9116/9551`：韩挑战联和韩国足总杯赛程，韩国足总杯使用独立赛事身份，不再并入韩职
 - Soccerway 韩国杯赛季结果页：补齐 FotMob 旧赛季接口遗漏的早期轮次，历史赛季按比赛 ID 去重合并
 - FotMob `leagueId=262`：阿塞超正式比赛
 - FotMob `leagueId=51`：芬超完整赛季历史
@@ -125,7 +125,7 @@ match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,
 - Sofascore `tournamentId=853`：Futbol24 不可用时的俱乐部友谊赛降级来源
 - VietnamPlus/VFF 已核验赛报：国家队对俱乐部训练赛，使用 `VERIFIED-VIETNAMPLUS` 来源键定向导入
 
-上述 FotMob、Futbol24 可信固定联赛、杯赛和 FotMob 俱乐部赛按整项赛事进入运行时缓存，即使新升班马暂时没有映射也不会被丢弃；ESPN 和 Foot Mercato 开放式俱乐部友谊赛仍要求至少一方能映射到系统球队。已映射球队使用统一名称，未被体彩收录的低级别、预备队或临时对手保留数据源官方名称并写入自映射。瑞超、芬超、韩职和苏足总杯使用独立赛事代码，韩国杯归入韩职展示；其余国家队和俱乐部补充源仍使用内部分类代码，不会加入前端 18 类赛事加“全部”的下拉选项。
+上述 FotMob、Futbol24 可信固定联赛、杯赛和 FotMob 俱乐部赛按整项赛事进入运行时缓存，即使新升班马暂时没有映射也不会被丢弃；ESPN 和 Foot Mercato 开放式俱乐部友谊赛仍要求至少一方能映射到系统球队。已映射球队使用统一名称，未被体彩收录的低级别、预备队或临时对手保留数据源官方名称并写入自映射。瑞超、芬超、韩职、韩国足总杯和苏足总杯使用独立赛事代码；韩国足总杯复用韩职球队别名映射，但不共享赛事身份或赛程分组；其余国家队和俱乐部补充源仍使用内部分类代码，不会加入前端 18 类赛事加“全部”的下拉选项。
 
 巴甲、巴乙、巴西杯、巴西东北杯（Copa do Nordeste）和圣保罗州锦标赛（Campeonato Paulista）在历史导入、运行时赛程和体彩结果入口统一排除，不会写入静态数据或运行时缓存。
 

@@ -163,6 +163,23 @@ class ClubTeamNameTranslatorTest {
         assertEquals("Turan", ClubTeamNameTranslator.translate(
                 Competition.CLUB_OFFICIAL_OTHER,
                 "Turan"));
+        assertEquals("安养FC", ClubTeamNameTranslator.translate(
+                Competition.KOREA_FA_CUP,
+                "FC Anyang"));
+    }
+
+    @Test
+    void shouldUnifyIkFrejHistoricalNamesWithHammarbyTff() throws IOException {
+        assumeMappingsImported();
+
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate("IK Frej"));
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate("IK Frej Täby"));
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate(
+                Competition.CLUB_FRIENDLY,
+                "IK Frej"));
+        assertEquals("Hammarby TFF", ClubTeamNameTranslator.translate(
+                Competition.CLUB_OFFICIAL_OTHER,
+                "IK Frej"));
     }
 
     @Test
@@ -806,6 +823,15 @@ class ClubTeamNameTranslatorTest {
 
         expectedMappings.forEach((source, expected) ->
                 assertEquals(expected, ClubTeamNameTranslator.translate(source), source));
+    }
+
+    @Test
+    void shouldNotGuessWhenClubTokenNormalizationCollides() {
+        assertEquals(
+                "Audit Ambiguous Club SC",
+                ClubTeamNameTranslator.translate(
+                        Competition.CLUB_OFFICIAL_OTHER,
+                        "Audit Ambiguous Club SC"));
     }
 
     @Test
