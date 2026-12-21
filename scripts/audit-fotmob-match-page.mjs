@@ -28,6 +28,38 @@ if (CANDIDATES.length !== 5 || new Set(CANDIDATES.map(x => x.matchId)).size !== 
   throw new Error('Probe is fixed to five unique candidate IDs');
 }
 
+function normalizeTeamName(value) {
+  return typeof value === 'string'
+    ? value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+    : null;
+}
+
+function normalizeScore(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^(\d+)\s*[-–:]\s*(\d+)$/);
+  return match ? `${match[1]}-${match[2]}` : null;
+}
+
+function extractScore(general) {
+  const direct = [
+    general.scoreStr,
+    general.matchStatus?.scoreStr,
+    typeof general.score === 'string' ? general.score : null
+  ];
+  for (const value of direct) {
+    const score = normalizeScore(value);
+    if (score) return score;
+  }
+
+  const homeScore = general.homeScore ?? general.homeTeam?.score;
+  const awayScore = general.awayScore ?? general.awayTeam?.score;
+  if (homeScore != null && awayScore != null
+      && /^\d+$/.test(String(homeScore)) && /^\d+$/.test(String(awayScore))) {
+    return `${Number(homeScore)}-${Number(awayScore)}`;
+  }
+  return null;
+}
+
 export function extractPageIdentity(html) {
   if (typeof html !== 'string') return null;
   const match = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
@@ -50,21 +82,95 @@ export function extractPageIdentity(html) {
     match_name: typeof general.matchName === 'string' ? general.matchName : null,
     match_time_utc: typeof general.matchTimeUTCDate === 'string' ? general.matchTimeUTCDate : null,
     home_team: typeof general.homeTeam?.name === 'string' ? general.homeTeam.name : null,
-    away_team: typeof general.awayTeam?.name === 'string' ? general.awayTeam.name : null
+    away_team: typeof general.awayTeam?.name === 'string' ? general.awayTeam.name : null,
+    score: extractScore(general)
   };
   return Object.values(identity).some(value => value !== null) ? identity : null;
 }
 
-export function classifyCandidate(candidate, httpStatus, identity) {
-  if (httpStatus !== 200) return { status: 'HTTP_UNAVAILABLE_UNKNOWN' };
-  if (!identity) return { status: 'PAGE_DATA_UNAVAILABLE_UNKNOWN' };
-  if (!identity.match_id) return { status: 'MATCH_ID_MISSING_UNKNOWN' };
-  if (identity.match_id !== candidate.matchId) return { status: 'RETURNED_MATCH_ID_MISMATCH_REVIEW' };
-  if (!identity.league_id) return { status: 'EXACT_MATCH_ID_WITHOUT_LEAGUE_ID_UNKNOWN' };
-  if (identity.league_id !== candidate.candidateLeagueId) {
-    return { status: 'EXACT_ID_CONTRADICTS_CANDIDATE_LEAGUE_ID_REVIEW' };
+function compareExact(actual, expected, normalize = value => value) {
+  if (actual == null || actual === '' || expected == null || expected === '') return 'UNKNOWN';
+  return normalize(actual) === normalize(expected) ? 'MATCH' : 'MISMATCH_REVIEW';
+}
+
+function compareUtcDate(actualTimestamp, candidateDate) {
+  if (typeof actualTimestamp !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(actualTimestamp)
+      || !Number.isFinite(Date.parse(actualTimestamp))
+      || typeof candidateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(candidateDate)) {
+    return 'UNKNOWN';
   }
-  return { status: 'EXACT_ID_AND_CANDIDATE_LEAGUE_ID_CONFIRMED' };
+  const utcDate = new Date(actualTimestamp).toISOString().slice(0, 10);
+  return utcDate === candidateDate ? 'MATCH' : 'UTC_DATE_DIFFERS_REVIEW';
+}
+
+export function classifyCandidate(candidate, httpStatus, identity) {
+  if (httpStatus !== 200) {
+    return {
+      status: 'HTTP_UNAVAILABLE_UNKNOWN',
+      identity_status: 'HTTP_UNAVAILABLE_UNKNOWN',
+      row_status: 'ROW_FIELDS_UNAVAILABLE_UNKNOWN',
+      field_checks: null
+    };
+  }
+  if (!identity) {
+    return {
+      status: 'PAGE_DATA_UNAVAILABLE_UNKNOWN',
+      identity_status: 'PAGE_DATA_UNAVAILABLE_UNKNOWN',
+      row_status: 'ROW_FIELDS_UNAVAILABLE_UNKNOWN',
+      field_checks: null
+    };
+  }
+  if (!identity.match_id) {
+    return {
+      status: 'MATCH_ID_MISSING_UNKNOWN',
+      identity_status: 'MATCH_ID_MISSING_UNKNOWN',
+      row_status: 'ROW_FIELDS_INCOMPLETE_UNKNOWN',
+      field_checks: null
+    };
+  }
+  if (identity.match_id !== candidate.matchId) {
+    return {
+      status: 'RETURNED_MATCH_ID_MISMATCH_REVIEW',
+      identity_status: 'RETURNED_MATCH_ID_MISMATCH_REVIEW',
+      row_status: 'ROW_FIELDS_NOT_ASSESSED',
+      field_checks: null
+    };
+  }
+
+  const identityStatus = !identity.league_id
+    ? 'EXACT_MATCH_ID_WITHOUT_LEAGUE_ID_UNKNOWN'
+    : identity.league_id !== candidate.candidateLeagueId
+      ? 'EXACT_ID_CONTRADICTS_CANDIDATE_LEAGUE_ID_REVIEW'
+      : 'EXACT_ID_AND_CANDIDATE_LEAGUE_ID_MATCHED';
+
+  const fieldChecks = {
+    match_id: 'MATCH',
+    league_id: compareExact(identity.league_id, candidate.candidateLeagueId),
+    home_team: compareExact(identity.home_team, candidate.home, normalizeTeamName),
+    away_team: compareExact(identity.away_team, candidate.away, normalizeTeamName),
+    utc_date: compareUtcDate(identity.match_time_utc, candidate.date),
+    score: compareExact(identity.score, candidate.score, normalizeScore)
+  };
+
+  const checks = Object.values(fieldChecks);
+  const hasConflict = checks.some(value => value === 'MISMATCH_REVIEW' || value === 'UTC_DATE_DIFFERS_REVIEW');
+  const hasUnknown = checks.some(value => value === 'UNKNOWN');
+  const rowStatus = hasConflict
+    ? 'ROW_FIELDS_CONFLICT_REVIEW'
+    : hasUnknown
+      ? 'ROW_FIELDS_INCOMPLETE_UNKNOWN'
+      : 'ROW_FIELDS_MATCHED';
+
+  let status = identityStatus;
+  if (identityStatus === 'EXACT_ID_AND_CANDIDATE_LEAGUE_ID_MATCHED') {
+    status = rowStatus === 'ROW_FIELDS_CONFLICT_REVIEW'
+      ? 'EXACT_ID_AND_CANDIDATE_LEAGUE_ID_MATCHED_ROW_FIELDS_REVIEW'
+      : rowStatus === 'ROW_FIELDS_INCOMPLETE_UNKNOWN'
+        ? 'EXACT_ID_AND_CANDIDATE_LEAGUE_ID_MATCHED_ROW_FIELDS_INCOMPLETE_UNKNOWN'
+        : 'FULL_CANDIDATE_FIELDS_MATCHED';
+  }
+
+  return { status, identity_status: identityStatus, row_status: rowStatus, field_checks: fieldChecks };
 }
 
 async function requestPage(matchId) {
@@ -143,7 +249,7 @@ async function main() {
     api_requests: 0,
     verification_counts: counts,
     results,
-    safety_note: 'One bounded sequential HTML request per fixed candidate, following ordinary redirects. No /api/* requests, credentials, browser automation, proxy, retry, or cache-busting. Only identity fields from __NEXT_DATA__ are retained. A candidate is confirmed only when returned matchId and leagueId exactly match both candidate values. Missing data, HTTP errors, and mismatches never imply event absence or permit inferred attribution. Original manifest values are copied for comparison and never changed.'
+    safety_note: 'One bounded sequential HTML request per fixed candidate, following ordinary redirects. No /api/* requests, credentials, browser automation, proxy, retry, or cache-busting. Only identity and structured score fields from __NEXT_DATA__ are retained. Match ID + league ID is reported separately from exact team, UTC-date, and score comparisons. UTC calendar dates are compared literally and never converted to a local date. Missing fields remain UNKNOWN; date differences and field conflicts require review. No missing data, HTTP errors, or mismatches imply event absence or permit inferred attribution. Original manifest values are copied for comparison and never changed.'
   };
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
   await fs.writeFile(path.join(OUTPUT_DIR, 'fotmob-match-page-probe.json'), JSON.stringify(output, null, 2) + '\n', 'utf8');
