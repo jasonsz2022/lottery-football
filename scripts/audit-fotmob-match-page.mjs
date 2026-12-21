@@ -30,13 +30,13 @@ if (CANDIDATES.length !== 5 || new Set(CANDIDATES.map(x => x.matchId)).size !== 
 
 function normalizeTeamName(value) {
   return typeof value === 'string'
-    ? value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLowerCase()
+    ? value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
     : null;
 }
 
 function normalizeScore(value) {
   if (typeof value !== 'string') return null;
-  const match = value.trim().match(/^(\\d+)\\s*[-–:]\\s*(\\d+)$/);
+  const match = value.trim().match(/^(\d+)\s*[-–:]\s*(\d+)$/);
   return match ? `${match[1]}-${match[2]}` : null;
 }
 
@@ -54,7 +54,7 @@ function extractScore(general) {
   const homeScore = general.homeScore ?? general.homeTeam?.score;
   const awayScore = general.awayScore ?? general.awayTeam?.score;
   if (homeScore != null && awayScore != null
-      && /^\\d+$/.test(String(homeScore)) && /^\\d+$/.test(String(awayScore))) {
+      && /^\d+$/.test(String(homeScore)) && /^\d+$/.test(String(awayScore))) {
     return `${Number(homeScore)}-${Number(awayScore)}`;
   }
   return null;
@@ -62,7 +62,7 @@ function extractScore(general) {
 
 export function extractPageIdentity(html) {
   if (typeof html !== 'string') return null;
-  const match = html.match(/<script\\b[^>]*\\bid=["']__NEXT_DATA__["'][^>]*>([\\s\\S]*?)<\\/script>/i);
+  const match = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
   if (!match) return null;
   let nextData;
   try {
@@ -94,9 +94,9 @@ function compareExact(actual, expected, normalize = value => value) {
 }
 
 function compareUtcDate(actualTimestamp, candidateDate) {
-  if (typeof actualTimestamp !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T/.test(actualTimestamp)
+  if (typeof actualTimestamp !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(actualTimestamp)
       || !Number.isFinite(Date.parse(actualTimestamp))
-      || typeof candidateDate !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(candidateDate)) {
+      || typeof candidateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(candidateDate)) {
     return 'UNKNOWN';
   }
   const utcDate = new Date(actualTimestamp).toISOString().slice(0, 10);
