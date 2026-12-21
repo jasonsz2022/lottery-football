@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -161,6 +162,29 @@ class OddsHarvesterImportServiceTest {
         assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("SOURCE_INVALID_CURRENT_ODDS_X")));
         assertTrue(batch.quotes().stream().noneMatch(q -> q.quoteType() == EuropeanOddsQuoteType.CURRENT
                 && q.outcomeKey().equals("X")));
+    }
+
+    @Test void bookmakerMarketNormalizesOutcomeIterationOrderAcrossInputMapOrders() {
+        Map<String, EuropeanOddsOutcome> firstOrder = new LinkedHashMap<>();
+        firstOrder.put("X", new EuropeanOddsOutcome("X", "X", null, null, java.util.List.of(), false));
+        firstOrder.put("2", new EuropeanOddsOutcome("2", "2", null, null, java.util.List.of(), false));
+        firstOrder.put("1", new EuropeanOddsOutcome("1", "1", null, null, java.util.List.of(), false));
+
+        Map<String, EuropeanOddsOutcome> secondOrder = new LinkedHashMap<>();
+        secondOrder.put("1", firstOrder.get("1"));
+        secondOrder.put("2", firstOrder.get("2"));
+        secondOrder.put("X", firstOrder.get("X"));
+
+        var first = new EuropeanBookmakerMarket("1x2_market", "Known Book", "known-book",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", null,
+                firstOrder, java.util.List.of(), "{}");
+        var second = new EuropeanBookmakerMarket("1x2_market", "Known Book", "known-book",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", null,
+                secondOrder, java.util.List.of(), "{}");
+
+        assertEquals(java.util.List.of("1", "2", "X"), first.outcomes().keySet().stream().toList());
+        assertEquals(first.outcomes().keySet().stream().toList(),
+                second.outcomes().keySet().stream().toList());
     }
 
 }
