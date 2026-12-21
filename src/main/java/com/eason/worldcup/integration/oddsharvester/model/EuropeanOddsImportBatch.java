@@ -11,11 +11,20 @@ import java.util.Set;
 /** Immutable import envelope. Payload SHA-256 is over the exact rawPayloadJson UTF-8 bytes. */
 public record EuropeanOddsImportBatch(String batchId, String sourceSystem, String sourceVersion,
         Instant importedAt, Instant capturedAt, String sourcePayloadReference,
-        String sourcePayloadSha256, String rawPayloadJson, List<EuropeanOddsQuoteRecord> quotes) {
+        String sourcePayloadSha256, String rawPayloadJson, List<EuropeanOddsQuoteRecord> quotes,
+        EuropeanOddsImportStatus status, List<EuropeanOddsImportIssue> issues) {
     private record LogicalQuoteKey(String sourceMatchId, String bookmakerId, String sourceMarketKey,
             OddsMarketType marketType, OddsPeriod period, String marketLine, String outcomeKey,
             EuropeanOddsQuoteType quoteType, String rawSourceTime, String sourceTimezone, Instant normalizedInstant,
             Instant capturedAtForCurrent) {}
+
+    /** Backward-compatible constructor for archives written before status/issues were introduced. */
+    public EuropeanOddsImportBatch(String batchId, String sourceSystem, String sourceVersion,
+            Instant importedAt, Instant capturedAt, String sourcePayloadReference,
+            String sourcePayloadSha256, String rawPayloadJson, List<EuropeanOddsQuoteRecord> quotes) {
+        this(batchId, sourceSystem, sourceVersion, importedAt, capturedAt, sourcePayloadReference,
+                sourcePayloadSha256, rawPayloadJson, quotes, EuropeanOddsImportStatus.ACCEPTED, List.of());
+    }
 
     public EuropeanOddsImportBatch {
         if (batchId == null || !batchId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))
@@ -41,7 +50,16 @@ public record EuropeanOddsImportBatch(String batchId, String sourceSystem, Strin
             throw new IllegalArgumentException("sourcePayloadSha256 cannot be verified without rawPayloadJson; omit it for reference-only imports");
         }
         quotes = quotes == null ? List.of() : List.copyOf(quotes);
-        if (quotes.isEmpty()) throw new IllegalArgumentException("an import batch must contain at least one quote");
+        status = status == null ? EuropeanOddsImportStatus.ACCEPTED : status;
+        issues = issues == null ? List.of() : List.copyOf(issues);
+        if (status == EuropeanOddsImportStatus.ACCEPTED && !issues.isEmpty())
+            throw new IllegalArgumentException("accepted batch cannot contain import issues");
+        if (status == EuropeanOddsImportStatus.PARTIAL && (quotes.isEmpty() || issues.isEmpty()))
+            throw new IllegalArgumentException("partial batch requires both accepted quotes and import issues");
+        if (status == EuropeanOddsImportStatus.REJECTED && issues.isEmpty())
+            throw new IllegalArgumentException("rejected batch requires at least one import issue");
+        if (status != EuropeanOddsImportStatus.REJECTED && quotes.isEmpty())
+            throw new IllegalArgumentException("accepted or partial batch must contain at least one quote");
         Set<String> ids = new HashSet<>();
         Set<LogicalQuoteKey> logicalQuotes = new HashSet<>();
         for (EuropeanOddsQuoteRecord quote : quotes) {
