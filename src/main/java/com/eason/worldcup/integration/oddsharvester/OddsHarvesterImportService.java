@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,7 @@ public final class OddsHarvesterImportService {
 
         List<EuropeanOddsImportIssue> issues = new ArrayList<>();
         Map<String, EuropeanOddsQuoteRecord> quotesById = new LinkedHashMap<>();
+        Set<String> conflictedQuoteIds = new HashSet<>();
         for (EuropeanOddsMatch match : matches) {
             if (match.sourceMatchId() == null || match.sourceMatchId().isBlank()) {
                 issues.add(issue("SOURCE_MATCH_ID_MISSING", "Source fixture has no event_id or link fragment; quotes were not imported.", "", ""));
@@ -74,6 +76,23 @@ public final class OddsHarvesterImportService {
                     issues.add(issue("SOURCE_" + validationIssue.replace(':', '_'),
                             "Source market validation issue: " + validationIssue,
                             match.sourceMatchId(), market.bookmakerRawName()));
+                }
+                if (market.validationIssues().contains("BLOCKED_OUTCOMES_INVALID")) {
+                    continue;
+                }
+                if (market.period() == null || market.period() == OddsPeriod.UNKNOWN) {
+                    issues.add(issue("MARKET_PERIOD_UNKNOWN",
+                            "Market period is missing or unrecognized; the entire market was excluded.",
+                            match.sourceMatchId(), market.bookmakerRawName()));
+                    continue;
+                }
+                if ((market.marketType() == OddsMarketType.OVER_UNDER
+                        || market.marketType() == OddsMarketType.ASIAN_HANDICAP)
+                        && market.lineValue() == null) {
+                    issues.add(issue("MARKET_LINE_MISSING",
+                            "Totals and Asian handicap markets require an explicit numeric line; the entire market was excluded.",
+                            match.sourceMatchId(), market.bookmakerRawName()));
+                    continue;
                 }
                 for (EuropeanOddsOutcome outcome : market.outcomes().values()) {
                     if (outcome.blocked()) {
@@ -141,11 +160,19 @@ public final class OddsHarvesterImportService {
     }
 
     private static void addQuote(Map<String, EuropeanOddsQuoteRecord> quotes,
-            List<EuropeanOddsImportIssue> issues, EuropeanOddsQuoteRecord quote) {
+            Set<String> conflictedQuoteIds, List<EuropeanOddsImportIssue> issues,
+            EuropeanOddsQuoteRecord quote) {
+        if (conflictedQuoteIds.contains(quote.quoteId())) {
+            return;
+        }
         EuropeanOddsQuoteRecord previous = quotes.putIfAbsent(quote.quoteId(), quote);
         if (previous != null && !previous.equals(quote)) {
+            // A conflicted logical observation is poisoned for the rest of this batch:
+            // remove the first value and never allow a later duplicate to re-enter.
+            quotes.remove(quote.quoteId());
+            conflictedQuoteIds.add(quote.quoteId());
             issues.add(issue("CONFLICTING_DUPLICATE_OBSERVATION",
-                    "The same source observation key produced conflicting quote values; neither duplicate was silently overwritten.",
+                    "The same source observation key produced conflicting quote values; all values for this observation were excluded.",
                     quote.sourceMatchId(), quote.bookmaker().rawName()));
         }
     }
