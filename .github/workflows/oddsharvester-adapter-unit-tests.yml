@@ -5,6 +5,7 @@ name: OddsHarvester adapter and data foundation tests (offline fixtures)
 on:
   push:
     branches:
+      - main
       - review/oddsharvester-adapter-v1-20261212
       - feature/oddsharvester-data-foundation-pr-a-20261213
       - fix/oddsharvester-cross-batch-source-id-20261215

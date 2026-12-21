@@ -3,6 +3,7 @@ name: Historical competition classifier tests
 on:
   push:
     branches:
+      - main
       - fix/ambiguous-club-competition-classification-20261219
     paths:
       - 'scripts/lib/historical-competition-classifier.mjs'
