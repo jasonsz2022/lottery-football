@@ -102,17 +102,17 @@ public final class OddsHarvesterImportService {
                         continue;
                     }
                     if (outcome.currentOdds() != null) {
-                        addQuote(quotesById, issues, quote(match, market, outcome, bookmaker.get(),
+                        addQuote(quotesById, conflictedQuoteIds, issues, quote(match, market, outcome, bookmaker.get(),
                                 EuropeanOddsQuoteType.CURRENT, outcome.currentOdds(), null, capturedAt,
                                 sourcePayloadReference));
                     }
                     if (outcome.openingPoint() != null) {
-                        addQuote(quotesById, issues, quote(match, market, outcome, bookmaker.get(),
+                        addQuote(quotesById, conflictedQuoteIds, issues, quote(match, market, outcome, bookmaker.get(),
                                 EuropeanOddsQuoteType.OPENING, outcome.openingPoint().odds(),
                                 sourceTimestamp(outcome.openingPoint()), capturedAt, sourcePayloadReference));
                     }
                     for (EuropeanOddsPoint point : outcome.historyPoints()) {
-                        addQuote(quotesById, issues, quote(match, market, outcome, bookmaker.get(),
+                        addQuote(quotesById, conflictedQuoteIds, issues, quote(match, market, outcome, bookmaker.get(),
                                 EuropeanOddsQuoteType.HISTORY, point.odds(), sourceTimestamp(point),
                                 capturedAt, sourcePayloadReference));
                     }
