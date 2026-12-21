@@ -58,6 +58,8 @@ public record EuropeanOddsImportBatch(String batchId, String sourceSystem, Strin
             throw new IllegalArgumentException("partial batch requires both accepted quotes and import issues");
         if (status == EuropeanOddsImportStatus.REJECTED && issues.isEmpty())
             throw new IllegalArgumentException("rejected batch requires at least one import issue");
+        if (status == EuropeanOddsImportStatus.REJECTED && !quotes.isEmpty())
+            throw new IllegalArgumentException("rejected batch cannot contain imported quotes");
         if (status != EuropeanOddsImportStatus.REJECTED && quotes.isEmpty())
             throw new IllegalArgumentException("accepted or partial batch must contain at least one quote");
         Set<String> ids = new HashSet<>();
