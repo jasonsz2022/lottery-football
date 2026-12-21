@@ -1,0 +1,104 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.eason.worldcup.integration.oddsharvester.model.*;
+import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsBatchArchive;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class OddsHarvesterImportServiceTest {
+    @TempDir Path temporaryDirectory;
+
+    private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    private final EuropeanBookmakerIdentityRegistry registry = new EuropeanBookmakerIdentityRegistry("registry-test-v1",
+            Map.of("Known Book", new EuropeanBookmakerIdentityRegistry.Entry("bookmaker:known", "Known Book", "provider-known")));
+
+    private OddsHarvesterImportService service() {
+        return new OddsHarvesterImportService(new OddsHarvesterJsonAdapter(mapper), registry,
+                new EuropeanOddsTimestampParser(Set.of("UTC", "Europe/London")), mapper,
+                new EuropeanOddsBatchArchive(mapper, temporaryDirectory));
+    }
+
+    private static final Instant CAPTURED = Instant.parse("2026-12-22T10:00:00Z");
+    private static final Instant IMPORTED = Instant.parse("2026-12-22T10:01:00Z");
+
+    private String payload(String bookmakerName, boolean includeIdentity) {
+        String identity = includeIdentity ? "\\\"event_id\\\":\\\"source-77\\\", " : "";
+        return "[{" + identity + "\\\"home_team\\\":\\\"Alpha\\\",\\\"away_team\\\":\\\"Beta\\\"," +
+                "\\\"1x2_market\\\":[{" +
+                "\\\"bookmaker_name\\\":\\\"" + bookmakerName + "\\\",\\\"period\\\":\\\"FullTime\\\"," +
+                "\\\"1\\\":\\\"2.10\\\",\\\"X\\\":\\\"3.20\\\",\\\"2\\\":\\\"3.60\\\"," +
+                "\\\"odds_history_data\\\":[" +
+                "{\\\"opening_odds\\\":{\\\"timestamp\\\":\\\"2026-12-20T10:00:00\\\",\\\"odds\\\":2.30}," +
+                " \\\"odds_history\\\":[{\\\"timestamp\\\":\\\"2026-12-21T10:00:00\\\",\\\"odds\\\":2.20}]}," +
+                "{},{}]}]}]";
+    }
+
+    @Test void mapsCurrentOpeningAndHistoryWithoutGuessingTimezoneOrApplicationFixture() {
+        String raw = payload("Known Book", true);
+        var batch = service().buildBatch("batch-import-01", raw, "artifact:collection-01.json",
+                "odds-harvester-test", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.ACCEPTED, batch.status());
+        assertTrue(batch.issues().isEmpty());
+        assertEquals(5, batch.quotes().size());
+        assertTrue(batch.quotes().stream().allMatch(q -> q.applicationMatchId().isBlank()));
+        assertTrue(batch.quotes().stream().allMatch(q -> q.sourceMatchId().equals("source-77")));
+        var current = batch.quotes().stream().filter(q -> q.quoteType() == EuropeanOddsQuoteType.CURRENT
+                && q.outcomeKey().equals("1")).findFirst().orElseThrow();
+        assertEquals("2.10", current.odds().toPlainString());
+        var opening = batch.quotes().stream().filter(q -> q.quoteType() == EuropeanOddsQuoteType.OPENING).findFirst().orElseThrow();
+        assertEquals("2026-12-20T10:00:00", opening.sourceTimestamp().rawValue());
+        assertEquals(EuropeanOddsSourceTimestamp.NormalizationStatus.UNRESOLVED,
+                opening.sourceTimestamp().normalizationStatus());
+        var history = batch.quotes().stream().filter(q -> q.quoteType() == EuropeanOddsQuoteType.HISTORY).findFirst().orElseThrow();
+        assertEquals("2026-12-21T10:00:00", history.sourceTimestamp().rawValue());
+        assertEquals(EuropeanOddsImportBatch.sha256Utf8(raw), batch.sourcePayloadSha256());
+        assertEquals(raw, batch.rawPayloadJson());
+    }
+
+    @Test void unknownBookmakerIsPersistedAsIssueAndKnownMarketCanBePartial() {
+        String raw = payload("Unmapped Book", true);
+        var batch = service().buildBatch("batch-import-02", raw, "artifact:02", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.REJECTED, batch.status());
+        assertTrue(batch.quotes().isEmpty());
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("BOOKMAKER_IDENTITY_UNKNOWN")));
+    }
+
+    @Test void missingSourceMatchIdRejectsRatherThanGuessingFromTeamNames() {
+        String raw = payload("Known Book", false);
+        var batch = service().buildBatch("batch-import-03", raw, "artifact:03", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.REJECTED, batch.status());
+        assertTrue(batch.quotes().isEmpty());
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("SOURCE_MATCH_ID_MISSING")));
+    }
+
+    @Test void archivePublicationIsAppendOnlyAndPersistsStatusAndIssues() throws Exception {
+        String raw = payload("Unmapped Book", true);
+        var archive = new EuropeanOddsBatchArchive(mapper, temporaryDirectory);
+        var service = new OddsHarvesterImportService(new OddsHarvesterJsonAdapter(mapper), registry,
+                new EuropeanOddsTimestampParser(Set.of("UTC")), mapper, archive);
+        service.importAndArchive("batch-import-04", raw, "artifact:04", "v1", CAPTURED, IMPORTED);
+        var restored = archive.read("batch-import-04").orElseThrow();
+        assertEquals(EuropeanOddsImportStatus.REJECTED, restored.status());
+        assertEquals("BOOKMAKER_IDENTITY_UNKNOWN", restored.issues().get(0).code());
+        assertThrows(FileAlreadyExistsException.class, () -> service.importAndArchive(
+                "batch-import-04", raw, "artifact:04", "v1", CAPTURED, IMPORTED));
+        assertEquals(1, archive.readAll().size());
+    }
+
+    @Test void identicalInputProducesStableQuoteIds() {
+        String raw = payload("Known Book", true);
+        var first = service().buildBatch("batch-stable-a", raw, "artifact", "v1", CAPTURED, IMPORTED);
+        var second = service().buildBatch("batch-stable-b", raw, "artifact", "v1", CAPTURED, IMPORTED);
+        assertEquals(first.quotes().stream().map(EuropeanOddsQuoteRecord::quoteId).toList(),
+                second.quotes().stream().map(EuropeanOddsQuoteRecord::quoteId).toList());
+    }
+}
