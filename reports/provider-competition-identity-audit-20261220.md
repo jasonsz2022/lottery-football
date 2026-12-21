@@ -718,23 +718,43 @@ Combined fixture-level result:
 
 ### Stage 14: row-level independent fixture evidence ledger (2024–2025 tranche)
 
-The candidate CSV now has per-row independent source name/URL, fixture fact status, review notes, and a separate provider event-to-league mapping status. Explicit row-level verification covers 16/78 candidates: 8 from 2024 and 8 from 2025, with 4 Korean and 4 Swedish fixtures per year. The other 62 remain NOT_ROW_VERIFIED; season-level review is not silently promoted to row-level verification. Every row remains UNVERIFIED_HTTP_403_NO_AUTHORITATIVE_EVENT_TO_LEAGUE_CROSSWALK at the provider ID layer.
+The candidate CSV reports/playoffs_1_2_historical_attribution_candidates_20261220.csv now includes:
+- independent_fixture_source_name
+- independent_fixture_source_url
+- fixture_fact_check_status
+- fixture_review_notes
+- provider_event_league_mapping_status
 
-2025 Korean (4 rows): FBref 2025 Korea Republic 1/2 Relegation/Promotion schedule corroborates all four pairings/results: https://fbref.com/en/comps/262/2025/schedule/2025-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures. Yonhap contemporaneous reports corroborate key legs: https://en.yna.co.kr/view/AEN20251207002000315 and https://en.yna.co.kr/view/AEN20251208010000315.
+The ledger has been populated at individual-row level for the 2024 and 2025 tranches: **16 of 78 rows** have explicit independent schedule references and notes. The other 62 remain NOT_ROW_VERIFIED; season-level review is not silently promoted to row-level verification. Every row continues to carry the separate provider mapping state UNVERIFIED_HTTP_403_NO_AUTHORITATIVE_EVENT_TO_LEAGUE_CROSSWALK.
 
-2025 Swedish (4 rows): Swedish FA official reports and FBref corroborate all four pairings: https://www.svenskfotboll.se/nyheter/serier/2025/11/orebro-och-norrby-i-superettan-2026/ ; https://www.svenskfotboll.se/nyheter/serier/2025/11/kval-superettan/ ; https://fbref.com/en/comps/152/2025-2026/2025-2026-Stats. Ledger notes one-day date differences on first legs and regulation-time 1-0 versus 2-1 after extra time for Örebro–Hammarby TFF.
+#### 2025 tranche (8/8 row-level fixture facts corroborated)
 
-2024 Korean (4 rows): FBref schedule corroborates all pairings: https://fbref.com/en/comps/262/2024/schedule/2024-Korea-Republic-12-RelegationPromotion-Play-off-Scores-and-Fixtures. Daegu–Chungnam Asan return leg is noted as regulation 2-1 versus 3-1 after extra time.
+Korea (4 rows): the 2025 FBref Korea Republic 1/2 Relegation/Promotion schedule lists all four candidate fixtures and results:
+- https://fbref.com/en/comps/262/2025/schedule/2025-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures
+- Independent contemporary reporting: https://en.yna.co.kr/view/AEN20251207002000315 and https://en.yna.co.kr/view/AEN20251208010000315
 
-2024 Swedish (4 rows): FBref schedule corroborates all pairings: https://fbref.com/en/comps/152/2024/schedule/2024-Swedish-23-RelegationPromotion-Play-offs-Scores-and-Fixtures. Ledger notes first-leg date offsets and Sundsvall–FC Stockholm regulation 1-2 versus 3-2 after extra time.
+Sweden (4 rows): the Swedish FA's official 2025 qualification report and FBref's 2025–2026 playoff stats page corroborate all four candidate pairings:
+- https://www.svenskfotboll.se/nyheter/serier/2025/11/orebro-och-norrby-i-superettan-2026/
+- https://www.svenskfotboll.se/nyheter/serier/2025/11/kval-superettan/
+- https://fbref.com/en/comps/152/2025-2026/2025-2026-Stats
 
-No historical source rows were rewritten; no importer was executed; no production database, runtime cache, or deployed service was modified.
+The ledger records the one-day candidate/local-date difference for the two Swedish first legs, the regulation-time 1-0 score for Örebro–Hammarby TFF before the official 2-1 after-extra-time result, and the Norrby–Utsikten match score. For Korea it records the Jeju United/Jeju SK and Suwon/Suwon Samsung display-name variants.
 
+#### 2024 tranche (8/8 row-level fixture facts corroborated)
 
-### Stage 14 follow-up: 2023 row-level evidence tranche
+Korea (4 rows): FBref's 2024 Korea Republic 1/2 Relegation/Promotion schedule corroborates the four pairings:
+- https://fbref.com/en/comps/262/2024/schedule/2024-Korea-Republic-12-RelegationPromotion-Play-off-Scores-and-Fixtures
 
-The row-level evidence ledger has now been extended to 2023. Eight additional candidate rows (four Swedish and four Korean) have direct FBref season-schedule URLs and row-specific comparison notes. Swedish fixtures: https://fbref.com/en/comps/152/2023/schedule/2023-Swedish-23-RelegationPromotion-play-offs-Scores-and-Fixtures. Korean fixtures: https://fbref.com/en/comps/262/2023/schedule/2023-Korea-Republic-12-RelegationPromotion-play-off-Scores-and-Fixtures.
+The Daegu–Chungnam Asan return leg is recorded in the candidate ledger as 2-1 at regulation time; FBref's final result is 3-1 after extra time. Other three pairing/score facts match directly.
 
-The 2023 Swedish pairings and scores match; the two first-leg candidate dates are one day later than Swedish local dates. The 2023 Korea pairings match; the Suwon FC–Busan IPark return leg is recorded as 2-1 regulation time in the candidate versus 5-2 after extra time in FBref. These score conventions are explicitly recorded per row.
+Sweden (4 rows): FBref's 2024 Swedish 2/3 Relegation/Promotion schedule corroborates the four pairings:
+- https://fbref.com/en/comps/152/2024/schedule/2024-Swedish-23-RelegationPromotion-Play-offs-Scores-and-Fixtures
 
-Updated ledger totals: 24/78 rows have row-level independent fixture evidence (2023–2025, 8 per season); 54/78 remain NOT_ROW_VERIFIED. All 78 remain unverified for provider numeric event-ID-to-league-ID provenance. No source historical data or runtime state was modified.
+The ledger notes the one-day candidate/local-date difference on both first legs and the Sundsvall–FC Stockholm regulation-time 1-2 versus 3-2 after extra time distinction.
+
+#### Stage 14 status and safety
+
+- 16/78 candidate rows now have direct season-schedule URLs and row-specific review notes.
+- 62/78 remain NOT_ROW_VERIFIED in the ledger and are next in the row-by-row review queue.
+- 78/78 remain provider event-ID-to-league-ID unverified. Public fixture schedules corroborate event facts but do not expose the required FotMob numeric event ID crosswalk.
+- No historical source rows were rewritten; no importer was executed; no production database, runtime cache, or deployed service was modified.

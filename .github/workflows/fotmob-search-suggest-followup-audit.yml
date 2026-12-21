@@ -1,0 +1,39 @@
+name: Read-only FotMob search-suggest follow-up audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_pause_ms:
+        description: Delay between the 15 public GET requests (2000–30000 ms)
+        required: true
+        default: "2000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fotmob-search-followup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate script syntax
+        run: node --check scripts/audit-fotmob-search-suggest-followup.mjs
+      - name: Run offline unit tests
+        run: node --test scripts/tests/audit-fotmob-search-suggest-followup.test.mjs
+      - name: Query five unresolved candidates with three bounded terms each
+        env:
+          FOTMOB_SEARCH_PAUSE_MS: ${{ inputs.request_pause_ms }}
+        run: node scripts/audit-fotmob-search-suggest-followup.mjs
+      - name: Upload raw responses and audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotmob-search-suggest-followup-audit
+          path: fotmob-search-followup-output/
+          if-no-files-found: warn
+          retention-days: 30
