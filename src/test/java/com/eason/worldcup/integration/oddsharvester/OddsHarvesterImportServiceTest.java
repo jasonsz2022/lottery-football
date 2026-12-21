@@ -107,4 +107,15 @@ class OddsHarvesterImportServiceTest {
         assertEquals(first.quotes().stream().map(EuropeanOddsQuoteRecord::quoteId).toList(),
                 second.quotes().stream().map(EuropeanOddsQuoteRecord::quoteId).toList());
     }
+
+    @Test void knownBookmakerWithOneInvalidOutcomeIsPersistedAsPartial() {
+        String raw = payload("Known Book", true).replace("\\"X\\":\\"3.20\\"", "\\"X\\":\\"invalid\\"");
+        var batch = service().buildBatch("batch-import-partial", raw, "artifact:partial", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.PARTIAL, batch.status());
+        assertFalse(batch.quotes().isEmpty());
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("SOURCE_INVALID_CURRENT_ODDS_X")));
+        assertTrue(batch.quotes().stream().noneMatch(q -> q.quoteType() == EuropeanOddsQuoteType.CURRENT
+                && q.outcomeKey().equals("X")));
+    }
+
 }
