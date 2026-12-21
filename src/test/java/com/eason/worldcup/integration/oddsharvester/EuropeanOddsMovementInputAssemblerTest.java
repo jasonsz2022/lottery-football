@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,7 +47,8 @@ class EuropeanOddsMovementInputAssemblerTest {
     }
 
     private EuropeanOddsMovementInputAssembler assembler(List<EuropeanOddsQuoteRecord> rows) throws Exception {
-        var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), directory);
+        Path isolatedArchive = Files.createTempDirectory(directory, "assembler-case-");
+        var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), isolatedArchive);
         String payload = "[{\\"event_id\\":\\"SRC-1\\","
                 + "\\"home_team\\":\\"Manchester City\\","
                 + "\\"away_team\\":\\"Chelsea\\","
@@ -54,12 +56,6 @@ class EuropeanOddsMovementInputAssemblerTest {
                 + "\\"1x2_market\\":[]}]";
         archive.append(new EuropeanOddsImportBatch("batch-1", "OddsHarvester", "test-version",
                 CAPTURED.plusSeconds(1), CAPTURED, "payload.json", "", payload, rows));
-        var schedule = new MatchSchedule();
-        schedule.setMatchId("APP-1");
-        schedule.setMatchDate(LocalDate.parse("2026-01-04"));
-        schedule.setHomeTeamEn("Manchester City");
-        schedule.setAwayTeamEn("Chelsea");
-        schedule.setKickoffTime(LocalTime.of(17, 30));
         return new EuropeanOddsMovementInputAssembler(new EuropeanOddsQuoteQueryService(archive));
     }
 
