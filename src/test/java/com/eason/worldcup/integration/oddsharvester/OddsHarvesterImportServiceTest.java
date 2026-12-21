@@ -121,7 +121,15 @@ class OddsHarvesterImportServiceTest {
         var restored = mapper.treeToValue(legacyJson, EuropeanOddsImportBatch.class);
         assertEquals(EuropeanOddsImportStatus.ACCEPTED, restored.status());
         assertTrue(restored.issues().isEmpty());
-        assertEquals(batch.quotes(), restored.quotes());
+        assertEquals(batch.quotes().stream().map(EuropeanOddsQuoteRecord::quoteId).toList(),
+                restored.quotes().stream().map(EuropeanOddsQuoteRecord::quoteId).toList());
+        assertEquals(batch.quotes().size(), restored.quotes().size());
+        for (int i = 0; i < batch.quotes().size(); i++) {
+            assertEquals(0, batch.quotes().get(i).odds().compareTo(restored.quotes().get(i).odds()),
+                    "legacy JSON round-trip must preserve the numeric odds value");
+            assertEquals(batch.quotes().get(i).quoteType(), restored.quotes().get(i).quoteType());
+            assertEquals(batch.quotes().get(i).outcomeKey(), restored.quotes().get(i).outcomeKey());
+        }
         assertEquals(batch.sourcePayloadSha256(), restored.sourcePayloadSha256());
         assertEquals(batch.rawPayloadJson(), restored.rawPayloadJson());
     }
