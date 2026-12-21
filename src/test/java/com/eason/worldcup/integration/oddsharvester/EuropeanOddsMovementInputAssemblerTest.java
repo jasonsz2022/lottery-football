@@ -49,11 +49,11 @@ class EuropeanOddsMovementInputAssemblerTest {
     private EuropeanOddsMovementInputAssembler assembler(List<EuropeanOddsQuoteRecord> rows) throws Exception {
         Path isolatedArchive = Files.createTempDirectory(directory, "assembler-case-");
         var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), isolatedArchive);
-        String payload = "[{\\"event_id\\":\\"SRC-1\\","
-                + "\\"home_team\\":\\"Manchester City\\","
-                + "\\"away_team\\":\\"Chelsea\\","
-                + "\\"match_date\\":\\"2026-01-04 17:30:00 UTC\\","
-                + "\\"1x2_market\\":[]}]";
+        String payload = "[{\"event_id\":\"SRC-1\","
+                + "\"home_team\":\"Manchester City\","
+                + "\"away_team\":\"Chelsea\","
+                + "\"match_date\":\"2026-01-04 17:30:00 UTC\","
+                + "\"1x2_market\":[]}]";
         archive.append(new EuropeanOddsImportBatch("batch-1", "OddsHarvester", "test-version",
                 CAPTURED.plusSeconds(1), CAPTURED, "payload.json", "", payload, rows));
         return new EuropeanOddsMovementInputAssembler(new EuropeanOddsQuoteQueryService(archive));
