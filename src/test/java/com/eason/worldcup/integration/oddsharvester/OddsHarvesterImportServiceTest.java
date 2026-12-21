@@ -109,7 +109,7 @@ class OddsHarvesterImportServiceTest {
     }
 
     @Test void knownBookmakerWithOneInvalidOutcomeIsPersistedAsPartial() {
-        String raw = payload("Known Book", true).replace("\\"X\\":\\"3.20\\"", "\\"X\\":\\"invalid\\"");
+        String raw = payload("Known Book", true).replace("\"X\":\"3.20\"", "\"X\":\"invalid\"");
         var batch = service().buildBatch("batch-import-partial", raw, "artifact:partial", "v1", CAPTURED, IMPORTED);
         assertEquals(EuropeanOddsImportStatus.PARTIAL, batch.status());
         assertFalse(batch.quotes().isEmpty());
