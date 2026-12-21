@@ -43,7 +43,7 @@ export function extractPageIdentity(html) {
     ?? pageProps?.general
     ?? pageProps?.content?.matchDetails?.general;
   if (!general || typeof general !== 'object') return null;
-  return {
+  const identity = {
     match_id: general.matchId == null ? null : String(general.matchId),
     league_id: general.leagueId == null ? null : String(general.leagueId),
     league_name: typeof general.leagueName === 'string' ? general.leagueName : null,
@@ -52,6 +52,7 @@ export function extractPageIdentity(html) {
     home_team: typeof general.homeTeam?.name === 'string' ? general.homeTeam.name : null,
     away_team: typeof general.awayTeam?.name === 'string' ? general.awayTeam.name : null
   };
+  return Object.values(identity).some(value => value !== null) ? identity : null;
 }
 
 export function classifyCandidate(candidate, httpStatus, identity) {
