@@ -115,6 +115,9 @@ public class OddsHarvesterJsonAdapter {
         }
 
         JsonNode blockedNode = book.get("blocked_outcomes");
+        boolean blockedOutcomesMalformed = blockedNode != null && !blockedNode.isNull()
+                && !validBlockedOutcomes(blockedNode, expected, rawKeys);
+        if (blockedOutcomesMalformed) issues.add("BLOCKED_OUTCOMES_INVALID");
         for (int i = 0; i < expected.size(); i++) {
             String outcomeKey = expected.get(i);
             String rawKey = rawKeys.get(outcomeKey);
@@ -123,7 +126,8 @@ public class OddsHarvesterJsonAdapter {
                 issues.add("INVALID_CURRENT_ODDS:" + outcomeKey);
                 current = null;
             }
-            boolean blocked = containsText(blockedNode, outcomeKey) || containsText(blockedNode, rawKey);
+            boolean blocked = !blockedOutcomesMalformed
+                    && (containsText(blockedNode, outcomeKey) || containsText(blockedNode, rawKey));
             EuropeanOddsPoint opening = null;
             List<EuropeanOddsPoint> history = new ArrayList<>();
             if (historyAligned) {
@@ -224,6 +228,19 @@ public class OddsHarvesterJsonAdapter {
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    private static boolean validBlockedOutcomes(JsonNode node, List<String> expected,
+            Map<String, String> rawKeys) {
+        if (!node.isArray()) return false;
+        for (JsonNode value : node) {
+            if (!value.isTextual() || value.asText().isBlank()) return false;
+            String key = value.asText();
+            boolean recognized = expected.stream().anyMatch(item -> item.equalsIgnoreCase(key))
+                    || rawKeys.values().stream().anyMatch(item -> item.equalsIgnoreCase(key));
+            if (!recognized) return false;
+        }
+        return true;
     }
 
     private static boolean containsText(JsonNode node, String expected) {

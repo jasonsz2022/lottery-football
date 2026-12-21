@@ -26,7 +26,9 @@ class EuropeanOddsQuoteQueryServiceTest {
         EuropeanOddsSourceTimestamp timestamp = rawTime == null ? null
                 : new EuropeanOddsTimestampParser(Set.of("UTC")).parse(rawTime, "UTC");
         return new EuropeanOddsQuoteRecord(id, applicationMatchId, sourceMatchId, bookmaker,
-                "market-" + market.name(), market, period, "", outcome, type,
+                "market-" + market.name(), market, period,
+                (market == OddsMarketType.OVER_UNDER || market == OddsMarketType.ASIAN_HANDICAP) ? "2.5" : "",
+                outcome, type,
                 new BigDecimal("2.10"), timestamp, capturedAt, "payload.json", "{}");
     }
 

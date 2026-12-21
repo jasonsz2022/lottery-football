@@ -30,6 +30,17 @@ public record EuropeanOddsQuoteRecord(String quoteId, String applicationMatchId,
             throw new IllegalArgumentException("source payload reference or raw quote JSON is required");
         applicationMatchId = applicationMatchId == null ? "" : applicationMatchId.trim();
         marketLine = marketLine == null ? "" : marketLine.trim();
+        if (period == OddsPeriod.UNKNOWN)
+            throw new IllegalArgumentException("period must be a recognized market period");
+        if (marketType == OddsMarketType.OVER_UNDER || marketType == OddsMarketType.ASIAN_HANDICAP) {
+            if (marketLine.isBlank())
+                throw new IllegalArgumentException("totals and Asian handicap quotes require a market line");
+            try {
+                new BigDecimal(marketLine);
+            } catch (NumberFormatException invalidLine) {
+                throw new IllegalArgumentException("marketLine must be numeric", invalidLine);
+            }
+        }
     }
     private static void requireText(String value, String field) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " must not be blank");
