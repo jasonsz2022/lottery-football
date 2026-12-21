@@ -171,16 +171,16 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void excludesHistoryOlderThanTheOneYearWindow() {
-        var old = history("old-1", "LEAGUE-1", LocalDate.of(2025, 12, 9),
+    void excludesHistoryOlderThanTheRollingTwoYearWindow() {
+        var old = history("old-1", "LEAGUE-1", LocalDate.of(2024, 12, 9),
                 "A", "B", 2, 1, openings());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
                 analyzer.analyze(current(), List.of(old)).status());
     }
 
     @Test
-    void includesHistoryExactlyOneYearBeforeCurrentFixtureDate() {
-        var baseline = history("one-year-boundary", "LEAGUE-1", LocalDate.of(2025, 12, 10),
+    void includesHistoryExactlyTwoYearsBeforeCurrentFixtureDate() {
+        var baseline = history("two-year-boundary", "LEAGUE-1", LocalDate.of(2024, 12, 10),
                 "A", "B", 2, 1, openings());
         var result = analyzer.analyze(current(), List.of(baseline));
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
