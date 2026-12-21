@@ -220,37 +220,6 @@ class OddsMovementAnalyzerTest {
     }
 
     @Test
-    void allowsTwoMovementQualifiedBookmakersWhenThreeValidProvidersHaveDirectionalVotes() {
-        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(2, 10, 10, true));
-        List<OddsMovementAnalyzer.Observation> oneOutcomeNodes = new ArrayList<>();
-        List<OddsMovementAnalyzer.Observation> stationaryNodes = new ArrayList<>();
-        for (int n = 0; n < 10; n++) {
-            Instant capturedAt = Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L);
-            oneOutcomeNodes.add(new OddsMovementAnalyzer.Observation(capturedAt,
-                    oddsFromProbabilities("0.45", "0.24", "0.31")));
-            stationaryNodes.add(new OddsMovementAnalyzer.Observation(capturedAt,
-                    oddsFromProbabilities("0.50", "0.25", "0.25")));
-        }
-        books.add(new OddsMovementAnalyzer.BookmakerSeries("bwin", true,
-                Instant.parse("2026-01-01T00:02:00Z"),
-                oddsFromProbabilities("0.50", "0.25", "0.25"), oneOutcomeNodes));
-        books.add(new OddsMovementAnalyzer.BookmakerSeries("Unibet", true,
-                Instant.parse("2026-01-01T00:03:00Z"),
-                oddsFromProbabilities("0.50", "0.25", "0.25"), stationaryNodes));
-
-        var result = analyzer.analyze(books);
-
-        assertEquals(OddsMovementAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(OddsMovementAnalyzer.Direction.AWAY, result.direction());
-        assertEquals(3, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
-        var thirdBook = result.bookmakers().stream()
-                .filter(book -> book.bookmaker().equals("bwin")).findFirst().orElseThrow();
-        assertFalse(thirdBook.movementQualified());
-        assertEquals(OddsMovementAnalyzer.Direction.AWAY, thirdBook.direction());
-        assertEquals(List.of("Betclic", "Bets.io"), result.earliestTwo());
-    }
-
-    @Test
     void refusesDirectionWhenOnlyTwoValidProvidersHaveAUniqueDirection() {
         List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(2, 10, 10, true));
         List<OddsMovementAnalyzer.Observation> stationaryNodes = new ArrayList<>();
@@ -298,6 +267,62 @@ class OddsMovementAnalyzerTest {
         return Map.of("1", BigDecimal.ONE.divide(bd(home), java.math.MathContext.DECIMAL128),
                 "X", BigDecimal.ONE.divide(bd(draw), java.math.MathContext.DECIMAL128),
                 "2", BigDecimal.ONE.divide(bd(away), java.math.MathContext.DECIMAL128));
+    }
+
+    @Test
+    void rejectsTieBetweenExactlyTwoEarliestQualifiedOpeners() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(4, 10, 10, true));
+        for (int i = 0; i < books.size(); i++) {
+            var book = books.get(i);
+            Instant opening = switch (i) {
+                case 0, 1 -> Instant.parse("2026-01-01T00:00:00Z");
+                case 2 -> Instant.parse("2026-01-01T00:01:00Z");
+                default -> Instant.parse("2026-01-01T00:02:00Z");
+            };
+            books.set(i, new OddsMovementAnalyzer.BookmakerSeries(book.bookmaker(), true,
+                    opening, book.openingOdds(), book.observations()));
+        }
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, result.status());
+        assertEquals("TIED_OPENING_TIME_AT_SECOND_QUALIFIED_OPENER", result.reason());
+        assertTrue(result.earliestTwo().isEmpty());
+        assertNull(result.direction());
+    }
+
+    @Test
+    void unqualifiedBookmakerCannotContributeDirectionVoteEvenWhenItHasOneOutcomeDirection() {
+        List<OddsMovementAnalyzer.BookmakerSeries> books = new ArrayList<>(series(2, 10, 10, true));
+        List<OddsMovementAnalyzer.Observation> oneOutcomeNodes = new ArrayList<>();
+        List<OddsMovementAnalyzer.Observation> stationaryNodes = new ArrayList<>();
+        for (int n = 0; n < 10; n++) {
+            Instant capturedAt = Instant.parse("2026-01-02T00:00:00Z").plusSeconds(n * 60L);
+            oneOutcomeNodes.add(new OddsMovementAnalyzer.Observation(capturedAt,
+                    oddsFromProbabilities("0.45", "0.24", "0.31")));
+            stationaryNodes.add(new OddsMovementAnalyzer.Observation(capturedAt,
+                    oddsFromProbabilities("0.50", "0.25", "0.25")));
+        }
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("bwin", true,
+                Instant.parse("2026-01-01T00:02:00Z"),
+                oddsFromProbabilities("0.50", "0.25", "0.25"), oneOutcomeNodes));
+        books.add(new OddsMovementAnalyzer.BookmakerSeries("Unibet", true,
+                Instant.parse("2026-01-01T00:03:00Z"),
+                oddsFromProbabilities("0.50", "0.25", "0.25"), stationaryNodes));
+
+        var result = analyzer.analyze(books);
+
+        assertEquals(OddsMovementAnalyzer.Status.DIRECTION_UNRESOLVED, result.status());
+        assertEquals("FEWER_THAN_THREE_DIRECTIONAL_VOTES", result.reason());
+        assertNull(result.direction());
+        assertEquals(2, result.votes().get(OddsMovementAnalyzer.Direction.AWAY));
+        assertEquals(2, result.votes().values().stream().mapToInt(Integer::intValue).sum());
+        var thirdBook = result.bookmakers().stream()
+                .filter(book -> book.bookmaker().equals("bwin")).findFirst().orElseThrow();
+        assertFalse(thirdBook.movementQualified());
+        // The provider's diagnostic direction is retained, but it is not counted as a vote.
+        assertEquals(OddsMovementAnalyzer.Direction.AWAY, thirdBook.direction());
+        assertEquals(List.of("Betclic", "Bets.io"), result.earliestTwo());
     }
 
     private static BigDecimal bd(String value) { return new BigDecimal(value); }

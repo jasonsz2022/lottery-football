@@ -128,7 +128,9 @@ public final class OddsMovementAnalyzer {
         long booksAtOrBeforeSecondOpening = secondOpeningAt == null ? 0
                 : orderedQualifiedBooks.stream()
                         .filter(book -> !book.actualOpeningAt().isAfter(secondOpeningAt)).count();
-        if (booksAtOrBeforeSecondOpening > 2) {
+        boolean earliestTwoShareOpeningTime = openers.size() == 2
+                && openers.get(0).actualOpeningAt().equals(openers.get(1).actualOpeningAt());
+        if (earliestTwoShareOpeningTime || booksAtOrBeforeSecondOpening > 2) {
             return result(Status.DIRECTION_UNRESOLVED, null, evaluated, List.of(), Map.of(),
                     "TIED_OPENING_TIME_AT_SECOND_QUALIFIED_OPENER");
         }
@@ -142,14 +144,12 @@ public final class OddsMovementAnalyzer {
                     "EARLIEST_TWO_QUALIFIED_OPENERS_DISAGREE");
         }
 
-        // Direction voting requires three effective providers. A valid provider may
-        // contribute a clear direction when at least one outcome passed the 70%
-        // persistence gate, even if fewer than two outcomes passed the bookmaker-level
-        // movement qualification. The two-bookmaker qualification gate above remains
-        // independently mandatory.
+        // Only bookmakers that pass the bookmaker-level movement qualification
+        // may contribute a direction vote. A valid but unqualified provider remains
+        // visible in the evaluation for diagnostics, but cannot influence the result.
         Map<Direction, Integer> votes = new EnumMap<>(Direction.class);
         int directionalVoters = 0;
-        for (BookmakerEvaluation book : valid) {
+        for (BookmakerEvaluation book : qualifiedBooks) {
             if (book.direction() != null) {
                 votes.merge(book.direction(), 1, Integer::sum);
                 directionalVoters++;

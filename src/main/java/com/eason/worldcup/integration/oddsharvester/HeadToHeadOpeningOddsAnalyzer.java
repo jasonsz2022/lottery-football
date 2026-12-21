@@ -69,7 +69,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         }
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
-        LocalDate from = current.date().minusYears(1);
+        LocalDate from = current.date().minusYears(2);
         // Unknown competition identity cannot safely be assumed unrelated to the current competition.
         if (history.stream().anyMatch(f -> f != null && blank(f.competitionId()))) {
             return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
@@ -102,7 +102,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
                     "A_MATCHING_HISTORICAL_FIXTURE_HAS_MISSING_ID_OR_RESULT");
         }
         if (matchingHistory.isEmpty()) return empty(Status.NO_MATCHING_HEAD_TO_HEAD,
-                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_ONE_YEAR");
+                "NO_SAME_COMPETITION_AND_TEAM_PAIR_WITHIN_ROLLING_24_MONTHS");
 
         // Composite match identity: competition + date + unordered team IDs.
         // Fixture ID is a consistency check, not the sole deduplication key.
@@ -259,9 +259,81 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     private static boolean sameHistoricalRecord(Fixture a, Fixture b) {
-        return a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())
-                && a.homeScore().equals(b.homeScore()) && a.awayScore().equals(b.awayScore())
-                && a.bookmakerOpenings().equals(b.bookmakerOpenings());
+        boolean sameTeamOrientedResult;
+        boolean reversedVenue;
+        if (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())) {
+            reversedVenue = false;
+            sameTeamOrientedResult = a.homeScore().equals(b.homeScore())
+                    && a.awayScore().equals(b.awayScore());
+        } else {
+            reversedVenue = a.homeTeamId().equals(b.awayTeamId())
+                    && a.awayTeamId().equals(b.homeTeamId());
+            sameTeamOrientedResult = reversedVenue
+                    && a.homeScore().equals(b.awayScore())
+                    && a.awayScore().equals(b.homeScore());
+        }
+        if (!sameTeamOrientedResult) return false;
+        Map<String, OpeningOdds> aOpenings = teamOrientedOpenings(a.bookmakerOpenings(), false);
+        Map<String, OpeningOdds> bOpenings = teamOrientedOpenings(b.bookmakerOpenings(), reversedVenue);
+        return openingMapsEquivalent(aOpenings, bOpenings);
+    }
+
+    /**
+     * Odds are decimal measurements: 2.0 and 2.00 represent the same price.
+     * BigDecimal.equals() also compares scale, so compare values numerically.
+     */
+    private static boolean openingMapsEquivalent(
+            Map<String, OpeningOdds> first, Map<String, OpeningOdds> second) {
+        if (first == null || second == null || !first.keySet().equals(second.keySet())) return false;
+        for (String bookmaker : first.keySet()) {
+            OpeningOdds a = first.get(bookmaker);
+            OpeningOdds b = second.get(bookmaker);
+            if (a == null || b == null) {
+                if (a != b) return false;
+                continue;
+            }
+            if (a.openingTimeVerified() != b.openingTimeVerified()
+                    || !oddsEquivalent(a.odds(), b.odds())) return false;
+        }
+        return true;
+    }
+
+    private static boolean oddsEquivalent(
+            Map<String, BigDecimal> first, Map<String, BigDecimal> second) {
+        if (first == null || second == null || !first.keySet().equals(second.keySet())) return false;
+        for (String outcome : first.keySet()) {
+            BigDecimal a = first.get(outcome);
+            BigDecimal b = second.get(outcome);
+            if (a == null || b == null) {
+                if (a != b) return false;
+            } else if (a.compareTo(b) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, OpeningOdds> teamOrientedOpenings(
+            Map<String, OpeningOdds> source, boolean reversedVenue) {
+        Map<String, OpeningOdds> normalized = normalizeOpenings(source);
+        if (normalized == null || !reversedVenue) return normalized;
+        Map<String, OpeningOdds> oriented = new LinkedHashMap<>();
+        for (Map.Entry<String, OpeningOdds> entry : normalized.entrySet()) {
+            OpeningOdds opening = entry.getValue();
+            if (opening == null) {
+                oriented.put(entry.getKey(), null);
+                continue;
+            }
+            Map<String, BigDecimal> odds = new LinkedHashMap<>(opening.odds());
+            boolean hasHome = odds.containsKey("1");
+            boolean hasAway = odds.containsKey("2");
+            BigDecimal home = odds.remove("1");
+            BigDecimal away = odds.remove("2");
+            if (hasHome) odds.put("2", home);
+            if (hasAway) odds.put("1", away);
+            oriented.put(entry.getKey(), new OpeningOdds(odds, opening.openingTimeVerified()));
+        }
+        return oriented;
     }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
