@@ -31,15 +31,21 @@ class OddsHarvesterImportServiceTest {
     private static final Instant IMPORTED = Instant.parse("2026-12-22T10:01:00Z");
 
     private String payload(String bookmakerName, boolean includeIdentity) {
-        String identity = includeIdentity ? "\\\"event_id\\\":\\\"source-77\\\", " : "";
-        return "[{" + identity + "\\\"home_team\\\":\\\"Alpha\\\",\\\"away_team\\\":\\\"Beta\\\"," +
-                "\\\"1x2_market\\\":[{" +
-                "\\\"bookmaker_name\\\":\\\"" + bookmakerName + "\\\",\\\"period\\\":\\\"FullTime\\\"," +
-                "\\\"1\\\":\\\"2.10\\\",\\\"X\\\":\\\"3.20\\\",\\\"2\\\":\\\"3.60\\\"," +
-                "\\\"odds_history_data\\\":[" +
-                "{\\\"opening_odds\\\":{\\\"timestamp\\\":\\\"2026-12-20T10:00:00\\\",\\\"odds\\\":2.30}," +
-                " \\\"odds_history\\\":[{\\\"timestamp\\\":\\\"2026-12-21T10:00:00\\\",\\\"odds\\\":2.20}]}," +
-                "{},{}]}]}]";
+        String identity = includeIdentity ? "\"event_id\":\"source-77\"," : "";
+        return """
+                [{%s
+                  "home_team":"Alpha","away_team":"Beta",
+                  "1x2_market":[{
+                    "bookmaker_name":"%s","period":"FullTime",
+                    "1":"2.10","X":"3.20","2":"3.60",
+                    "odds_history_data":[
+                      {"opening_odds":{"timestamp":"2026-12-20T10:00:00","odds":2.30},
+                       "odds_history":[{"timestamp":"2026-12-21T10:00:00","odds":2.20}]},
+                      {},{}
+                    ]
+                  }]
+                }]
+                """.formatted(identity, bookmakerName);
     }
 
     @Test void mapsCurrentOpeningAndHistoryWithoutGuessingTimezoneOrApplicationFixture() {
