@@ -76,6 +76,12 @@ public final class OddsHarvesterImportService {
                             match.sourceMatchId(), market.bookmakerRawName()));
                 }
                 for (EuropeanOddsOutcome outcome : market.outcomes().values()) {
+                    if (outcome.blocked()) {
+                        issues.add(issue("SOURCE_OUTCOME_BLOCKED",
+                                "The source marks this outcome as blocked; current and historical quotes were excluded.",
+                                match.sourceMatchId(), market.bookmakerRawName()));
+                        continue;
+                    }
                     if (outcome.currentOdds() != null) {
                         addQuote(quotesById, issues, quote(match, market, outcome, bookmaker.get(),
                                 EuropeanOddsQuoteType.CURRENT, outcome.currentOdds(), null, capturedAt,
