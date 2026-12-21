@@ -100,6 +100,42 @@ class OddsHarvesterImportServiceTest {
         assertEquals(1, archive.readAll().size());
     }
 
+    @Test void blockedOutcomeIsExcludedFromCurrentAndHistoricalQuotes() {
+        String raw = payload("Known Book", true)
+                .replace("\\"period\\":\\"FullTime\\",", "\\"period\\":\\"FullTime\\",\\"blocked_outcomes\\":[\\"1\\"],");
+        var batch = service().buildBatch("batch-import-blocked", raw, "artifact:blocked", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.PARTIAL, batch.status());
+        assertTrue(batch.quotes().stream().noneMatch(q -> q.outcomeKey().equals("1")));
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("SOURCE_OUTCOME_BLOCKED")
+                && i.sourceMatchId().equals("source-77")));
+    }
+
+    @Test void legacyArchiveJsonWithoutStatusAndIssuesUsesBackwardCompatibleDefaults() throws Exception {
+        String raw = payload("Known Book", true);
+        var batch = service().buildBatch("batch-legacy-source", raw, "artifact:legacy", "v1", CAPTURED, IMPORTED);
+        var legacyJson = mapper.valueToTree(batch);
+        legacyJson.remove("status");
+        legacyJson.remove("issues");
+
+        var restored = mapper.treeToValue(legacyJson, EuropeanOddsImportBatch.class);
+        assertEquals(EuropeanOddsImportStatus.ACCEPTED, restored.status());
+        assertTrue(restored.issues().isEmpty());
+        assertEquals(batch.quotes(), restored.quotes());
+        assertEquals(batch.sourcePayloadSha256(), restored.sourcePayloadSha256());
+        assertEquals(batch.rawPayloadJson(), restored.rawPayloadJson());
+    }
+
+    @Test void rejectedBatchCannotContainQuotes() {
+        var issue = new EuropeanOddsImportIssue("REJECTED", "Rejected fixture", "", "",
+                EuropeanOddsImportIssue.Severity.ERROR);
+        String raw = payload("Known Book", true);
+        var accepted = service().buildBatch("batch-rejected-guard-source", raw, "artifact:guard", "v1", CAPTURED, IMPORTED);
+        assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsImportBatch(
+                "batch-rejected-guard", "OddsHarvester", "v1", IMPORTED, CAPTURED,
+                "artifact:guard", accepted.sourcePayloadSha256(), raw, accepted.quotes(),
+                EuropeanOddsImportStatus.REJECTED, java.util.List.of(issue)));
+    }
+
     @Test void identicalInputProducesStableQuoteIds() {
         String raw = payload("Known Book", true);
         var first = service().buildBatch("batch-stable-a", raw, "artifact", "v1", CAPTURED, IMPORTED);
