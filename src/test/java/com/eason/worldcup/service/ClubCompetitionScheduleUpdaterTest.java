@@ -512,11 +512,13 @@ class ClubCompetitionScheduleUpdaterTest {
                 "Caernarfon",
                 "FC Levadia Tallinn");
         espnLevadia.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        espnLevadia.setGroupName("欧协联");
         MatchSchedule fotMobLevadia = completedSchedule(
                 "FOTMOB-CLUB_OFFICIAL_OTHER-5786616",
                 "Caernarfon",
                 "FCI Levadia");
         fotMobLevadia.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        fotMobLevadia.setGroupName("欧协联");
 
         List<MatchSchedule> levadiaSchedules = updater.deduplicateSchedulesByFixture(
                 List.of(espnLevadia, fotMobLevadia));
@@ -542,6 +544,25 @@ class ClubCompetitionScheduleUpdaterTest {
 
         assertEquals(1, hamKamSchedules.size());
         assertEquals("汉坎", hamKamSchedules.get(0).getAwayTeamCn());
+    }
+
+    @Test
+    void shouldKeepUnlabelledOfficialCompetitionsSeparatedAcrossProviders() {
+        MatchSchedule first = completedSchedule(
+                "ESPN-CLUB_OFFICIAL_OTHER-10001",
+                "测试主队",
+                "测试客队");
+        first.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        MatchSchedule second = completedSchedule(
+                "FOTMOB-CLUB_OFFICIAL_OTHER-20002",
+                "测试主队",
+                "测试客队");
+        second.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+
+        List<MatchSchedule> schedules = updater.deduplicateSchedulesByFixture(
+                List.of(first, second));
+
+        assertEquals(2, schedules.size());
     }
 
     @Test
@@ -2054,7 +2075,7 @@ class ClubCompetitionScheduleUpdaterTest {
                         && !source.calendarYearSeason()));
         assertTrue(sources.stream().anyMatch(source ->
                 "9551".equals(source.leagueId())
-                        && source.competition() == Competition.K_LEAGUE_1
+                        && source.competition() == Competition.KOREA_FA_CUP
                         && "韩国杯".equals(source.sourceCompetition())
                         && source.calendarYearSeason()));
         assertEquals("2014", sources.stream()

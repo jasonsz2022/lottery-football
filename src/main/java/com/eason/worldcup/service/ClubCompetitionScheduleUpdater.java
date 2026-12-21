@@ -2413,7 +2413,7 @@ public class ClubCompetitionScheduleUpdater {
                 .stream()
                 .filter(teamName -> !teamName.isBlank())
                 .map(teamName -> schedule.getCompetition() + "|" + matchDate + "|" + teamName
-                        + "|" + canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId()))
+                        + "|" + canonicalCompetitionContext(schedule))
                 .distinct()
                 .toList();
     }
@@ -2491,8 +2491,13 @@ public class ClubCompetitionScheduleUpdater {
         return schedule.getKickoffTime() == null ? "UNKNOWN_KICKOFF" : schedule.getKickoffTime().toString();
     }
 
-    private String canonicalCompetitionContext(String groupName, String matchId) {
-        return CompetitionSourceIdentity.deduplicationKey(groupName, matchId);
+    private String canonicalCompetitionContext(MatchSchedule schedule) {
+        if (schedule.getCompetition() != Competition.CLUB_OFFICIAL_OTHER) {
+            return "";
+        }
+        return CompetitionSourceIdentity.deduplicationKey(
+                schedule.getGroupName(),
+                schedule.getMatchId());
     }
 
     private boolean areSimilarScheduleTeams(
@@ -2572,7 +2577,7 @@ public class ClubCompetitionScheduleUpdater {
         return schedule.getCompetition()
                 + "|" + schedule.getMatchDate()
                 + "|" + canonicalTeamName(teamName)
-                + "|" + canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId())
+                + "|" + canonicalCompetitionContext(schedule)
                 + "|" + goalsFor
                 + "|" + goalsAgainst
                 + "|" + scheduleKickoffIdentity(schedule);
@@ -2664,7 +2669,7 @@ public class ClubCompetitionScheduleUpdater {
 
     private String fixtureCompetitionContext(MatchSchedule schedule) {
         return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
-                ? canonicalCompetitionContext(schedule.getGroupName(), schedule.getMatchId())
+                ? canonicalCompetitionContext(schedule)
                 : "";
     }
 

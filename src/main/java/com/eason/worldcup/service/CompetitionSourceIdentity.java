@@ -81,7 +81,7 @@ public final class CompetitionSourceIdentity {
 
     private static String stripRoundSuffix(String value) {
         return value == null ? "" : value.trim().replaceFirst(
-                "(?i)\\s*第?\\s*(?:\\d+(?:/\\d+)?|FINAL|决赛).*$",
+                "(?i)(?:\\s+第?\\s*(?:\\d+(?:/\\d+)?|FINAL|决赛).*$|第\\s*(?:\\d+(?:/\\d+)?|FINAL|决赛).*$)",
                 "");
     }
 
