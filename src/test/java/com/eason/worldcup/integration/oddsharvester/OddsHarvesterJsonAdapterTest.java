@@ -177,6 +177,21 @@ class OddsHarvesterJsonAdapterTest {
                 () -> adapter.parse(new ObjectMapper().readTree("{\"match\":{}}")));
     }
 
+
+    @Test
+    void rejectsMalformedBlockedOutcomesInsteadOfTreatingThemAsUnblocked() throws Exception {
+        String json = """
+                [{"event_id":"source-1","1x2_market":[{
+                  "bookmaker_name":"Book A","period":"FullTime",
+                  "blocked_outcomes":{"1":true},
+                  "1":"2.10","X":"3.20","2":"3.60"
+                }]}]
+                """;
+        var market = adapter.parse(new ObjectMapper().readTree(json)).get(0).markets().get(0);
+        assertTrue(market.validationIssues().contains("BLOCKED_OUTCOMES_INVALID"));
+        assertFalse(market.outcomes().get("1").blocked());
+    }
+
     @Test
     void parsesRealCollectionWhenInputPathIsProvided() throws Exception {
         String input = System.getProperty("oddsharvester.input");
