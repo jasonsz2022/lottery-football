@@ -102,7 +102,7 @@ class OddsHarvesterImportServiceTest {
 
     @Test void blockedOutcomeIsExcludedFromCurrentAndHistoricalQuotes() {
         String raw = payload("Known Book", true)
-                .replace("\\"period\\":\\"FullTime\\",", "\\"period\\":\\"FullTime\\",\\"blocked_outcomes\\":[\\"1\\"],");
+                .replace("\"period\":\"FullTime\",", "\"period\":\"FullTime\",\"blocked_outcomes\":[\"1\"],");
         var batch = service().buildBatch("batch-import-blocked", raw, "artifact:blocked", "v1", CAPTURED, IMPORTED);
         assertEquals(EuropeanOddsImportStatus.PARTIAL, batch.status());
         assertTrue(batch.quotes().stream().noneMatch(q -> q.outcomeKey().equals("1")));
