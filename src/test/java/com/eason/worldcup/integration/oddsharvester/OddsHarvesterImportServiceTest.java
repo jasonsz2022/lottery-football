@@ -164,6 +164,66 @@ class OddsHarvesterImportServiceTest {
                 && q.outcomeKey().equals("X")));
     }
 
+
+    @Test void conflictingDuplicateObservationsAreAllExcludedIncludingLaterMatchingRows() {
+        String raw = """
+                [{
+                  "event_id":"source-77",
+                  "1x2_market":[
+                    {"bookmaker_name":"Known Book","period":"FullTime","1":"2.10","X":"3.20","2":"3.60"},
+                    {"bookmaker_name":"Known Book","period":"FullTime","1":"2.20","X":"3.30","2":"3.70"},
+                    {"bookmaker_name":"Known Book","period":"FullTime","1":"2.10","X":"3.20","2":"3.60"}
+                  ]
+                }]
+                """;
+        var batch = service().buildBatch("batch-conflicting-observations", raw,
+                "artifact:conflicts", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.REJECTED, batch.status());
+        assertTrue(batch.quotes().isEmpty(),
+                "neither the first value nor a later matching duplicate may survive a conflict");
+        assertEquals(3, batch.issues().stream()
+                .filter(i -> i.code().equals("CONFLICTING_DUPLICATE_OBSERVATION")).count());
+    }
+
+    @Test void unknownMarketPeriodIsExcluded() {
+        String raw = payload("Known Book", true).replace("\"period\":\"FullTime\"",
+                "\"period\":\"UnrecognizedPeriod\"");
+        var batch = service().buildBatch("batch-unknown-period", raw,
+                "artifact:unknown-period", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.REJECTED, batch.status());
+        assertTrue(batch.quotes().isEmpty());
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("MARKET_PERIOD_UNKNOWN")));
+    }
+
+    @Test void totalsMarketWithoutExplicitLineIsExcluded() {
+        String raw = """
+                [{
+                  "event_id":"source-77",
+                  "over_under_market":[{
+                    "bookmaker_name":"Known Book","period":"FullTime",
+                    "submarket_name":"Total Goals",
+                    "odds_over":"1.90","odds_under":"1.90"
+                  }]
+                }]
+                """;
+        var batch = service().buildBatch("batch-missing-line", raw,
+                "artifact:missing-line", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.REJECTED, batch.status());
+        assertTrue(batch.quotes().isEmpty());
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("MARKET_LINE_MISSING")));
+    }
+
+    @Test void malformedBlockedOutcomesExcludeTheEntireMarket() {
+        String raw = payload("Known Book", true)
+                .replace("\"period\":\"FullTime\",",
+                        "\"period\":\"FullTime\",\"blocked_outcomes\":{\"1\":true},");
+        var batch = service().buildBatch("batch-malformed-blocked", raw,
+                "artifact:malformed-blocked", "v1", CAPTURED, IMPORTED);
+        assertEquals(EuropeanOddsImportStatus.REJECTED, batch.status());
+        assertTrue(batch.quotes().isEmpty());
+        assertTrue(batch.issues().stream().anyMatch(i -> i.code().equals("SOURCE_BLOCKED_OUTCOMES_INVALID")));
+    }
+
     @Test void bookmakerMarketNormalizesOutcomeIterationOrderAcrossInputMapOrders() {
         Map<String, EuropeanOddsOutcome> firstOrder = new LinkedHashMap<>();
         firstOrder.put("X", new EuropeanOddsOutcome("X", "X", null, null, java.util.List.of(), false));
