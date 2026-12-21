@@ -344,6 +344,113 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     private static HeadToHeadOpeningOddsAnalyzer.OpeningOdds opening() {
         return openingFromProbabilities("0.50", "0.25", "0.25");
     }
+    private static Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> asymmetricOpenings(
+            String home, String draw, String away) {
+        var opening = new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(Map.of(
+                "1", new BigDecimal(home), "X", new BigDecimal(draw), "2", new BigDecimal(away)), true);
+        Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> map = new LinkedHashMap<>();
+        for (String book : List.of("Betclic", "Bets.io", "bwin", "Unibet")) map.put(book, opening);
+        return map;
+    }
+
+    @Test
+    void excludesHistoryOlderThanTheRolling24MonthWindow() {
+        var old = history("old-1", "LEAGUE-1", LocalDate.of(2024, 12, 9),
+                "A", "B", 2, 1, openings());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
+                analyzer.analyze(current(), List.of(old)).status());
+    }
+
+    @Test
+    void includesHistoryExactly24MonthsBeforeCurrentFixtureDate() {
+        var baseline = history("24-month-boundary", "LEAGUE-1", LocalDate.of(2024, 12, 10),
+                "A", "B", 2, 1, openings());
+        var result = analyzer.analyze(current(), List.of(baseline));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+    }
+
+    @Test
+    void excludesFutureDatedHeadToHeadFixtures() {
+        var future = history("future-1", "LEAGUE-1", LocalDate.of(2026, 12, 11),
+                "A", "B", 2, 1, openings());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
+                analyzer.analyze(current(), List.of(future)).status());
+    }
+
+    @Test
+    void latestSameOrderBaselineWithoutVerifiedOpeningOddsDoesNotFallBackToOlderMeeting() {
+        var olderWithOdds = history("older", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, openings());
+        var latestWithoutOdds = history("latest", "LEAGUE-1", LocalDate.of(2026, 11, 1),
+                "A", "B", 1, 0, Map.of());
+        var result = analyzer.analyze(current(), List.of(olderWithOdds, latestWithoutOdds));
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
+        assertEquals("latest", result.historicalBaseline().fixtureId());
+        assertEquals("FEWER_THAN_THREE_BOOKMAKERS_HAVE_VERIFIED_OPENING_ODDS", result.reason());
+    }
+
+    @Test
+    void deduplicatesReversedVenueAndScoreWhenOpeningHomeAndAwayOddsAreAlsoReversed() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var reversed = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 1, 2, asymmetricOpenings("3.0", "4.0", "2.0"));
+
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, reversed));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
+    @Test
+    void rejectsReversedVenueDuplicateWhenOpeningOddsAreNotTeamOrientedEquivalents() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var conflicting = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 1, 2, asymmetricOpenings("2.0", "4.0", "3.0"));
+
+        var result = analyzer.analyze(current(), List.of(original, conflicting));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("MULTIPLE_DIRECT_MEETINGS_ON_SAME_DATE_CANNOT_BE_ORDERED", result.reason());
+    }
+
+    @Test
+    void deduplicatesSameOrientationOddsWithDifferentBigDecimalScales() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var samePricesDifferentScale = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.00", "4.000", "3.000"));
+
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, samePricesDifferentScale));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
+    @Test
+    void deduplicatesReversedVenueOddsWithDifferentBigDecimalScales() {
+        var original = history("source-a", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "A", "B", 2, 1, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var reversed = history("source-b", "LEAGUE-1", LocalDate.of(2026, 5, 1),
+                "B", "A", 1, 2, asymmetricOpenings("3.000", "4.00", "2.00"));
+
+        var current = fixture("current-1", "LEAGUE-1", CURRENT_DATE, "A", "B",
+                null, null, asymmetricOpenings("2.0", "4.0", "3.0"));
+        var result = analyzer.analyze(current, List.of(original, reversed));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
+        assertEquals("source-a", result.historicalBaseline().fixtureId());
+    }
+
     private static HeadToHeadOpeningOddsAnalyzer.OpeningOdds openingFromProbabilities(
             String home, String draw, String away) {
         MathContext mc = MathContext.DECIMAL128;
