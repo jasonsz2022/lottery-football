@@ -100,4 +100,51 @@ class OddsHarvesterOfflineSpringWiringTest {
                             "oddsharvester.import.bookmaker-aliases");
                 });
     }
+
+    @Test
+    void enabledImportRejectsMalformedBookmakerAliasConfigurationAtStartup() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(OddsHarvesterProductionConfiguration.class)
+                .withBean(ObjectMapper.class, () -> new ObjectMapper().findAndRegisterModules())
+                .withPropertyValues(
+                        "oddsharvester.import.enabled=true",
+                        "oddsharvester.import.bookmaker-aliases=Known Book")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining(
+                            "expected alias=bookmakerId|canonicalName|providerId");
+                });
+    }
+
+    @Test
+    void enabledImportRejectsConflictingAliasesAfterNormalizationAtStartup() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(OddsHarvesterProductionConfiguration.class)
+                .withBean(ObjectMapper.class, () -> new ObjectMapper().findAndRegisterModules())
+                .withPropertyValues(
+                        "oddsharvester.import.enabled=true",
+                        "oddsharvester.import.bookmaker-aliases="
+                                + "Known Book=bookmaker:one|Known Book|provider-one;"
+                                + "known-book=bookmaker:two|Other Book|provider-two")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining(
+                            "normalized alias maps to conflicting bookmaker identities");
+                });
+    }
+
+    @Test
+    void enabledImportRejectsInvalidTrustedTimezoneAtStartup() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(OddsHarvesterProductionConfiguration.class)
+                .withBean(ObjectMapper.class, () -> new ObjectMapper().findAndRegisterModules())
+                .withPropertyValues(
+                        "oddsharvester.import.enabled=true",
+                        "oddsharvester.import.bookmaker-aliases=Known Book=bookmaker:known|Known Book|provider-known",
+                        "oddsharvester.import.trusted-timezones=UTC,Not/A_Real_Zone")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining("Not/A_Real_Zone");
+                });
+    }
 }
