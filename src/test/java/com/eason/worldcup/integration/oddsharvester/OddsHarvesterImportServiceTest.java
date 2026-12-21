@@ -3,6 +3,7 @@ package com.eason.worldcup.integration.oddsharvester;
 import com.eason.worldcup.integration.oddsharvester.model.*;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsBatchArchive;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -113,7 +114,7 @@ class OddsHarvesterImportServiceTest {
     @Test void legacyArchiveJsonWithoutStatusAndIssuesUsesBackwardCompatibleDefaults() throws Exception {
         String raw = payload("Known Book", true);
         var batch = service().buildBatch("batch-legacy-source", raw, "artifact:legacy", "v1", CAPTURED, IMPORTED);
-        var legacyJson = mapper.valueToTree(batch);
+        ObjectNode legacyJson = mapper.valueToTree(batch);
         legacyJson.remove("status");
         legacyJson.remove("issues");
 
