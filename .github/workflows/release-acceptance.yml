@@ -87,7 +87,7 @@ jobs:
           check_get "/api/football/overview?competition=WORLD_CUP"
           check_get /api/football/user-config
           check_get /api/football/odds-harvester/batches
-          check_get /api/football/odds-harvester/quotes
+          check_get "/api/football/odds-harvester/quotes?applicationMatchId=__release_acceptance_probe__"
           echo "Isolated read-only API smoke checks passed."
           echo "No refresh endpoints or live provider collection were invoked."
       - name: Upload isolated startup log on failure
