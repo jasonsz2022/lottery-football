@@ -24,7 +24,7 @@ import java.util.TreeMap;
 public final class EuropeanOddsMovementInputAssembler {
     private static final List<String> OUTCOMES = List.of("1", "X", "2");
     public enum EvidenceStatus { READY, MISSING_OPENING, OPENING_TIME_UNVERIFIED, INCOMPLETE_OPENING,
-        AMBIGUOUS_MARKET, CONFLICTING_QUOTES, NO_POST_OPENING_NODES }
+        AMBIGUOUS_MARKET, CONFLICTING_QUOTES, NO_POST_OPENING_NODES, MULTIPLE_OPENING_SNAPSHOTS, INCOMPLETE_MOVEMENT, MOVEMENT_TIME_UNVERIFIED }
     public record BookmakerEvidence(String bookmakerId, EvidenceStatus status, int archivedQuoteCount,
                                     int usableObservationCount, String reason) { }
     public record Assembly(List<OddsMovementAnalyzer.BookmakerSeries> bookmakerSeries,
@@ -93,13 +93,20 @@ public final class EuropeanOddsMovementInputAssembler {
         if (open.incomplete() || open.snapshots().isEmpty())
             return reject(id, EvidenceStatus.INCOMPLETE_OPENING, rows.size(),
                     "OPENING_DOES_NOT_CONTAIN_COMPLETE_1X2_SNAPSHOT", evidence);
-        Snapshot first = open.snapshots().stream().min(Comparator.comparing(Snapshot::time)).orElseThrow();
+        if (open.snapshots().size() != 1) return reject(id, EvidenceStatus.MULTIPLE_OPENING_SNAPSHOTS,
+                rows.size(), "MULTIPLE_DISTINCT_OPENING_TIMESTAMPS", evidence);
+        Snapshot first = open.snapshots().get(0);
         List<EuropeanOddsQuoteQueryService.Observation> movement = rows.stream()
                 .filter(row -> row.quote().quoteType() == EuropeanOddsQuoteType.HISTORY
                         || row.quote().quoteType() == EuropeanOddsQuoteType.CURRENT).toList();
+        if (movement.stream().anyMatch(row -> row.normalizedSourceTime() == null))
+            return reject(id, EvidenceStatus.MOVEMENT_TIME_UNVERIFIED, rows.size(),
+                    "MOVEMENT_SOURCE_TIME_UNVERIFIED", evidence);
         SnapshotResult moves = snapshots(movement);
         if (moves.conflict()) return reject(id, EvidenceStatus.CONFLICTING_QUOTES, rows.size(),
                 "CONFLICTING_MOVEMENT_QUOTES", evidence);
+        if (moves.incomplete()) return reject(id, EvidenceStatus.INCOMPLETE_MOVEMENT, rows.size(),
+                "INCOMPLETE_MOVEMENT_1X2_SNAPSHOT", evidence);
         List<OddsMovementAnalyzer.Observation> observations = moves.snapshots().stream()
                 .filter(s -> !s.time().isBefore(first.time()))
                 .map(s -> new OddsMovementAnalyzer.Observation(s.time(), s.odds())).toList();
