@@ -1,0 +1,89 @@
+name: Release acceptance (isolated; no live collection)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "pom.xml"
+      - "frontend/**"
+      - "src/**"
+      - "scripts/**"
+      - "reports/playoffs_1_2_historical_attribution_candidates_20261220.csv"
+      - ".github/workflows/release-acceptance.yml"
+  push:
+    branches: [integration/main-sync-release-acceptance-20261221]
+    paths:
+      - "pom.xml"
+      - "frontend/**"
+      - "src/**"
+      - "scripts/**"
+      - "reports/playoffs_1_2_historical_attribution_candidates_20261220.csv"
+      - ".github/workflows/release-acceptance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-and-isolated-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build, run full Java tests, and package executable JAR
+        run: mvn -B clean verify
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: npm test
+      - name: Start application in isolated temporary paths (all refresh sources disabled)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/lottery-football-isolated/config"
+          java -jar target/lottery-football-1.0.0.jar \
+            --server.address=127.0.0.1 \
+            --server.port=18080 \
+            --worldcup.user-config-path="${RUNNER_TEMP}/lottery-football-isolated/config/user-config.json" \
+            --club-competitions.schedule-update.cache-path="${RUNNER_TEMP}/lottery-football-isolated/config/club-schedules.json" \
+            --sporttery.result-update.cache-path="${RUNNER_TEMP}/lottery-football-isolated/config/sporttery-cache.json" \
+            --worldcup.schedule-update.enabled=false \
+            --worldcup.espn-update.enabled=false \
+            --champions-league.espn-update.enabled=false \
+            --club-competitions.schedule-update.enabled=false \
+            --sporttery.result-update.enabled=false \
+            > "${RUNNER_TEMP}/lottery-football-isolated/app.log" 2>&1 &
+          APP_PID=$!
+          cleanup() {
+            kill "$APP_PID" 2>/dev/null || true
+            wait "$APP_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:18080/api/football/health > /dev/null; then
+              break
+            fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              cat "${RUNNER_TEMP}/lottery-football-isolated/app.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --silent --show-error --fail http://127.0.0.1:18080/api/football/health
+          curl --silent --show-error --fail "http://127.0.0.1:18080/api/football/overview?competition=WORLD_CUP" > /dev/null
+          curl --silent --show-error --fail http://127.0.0.1:18080/api/football/user-config > /dev/null
+          curl --silent --show-error --fail http://127.0.0.1:18080/api/football/odds-harvester/batches > /dev/null
+          curl --silent --show-error --fail "http://127.0.0.1:18080/api/football/odds-harvester/quotes" > /dev/null
+          echo "Isolated read-only API smoke checks passed."
+          echo "No refresh endpoints or live provider collection were invoked."
+      - name: Upload isolated startup log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-acceptance-isolated-startup-log
+          path: ${{ runner.temp }}/lottery-football-isolated/app.log
+          if-no-files-found: ignore
+          retention-days: 7
