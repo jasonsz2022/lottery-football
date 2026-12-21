@@ -72,11 +72,22 @@ jobs:
             fi
             sleep 2
           done
-          curl --silent --show-error --fail http://127.0.0.1:18080/api/football/health
-          curl --silent --show-error --fail "http://127.0.0.1:18080/api/football/overview?competition=WORLD_CUP" > /dev/null
-          curl --silent --show-error --fail http://127.0.0.1:18080/api/football/user-config > /dev/null
-          curl --silent --show-error --fail http://127.0.0.1:18080/api/football/odds-harvester/batches > /dev/null
-          curl --silent --show-error --fail "http://127.0.0.1:18080/api/football/odds-harvester/quotes" > /dev/null
+          check_get() {
+            local path="$1"
+            local body_file="${RUNNER_TEMP}/lottery-football-isolated/response.txt"
+            local status
+            status="$(curl --silent --show-error --output "$body_file" --write-out '%{http_code}' "http://127.0.0.1:18080${path}")"
+            echo "GET ${path} -> HTTP ${status}"
+            if [[ "$status" != "200" ]]; then
+              cat "$body_file"
+              return 1
+            fi
+          }
+          check_get /api/football/health
+          check_get "/api/football/overview?competition=WORLD_CUP"
+          check_get /api/football/user-config
+          check_get /api/football/odds-harvester/batches
+          check_get /api/football/odds-harvester/quotes
           echo "Isolated read-only API smoke checks passed."
           echo "No refresh endpoints or live provider collection were invoked."
       - name: Upload isolated startup log on failure
