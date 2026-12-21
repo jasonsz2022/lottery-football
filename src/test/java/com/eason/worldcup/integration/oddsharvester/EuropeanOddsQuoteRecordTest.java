@@ -48,6 +48,27 @@ class EuropeanOddsQuoteRecordTest {
                 null, Instant.parse("2026-01-01T00:00:00Z"), "", ""));
     }
 
+
+    @Test void rejectsUnknownPeriodAndTotalsQuotesWithoutNumericLine() {
+        assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsQuoteRecord(
+                "quote-unknown-period", "", "event-1", bookmaker(), "1x2_market",
+                OddsMarketType.ONE_X_TWO, OddsPeriod.UNKNOWN, "", "1",
+                EuropeanOddsQuoteType.CURRENT, new BigDecimal("2.10"), null,
+                Instant.parse("2026-01-01T00:00:00Z"), "batch:1", "{}"));
+
+        assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsQuoteRecord(
+                "quote-no-line", "", "event-1", bookmaker(), "over_under_2_5",
+                OddsMarketType.OVER_UNDER, OddsPeriod.FULL_TIME, "", "OVER",
+                EuropeanOddsQuoteType.CURRENT, new BigDecimal("1.90"), null,
+                Instant.parse("2026-01-01T00:00:00Z"), "batch:1", "{}"));
+
+        assertThrows(IllegalArgumentException.class, () -> new EuropeanOddsQuoteRecord(
+                "quote-invalid-line", "", "event-1", bookmaker(), "over_under_x",
+                OddsMarketType.OVER_UNDER, OddsPeriod.FULL_TIME, "not-a-line", "OVER",
+                EuropeanOddsQuoteType.CURRENT, new BigDecimal("1.90"), null,
+                Instant.parse("2026-01-01T00:00:00Z"), "batch:1", "{}"));
+    }
+
     @Test void allowsUnmatchedSourceFixtureBeforeConservativeAssociation() {
         var quote = new EuropeanOddsQuoteRecord("quote-1", "", "source-event-1", bookmaker(),
                 "1x2_market", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
