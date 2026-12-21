@@ -1,0 +1,34 @@
+name: FotMob match-page probe offline tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/fotmob-match-page-probe.yml"
+      - ".github/workflows/fotmob-match-page-tests.yml"
+      - "scripts/audit-fotmob-match-page.mjs"
+      - "scripts/tests/audit-fotmob-match-page.test.mjs"
+  push:
+    branches: ["audit/fotmob-match-page-html-probe-20261221"]
+    paths:
+      - ".github/workflows/fotmob-match-page-probe.yml"
+      - ".github/workflows/fotmob-match-page-tests.yml"
+      - "scripts/audit-fotmob-match-page.mjs"
+      - "scripts/tests/audit-fotmob-match-page.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate syntax
+        run: node --check scripts/audit-fotmob-match-page.mjs
+      - name: Run offline tests
+        run: node --test scripts/tests/audit-fotmob-match-page.test.mjs
