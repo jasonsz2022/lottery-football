@@ -144,6 +144,21 @@ class EuropeanOddsMovementInputAssemblerTest {
     }
 
     @Test
+    void doesNotCombinePartialOpeningSnapshotsAcrossImmutableBatches() throws Exception {
+        var opening = complete("bookmaker:a", "market-1").stream()
+                .filter(row -> row.quoteType() == EuropeanOddsQuoteType.OPENING).toList();
+        var firstBatch = opening.stream().filter(row -> !"2".equals(row.outcomeKey())).toList();
+        var secondBatch = opening.stream().filter(row -> "2".equals(row.outcomeKey())).toList();
+
+        var result = assemblerBatches(List.of(firstBatch, secondBatch))
+                .assemble("APP-1", List.of(schedule()), List.of("bookmaker:a"));
+
+        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.INCOMPLETE_OPENING,
+                result.evidence().get(0).status());
+        assertFalse(result.bookmakerSeries().get(0).openingTimeVerified());
+    }
+
+    @Test
     void rejectsMissingIncompleteConflictingAndAmbiguousOpeningEvidence() throws Exception {
         var completeRows = complete("bookmaker:a", "market-1");
         var noOpening = completeRows.stream()
