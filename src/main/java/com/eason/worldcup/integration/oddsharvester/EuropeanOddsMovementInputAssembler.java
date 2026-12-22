@@ -50,8 +50,9 @@ public final class EuropeanOddsMovementInputAssembler {
             throw new IllegalArgumentException("between one and four bookmaker IDs are required");
         Set<String> ids = new LinkedHashSet<>();
         for (String id : selectedCoreBookmakerIds) {
-            if (id == null || id.isBlank() || !ids.add(id.trim()))
-                throw new IllegalArgumentException("bookmaker IDs must be nonblank and unique");
+            if (id == null || id.isBlank()
+                    || !ids.add(OddsMovementAnalyzer.normalizeBookmakerKey(id)))
+                throw new IllegalArgumentException("bookmaker IDs must be nonblank and unique after normalization");
         }
         // Schedule-aware query returns only exact MATCHED observations for this application fixture.
         List<EuropeanOddsQuoteQueryService.Observation> matched =
@@ -64,8 +65,8 @@ public final class EuropeanOddsMovementInputAssembler {
         List<BookmakerEvidence> evidence = new ArrayList<>();
         for (String id : ids) {
             List<EuropeanOddsQuoteQueryService.Observation> rows = eligible.stream()
-                    .filter(row -> id.trim().equals(row.quote().bookmaker().bookmakerId())).toList();
-            series.add(buildSeries(id.trim(), rows, evidence));
+                    .filter(row -> id.equals(OddsMovementAnalyzer.normalizeBookmakerKey(row.quote().bookmaker().bookmakerId()))).toList();
+            series.add(buildSeries(id, rows, evidence));
         }
         return new Assembly(series, evidence);
     }
