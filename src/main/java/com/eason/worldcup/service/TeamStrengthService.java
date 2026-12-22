@@ -487,7 +487,9 @@ public class TeamStrengthService {
             LocalDate matchDate = historicalMatch.getMatchDate();
             if (matchDate == null
                     || !matchDate.isBefore(cutoffDate)
-                    || isCurrentModelExcludedDate(matchDate)) {
+                    || isCurrentModelExcludedDate(matchDate)
+                    || (competition == Competition.CLUB_OFFICIAL_OTHER
+                            && !sameCompetitionSource(historicalMatch.getSourceCompetition(), sourceCompetition))) {
                 continue;
             }
             historicalByFixture.computeIfAbsent(
@@ -598,9 +600,7 @@ public class TeamStrengthService {
     }
 
     private boolean sameCompetitionSource(String left, String right) {
-        return !sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, left).isBlank()
-                && sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, left)
-                .equals(sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, right));
+        return CompetitionSourceIdentity.contextsCompatible(left, right);
     }
 
     private String normalizeCompetitionSource(String value) {
