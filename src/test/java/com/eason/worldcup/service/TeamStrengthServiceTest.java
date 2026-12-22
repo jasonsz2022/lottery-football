@@ -136,6 +136,31 @@ class TeamStrengthServiceTest {
         assertEquals(1, result.getCorrectionMatchCount());
     }
 
+    @Test
+    void shouldExcludeLegacyGenericEspnQualificationLabelsFromClubModel() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch ambiguousLegacyMatch = historicalMatch(
+                "资格赛", LocalDate.of(2025, 1, 10), LocalTime.of(14, 0));
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "资格赛")).thenReturn(List.of(ambiguousLegacyMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(List.of(ambiguousLegacyMatch));
+        when(dataRepository.getSchedules()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(Collections.emptyList());
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName("资格赛");
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(0, result.getCorrectionMatchCount());
+    }
+
     private MatchSchedule completedClubSchedule(LocalDate date, LocalTime kickoff, String matchId) {
         MatchSchedule schedule = new MatchSchedule();
         schedule.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
