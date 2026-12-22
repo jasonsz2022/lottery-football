@@ -32,10 +32,11 @@ public final class HistoricalEspnIdentityEvidenceParser {
             throw new IOException("ESPN payload must contain an events array");
         }
 
+        String payloadSha256 = sha256(rawPayload);
         List<Evidence> result = new ArrayList<>();
         Set<String> eventIds = new HashSet<>();
         for (JsonNode event : events) {
-            Evidence evidence = parseEvent(event);
+            Evidence evidence = parseEvent(event, payloadSha256);
             if (!eventIds.add(evidence.eventId())) {
                 throw new IOException("Duplicate ESPN event ID: " + evidence.eventId());
             }
@@ -44,7 +45,7 @@ public final class HistoricalEspnIdentityEvidenceParser {
         return List.copyOf(result);
     }
 
-    private Evidence parseEvent(JsonNode event) throws IOException {
+    private Evidence parseEvent(JsonNode event, String payloadSha256) throws IOException {
         String eventId = requiredText(event, "id", "event ID");
         String dateText = requiredText(event, "date", "event date");
         final LocalDate eventDate;
@@ -91,7 +92,7 @@ public final class HistoricalEspnIdentityEvidenceParser {
         if (homeId == null || awayId == null || homeId.equals(awayId)) {
             throw new IOException("Ambiguous ESPN competitor identity for event " + eventId);
         }
-        return new Evidence(eventId, eventDate, homeId, awayId, sha256(rawPayload));
+        return new Evidence(eventId, eventDate, homeId, awayId, payloadSha256);
     }
 
     private String requiredText(JsonNode node, String field, String label) throws IOException {
