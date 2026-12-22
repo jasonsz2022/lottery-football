@@ -5,6 +5,9 @@ import java.time.LocalTime;
 
 public class HistoricalMatch {
 
+    /** Original historical CSV match_id; provenance only, never a team identity. */
+    private String sourceMatchId;
+
     private LocalDate matchDate;
 
     private LocalTime kickoffTime;
@@ -26,6 +29,14 @@ public class HistoricalMatch {
     private int awayScore;
 
     private boolean neutral;
+
+    public String getSourceMatchId() {
+        return sourceMatchId;
+    }
+
+    public void setSourceMatchId(String sourceMatchId) {
+        this.sourceMatchId = sourceMatchId;
+    }
 
     public LocalDate getMatchDate() {
         return matchDate;
