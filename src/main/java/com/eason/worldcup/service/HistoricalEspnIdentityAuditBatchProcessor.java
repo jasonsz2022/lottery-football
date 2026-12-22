@@ -51,9 +51,18 @@ public final class HistoricalEspnIdentityAuditBatchProcessor {
     public AuditReport process(Path archiveDirectory, Path historicalCsv, Path reportPath) throws IOException {
         Path archive = requireDirectory(archiveDirectory, "archiveDirectory");
         Path csv = requireRegularFile(historicalCsv, "historicalCsv");
+        Path archiveReal = archive.toRealPath();
+        Path csvReal = csv.toRealPath();
         Path report = reportPath.toAbsolutePath().normalize();
-        if (report.equals(csv) || report.startsWith(archive)) {
-            throw new IOException("reportPath must not overwrite the historical CSV or reside inside the source archive directory");
+        Path parent = report.getParent();
+        if (parent == null) {
+            throw new IOException("reportPath must have a parent directory");
+        }
+        Files.createDirectories(parent);
+        Path parentReal = parent.toRealPath();
+        Path reportReal = parentReal.resolve(report.getFileName()).normalize();
+        if (reportReal.equals(csvReal) || reportReal.startsWith(archiveReal)) {
+            throw new IOException("reportPath must not overwrite the historical CSV or reside inside the source archive directory (including symbolic-link aliases)");
         }
         if (Files.exists(report, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("reportPath already exists; refusing to overwrite: " + report);
@@ -137,8 +146,6 @@ public final class HistoricalEspnIdentityAuditBatchProcessor {
 
         AuditReport result = new AuditReport(1, Instant.now(), jsonFiles.size(), csvRows.espnRows(),
                 matched, noMatch, ambiguous, dateMismatch, duplicate, fileRejected, List.copyOf(entries));
-        Path parent = report.getParent();
-        if (parent != null) Files.createDirectories(parent);
         // CREATE_NEW prevents accidental replacement if another process races this check.
         try (var output = Files.newOutputStream(report, java.nio.file.StandardOpenOption.CREATE_NEW,
                 java.nio.file.StandardOpenOption.WRITE)) {
