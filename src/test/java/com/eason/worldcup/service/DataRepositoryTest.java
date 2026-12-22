@@ -495,4 +495,32 @@ class DataRepositoryTest {
         return schedule;
     }
 
+
+    @Test
+    void shouldPreserveOriginalSourceMatchIdsWhenLoadingHistoricalCsvRows() {
+        String csv = String.join("\n",
+                "match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,neutral,match_type,source_competition",
+                "ESPN-430293,2015-07-14,CLUB_FRIENDLY,马瑟韦尔,Bradford City,0,3,false,CLUB_FRIENDLY,俱乐部赛",
+                "FUTBOL24-89F9FDEF36A4C756,2015-07-14,CLUB_FRIENDLY,AC Sementina,卢加诺,1,6,false,CLUB_FRIENDLY,俱乐部赛",
+                ",2015-07-14,CLUB_FRIENDLY,无来源主队,无来源客队,1,0,false,CLUB_FRIENDLY,俱乐部赛");
+
+        ResourceLoader resourceLoader = mock(ResourceLoader.class);
+        when(resourceLoader.getResource("classpath:test-historical-matches.csv"))
+                .thenReturn(new ByteArrayResource(csv.getBytes(StandardCharsets.UTF_8)));
+        DataRepository csvRepository = new DataRepository(
+                resourceLoader, null, null, null, null, null);
+        ReflectionTestUtils.setField(
+                csvRepository, "historicalMatchesPath", "classpath:test-historical-matches.csv");
+
+        @SuppressWarnings("unchecked")
+        List<HistoricalMatch> matches = ReflectionTestUtils.invokeMethod(
+                csvRepository, "loadHistoricalMatches", true);
+
+        assertEquals(3, matches.size());
+        assertEquals("ESPN-430293", matches.get(0).getSourceMatchId());
+        assertEquals("FUTBOL24-89F9FDEF36A4C756", matches.get(1).getSourceMatchId());
+        assertEquals("", matches.get(2).getSourceMatchId());
+        assertEquals(LocalDate.of(2015, 7, 14), matches.get(0).getMatchDate());
+        assertEquals("马瑟韦尔", matches.get(0).getHomeTeam());
+    }
 }
