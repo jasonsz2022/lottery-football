@@ -87,6 +87,20 @@ ESPN-402,2024-05-02,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
     }
 
     @Test
+    void refusesReportThroughSymbolicLinkIntoArchiveDirectory() throws Exception {
+        Path archive = Files.createDirectory(temp.resolve("archive"));
+        Path archiveAlias = temp.resolve("archive-output-alias");
+        Files.createSymbolicLink(archiveAlias, archive);
+        Path csv = temp.resolve("historical_matches.csv");
+        Files.writeString(csv, "match_id,date\\n");
+
+        Path reportThroughAlias = archiveAlias.resolve("audit.json");
+        assertThrows(java.io.IOException.class,
+                () -> processor.process(archive, csv, reportThroughAlias));
+        assertFalse(Files.exists(archive.resolve("audit.json")));
+    }
+
+    @Test
     void ignoresNestedFilesAndNonJsonFiles() throws Exception {
         Path archive = Files.createDirectory(temp.resolve("archive"));
         Files.createDirectory(archive.resolve("nested"));
