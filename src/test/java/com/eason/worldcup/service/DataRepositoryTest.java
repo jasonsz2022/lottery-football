@@ -523,4 +523,4 @@ class DataRepositoryTest {
         assertEquals(LocalDate.of(2015, 7, 14), matches.get(0).getMatchDate());
         assertEquals("马瑟韦尔", matches.get(0).getHomeTeam());
     }
-}\n
+}
