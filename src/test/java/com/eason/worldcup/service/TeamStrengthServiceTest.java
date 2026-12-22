@@ -137,6 +137,35 @@ class TeamStrengthServiceTest {
     }
 
     @Test
+    void shouldExcludeLegacyUnresolvedEspnCacheRowsFromClubModel() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        MatchSchedule legacySchedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10),
+                LocalTime.of(14, 0),
+                "ESPN-CLUB_OFFICIAL_OTHER-10001");
+        legacySchedule.setGroupName(
+                "[ESPN:LEGACY_UNRESOLVED:ESPN-CLUB_OFFICIAL_OTHER-10001] 2026");
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, legacySchedule.getGroupName())).thenReturn(Collections.emptyList());
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules()).thenReturn(List.of(legacySchedule));
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(List.of(legacySchedule));
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName(legacySchedule.getGroupName());
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(0, result.getCorrectionMatchCount());
+    }
+
+    @Test
     void shouldExcludeLegacyGenericEspnQualificationLabelsFromClubModel() {
         DataRepository dataRepository = mock(DataRepository.class);
         HistoricalMatch ambiguousLegacyMatch = historicalMatch(
