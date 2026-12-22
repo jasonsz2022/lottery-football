@@ -140,7 +140,7 @@ class EuropeanOddsMovementInputAssemblerTest {
         assertThrows(IllegalArgumentException.class, () -> service.assemble(
                 "APP-1", List.of(schedule()), List.of("bookmaker:a", " BOOKMAKER:A ")));
         assertThrows(IllegalArgumentException.class, () -> service.assemble(
-                "APP-1", List.of(schedule()), List.of("bookmaker:a", "bookmaker:  a")));
+                "APP-1", List.of(schedule()), List.of("bookmaker: a", "bookmaker:  a")));
     }
 
     @Test
