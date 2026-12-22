@@ -90,3 +90,41 @@ Future identity-registry or H2H-adapter work must test at least:
 This document does not establish a canonical team registry, certify cross-provider identity, infer historical team IDs, backfill the historical CSV, alter H2H classification thresholds or analyzer behavior, or claim H2H production readiness.
 
 The associated implementation and tests remain offline. This documentation PR performs no live ESPN/API requests, historical CSV edits, production cache/database writes, H2H production wiring, OddsHarvester collection, scheduling, or deployment.
+
+
+## Historical audit detail and limitations
+
+The source audit reviewed these repository inputs:
+
+- `src/main/resources/data/historical_matches.csv`
+- `scripts/import-all-historical-matches.mjs`
+- `src/main/java/com/eason/worldcup/model/HistoricalMatch.java`
+- `src/main/java/com/eason/worldcup/service/DataRepository.java`
+- `src/main/java/com/eason/worldcup/service/EspnScheduleUpdater.java`
+- `src/main/java/com/eason/worldcup/model/MatchSchedule.java`
+
+The previously recorded prefix inventory was:
+
+| Prefix | Rows | Interpretation limit |
+|---|---:|---|
+| `FOTMOB-` | 121,210 | Source-fixture namespace indicated by prefix; no team IDs in this CSV. |
+| `FUTBOL24-` | 66,438 | Source-fixture namespace indicated by prefix; no team IDs in this CSV. |
+| `EXCEL-` | 46,805 | Repository-generated import-row ID, not a provider fixture ID. |
+| `ESPN-` | 1,604 | ESPN event-ID namespace indicated by prefix; no home/away ESPN team IDs stored with these rows. |
+| `SOCCERWAY-` | 230 | Source-fixture namespace indicated by prefix; no team IDs in this CSV. |
+| `FOOTMERCATO-` | 573 | Source-fixture namespace indicated by prefix; no team IDs in this CSV. |
+| `ODDS-` | 157 | Mixed odds-history identifier; not assumed to be an ESPN or team identity. |
+| `PFL-` | 14 | Source-specific identifier; team IDs absent. |
+| `OPEN-` | 9 | Repository-generated/open-verified identifier; not provider team identity. |
+| `VIETNAMPLUS-` | 3 | Source-specific identifier; team IDs absent. |
+| `DIF-` | 2 | Source-specific identifier; team IDs absent. |
+| `UEFA-` | 1 | Source-specific identifier; team IDs absent. |
+| `RUSG-` | 1 | Repository/source-specific identifier; team IDs absent. |
+
+The audit found that the historical CSV/import inputs did not retain original ESPN competitor objects or home/away ESPN team IDs, and no matching archived ESPN payload was found among the audited historical CSV/import inputs. The original audit also identified that the loader had not retained column zero; the subsequent `HistoricalMatch.sourceMatchId` change preserves that original CSV value. These findings describe the recorded audit and implementation history; this documentation-only PR does not re-run or recertify the corpus counts.
+
+## Additional H2H adapter constraints
+
+The future H2H adapter must use only VERIFIED team mappings, require exact canonical competition identity, preserve home/away order, and retain source fixture IDs, provider IDs, evidence references, and source timestamps for audit. It must refuse ambiguous aliases, unresolved provider IDs, conflicting mappings, duplicate fixture identities with conflicting content, and unorderable same-date meetings.
+
+Where the existing analyzer contract applies, it must preserve the one-year observation window and the established H1 → H2 → H4 → H3 classification order; this identity contract does not change those rules. Scrape/capture time must never substitute for actual historical kickoff time or opening-odds time. Missing or corrupt registry/evidence data must fail closed with diagnostics.
