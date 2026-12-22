@@ -29,27 +29,34 @@ class HistoricalEspnIdentityAuditBatchProcessorTest {
                 ESPN-402,2024-05-02,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
                 ESPN-403,2024-05-09,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
 ESPN-404,2024-05-04,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
+ESPN-402,2024-05-02,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
                 """;
         Files.writeString(csv, csvContent);
         String valid401 = payload("401", "2024-05-01T18:00:00Z");
         String valid403 = payload("403", "2024-05-03T18:00:00Z");
         String valid404 = payload("404", "2024-05-04T18:00:00Z");
+        String valid402 = payload("402", "2024-05-02T18:00:00Z");
+        String valid405 = payload("405", "2024-05-05T18:00:00Z");
         Files.writeString(archive.resolve("a.json"), valid401);
         Files.writeString(archive.resolve("b.json"), valid403);
         Files.writeString(archive.resolve("c.json"), payload("401", "2024-05-01T18:00:00Z"));
         Files.writeString(archive.resolve("d.json"), valid404);
+        Files.writeString(archive.resolve("e.json"), valid402);
+        Files.writeString(archive.resolve("f.json"), valid405);
         Files.writeString(archive.resolve("invalid.json"), "{not-json");
 
         byte[] csvBefore = Files.readAllBytes(csv);
         byte[] aBefore = Files.readAllBytes(archive.resolve("a.json"));
         var result = processor.process(archive, csv, report);
 
-        assertEquals(5, result.sourceFileCount());
+        assertEquals(7, result.sourceFileCount());
         assertEquals(1, result.matchedCount());
         assertEquals(2, result.duplicateArchiveEventCount());
         assertEquals(1, result.dateMismatchCount());
+        assertEquals(1, result.ambiguousCount());
+        assertEquals(1, result.noMatchCount());
         assertEquals(1, result.rejectedFileCount());
-        assertEquals(5, result.entries().size());
+        assertEquals(7, result.entries().size());
         assertArrayEquals(csvBefore, Files.readAllBytes(csv));
         assertArrayEquals(aBefore, Files.readAllBytes(archive.resolve("a.json")));
 
@@ -61,6 +68,9 @@ ESPN-404,2024-05-04,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
         assertEquals("DATE_MISMATCH", findEntry(json, "403", "DATE_MISMATCH").path("status").asText());
         assertEquals("ESPN-403", findEntry(json, "403", "DATE_MISMATCH").path("historicalSourceMatchId").asText());
         assertEquals("ESPN-404", findEntry(json, "404", "MATCHED").path("historicalSourceMatchId").asText());
+        assertEquals("AMBIGUOUS_SOURCE_ID", findEntry(json, "402", "AMBIGUOUS_SOURCE_ID").path("status").asText());
+        assertEquals("ESPN-402", findEntry(json, "402", "AMBIGUOUS_SOURCE_ID").path("historicalSourceMatchId").asText());
+        assertEquals("NO_EXACT_SOURCE_ID", findEntry(json, "405", "NO_EXACT_SOURCE_ID").path("status").asText());
         assertEquals("FILE_REJECTED", findEntry(json, "", "FILE_REJECTED").path("status").asText());
         assertThrows(java.io.IOException.class, () -> processor.process(archive, csv, report));
     }
