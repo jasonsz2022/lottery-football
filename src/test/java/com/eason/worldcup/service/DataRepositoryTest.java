@@ -498,7 +498,7 @@ class DataRepositoryTest {
 
     @Test
     void shouldPreserveOriginalSourceMatchIdsWhenLoadingHistoricalCsvRows() {
-        String csv = String.join("\\n",
+        String csv = String.join("\n",
                 "match_id,match_date,competition,home_team_cn,away_team_cn,home_score,away_score,neutral,match_type,source_competition",
                 "ESPN-430293,2015-07-14,CLUB_FRIENDLY,马瑟韦尔,Bradford City,0,3,false,CLUB_FRIENDLY,俱乐部赛",
                 "FUTBOL24-89F9FDEF36A4C756,2015-07-14,CLUB_FRIENDLY,AC Sementina,卢加诺,1,6,false,CLUB_FRIENDLY,俱乐部赛",
