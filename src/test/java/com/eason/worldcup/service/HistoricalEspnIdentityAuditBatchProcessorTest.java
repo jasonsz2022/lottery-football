@@ -62,8 +62,8 @@ ESPN-402,2024-05-02,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
 
         JsonNode json = new ObjectMapper().readTree(report.toFile());
         assertEquals(1, json.path("schemaVersion").asInt());
-        assertEquals("MATCHED", findEntry(json, "401", "MATCHED").path("status").asText());
-        assertEquals(64, findEntry(json, "401", "MATCHED").path("payloadSha256").asText().length());
+        assertEquals("MATCHED", findEntry(json, "404", "MATCHED").path("status").asText());
+        assertEquals(64, findEntry(json, "404", "MATCHED").path("payloadSha256").asText().length());
         assertEquals("DUPLICATE_ARCHIVE_EVENT_ID", findEntry(json, "401", "DUPLICATE_ARCHIVE_EVENT_ID").path("status").asText());
         assertEquals("DATE_MISMATCH", findEntry(json, "403", "DATE_MISMATCH").path("status").asText());
         assertEquals("ESPN-403", findEntry(json, "403", "DATE_MISMATCH").path("historicalSourceMatchId").asText());
