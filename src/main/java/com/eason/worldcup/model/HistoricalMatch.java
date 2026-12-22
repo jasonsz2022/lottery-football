@@ -1,10 +1,15 @@
 package com.eason.worldcup.model;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 public class HistoricalMatch {
 
     private LocalDate matchDate;
+
+    private LocalTime kickoffTime;
+
+    private String matchId;
 
     private String tournament;
 
@@ -28,6 +33,22 @@ public class HistoricalMatch {
 
     public void setMatchDate(LocalDate matchDate) {
         this.matchDate = matchDate;
+    }
+
+    public LocalTime getKickoffTime() {
+        return kickoffTime;
+    }
+
+    public void setKickoffTime(LocalTime kickoffTime) {
+        this.kickoffTime = kickoffTime;
+    }
+
+    public String getMatchId() {
+        return matchId;
+    }
+
+    public void setMatchId(String matchId) {
+        this.matchId = matchId;
     }
 
     public String getTournament() {
