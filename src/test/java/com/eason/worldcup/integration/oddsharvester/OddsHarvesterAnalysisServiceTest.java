@@ -60,7 +60,7 @@ class OddsHarvesterAnalysisServiceTest {
         }
 
         when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
-        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+        when(queryService.query(any(), anyList())).thenReturn(observations(rows));
 
         OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", bookmakerIds);
 
@@ -93,7 +93,7 @@ class OddsHarvesterAnalysisServiceTest {
             }
         }
         when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
-        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+        when(queryService.query(any(), anyList())).thenReturn(observations(rows));
         OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", books);
         assertEquals(false, result.status() == OddsMovementAnalyzer.Status.QUALIFIED);
     }
@@ -117,7 +117,7 @@ class OddsHarvesterAnalysisServiceTest {
                     new BigDecimal("4.0"), EuropeanOddsQuoteType.OPENING, at)));
         }
         when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
-        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+        when(queryService.query(any(), anyList())).thenReturn(observations(rows));
         OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", books);
         assertEquals(false, result.status() == OddsMovementAnalyzer.Status.QUALIFIED);
     }
@@ -146,7 +146,7 @@ class OddsHarvesterAnalysisServiceTest {
         }
 
         when(dataRepository.getSchedules()).thenReturn(List.<MatchSchedule>of());
-        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(rows);
+        when(queryService.query(any(), anyList())).thenReturn(observations(rows));
 
         OddsMovementAnalyzer.Evaluation result = service.analyzeMovement("app-match-1", bookmakerIds);
 
@@ -204,6 +204,15 @@ class OddsHarvesterAnalysisServiceTest {
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
                 service.analyzeHeadToHead(null, null);
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+    }
+
+
+    private static List<EuropeanOddsQuoteQueryService.Observation> observations(
+            List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> rows) {
+        return rows.stream()
+                .filter(row -> row.status() == EuropeanOddsMatchAssociationProjection.Status.MATCHED)
+                .map(EuropeanOddsMatchAssociationProjection.AssociatedObservation::observation)
+                .toList();
     }
 
     private static EuropeanBookmakerIdentity identity(String id) {
