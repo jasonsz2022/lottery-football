@@ -501,6 +501,7 @@ public class TeamStrengthService {
         for (MatchSchedule schedule : dataRepository.getSchedules()) {
             LocalDate trainingDate = getScheduleTrainingDate(schedule);
             if (!schedule.getCompetition().isClubCompetition()
+                    || isLegacyUnresolvedEspnSource(schedule)
                     || !isClubCompetitionTeamMatch(schedule, competition, competitionTeams, sourceCompetition)
                     || !isCompletedWithScore(schedule)
                     || !trainingDate.isBefore(cutoffDate)
@@ -597,6 +598,12 @@ public class TeamStrengthService {
         return competition == Competition.CLUB_OFFICIAL_OTHER
                 ? normalizeCompetitionSource(sourceCompetition)
                 : "";
+    }
+
+    private boolean isLegacyUnresolvedEspnSource(MatchSchedule schedule) {
+        return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
+                && schedule.getGroupName() != null
+                && schedule.getGroupName().startsWith("[ESPN:LEGACY_UNRESOLVED:");
     }
 
     private boolean sameCompetitionSource(String left, String right) {
