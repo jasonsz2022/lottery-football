@@ -677,7 +677,9 @@ public class TeamStrengthService {
         match.setTournament(schedule.getCompetition() == Competition.WORLD_CUP
                 ? WORLD_CUP_2026
                 : schedule.getCompetition().getDisplayName());
-        match.setSourceCompetition(schedule.getCompetition().getDisplayName());
+        match.setSourceCompetition(schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
+                ? schedule.getGroupName()
+                : schedule.getCompetition().getDisplayName());
         match.setMatchType(schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
                 ? HistoricalMatchType.fromCode("OFFICIAL", schedule.getGroupName())
                 : HistoricalMatchType.fromCompetition(schedule.getCompetition()));
