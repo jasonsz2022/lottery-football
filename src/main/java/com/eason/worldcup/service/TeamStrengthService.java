@@ -619,10 +619,6 @@ public class TeamStrengthService {
     }
 
     private String buildClubFixtureKey(HistoricalMatch match) {
-        return buildFixtureKey(match);
-    }
-
-    private String buildFixtureKey(HistoricalMatch match) {
         String homeTeam = normalizeClubTeamName(match.getHomeTeam());
         String awayTeam = normalizeClubTeamName(match.getAwayTeam());
         String firstTeam = homeTeam.compareTo(awayTeam) <= 0 ? homeTeam : awayTeam;
@@ -637,6 +633,15 @@ public class TeamStrengthService {
                 : normalizeCompetitionSource(match.getSourceCompetition());
         return match.getMatchDate() + "|" + sourceIdentity + "|" + firstTeam + "|" + secondTeam
                 + "|" + kickoffIdentity;
+    }
+
+    private String buildFixtureKey(HistoricalMatch match) {
+        String homeTeam = normalizeClubTeamName(match.getHomeTeam());
+        String awayTeam = normalizeClubTeamName(match.getAwayTeam());
+        if (homeTeam.compareTo(awayTeam) <= 0) {
+            return match.getMatchDate() + "|" + homeTeam + "|" + awayTeam;
+        }
+        return match.getMatchDate() + "|" + awayTeam + "|" + homeTeam;
     }
 
     private String normalizeClubTeamName(String teamName) {
