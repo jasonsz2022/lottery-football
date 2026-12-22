@@ -571,10 +571,18 @@ public class TeamStrengthService {
     private String buildFixtureKey(HistoricalMatch match) {
         String homeTeam = normalizeClubTeamName(match.getHomeTeam());
         String awayTeam = normalizeClubTeamName(match.getAwayTeam());
-        if (homeTeam.compareTo(awayTeam) <= 0) {
-            return match.getMatchDate() + "|" + homeTeam + "|" + awayTeam;
-        }
-        return match.getMatchDate() + "|" + awayTeam + "|" + homeTeam;
+        String firstTeam = homeTeam.compareTo(awayTeam) <= 0 ? homeTeam : awayTeam;
+        String secondTeam = homeTeam.compareTo(awayTeam) <= 0 ? awayTeam : homeTeam;
+        String kickoffIdentity = match.getKickoffTime() == null
+                ? (match.getMatchId() == null || match.getMatchId().isBlank()
+                        ? "UNKNOWN_KICKOFF"
+                        : "UNKNOWN_KICKOFF|" + match.getMatchId().trim())
+                : match.getKickoffTime().toString();
+        String sourceIdentity = match.getSourceCompetition() == null
+                ? ""
+                : normalizeCompetitionSource(match.getSourceCompetition());
+        return match.getMatchDate() + "|" + sourceIdentity + "|" + firstTeam + "|" + secondTeam
+                + "|" + kickoffIdentity;
     }
 
     private String normalizeClubTeamName(String teamName) {
@@ -610,6 +618,8 @@ public class TeamStrengthService {
     private HistoricalMatch toHistoricalMatch(MatchSchedule schedule) {
         HistoricalMatch match = new HistoricalMatch();
         match.setMatchDate(getScheduleTrainingDate(schedule));
+        match.setKickoffTime(schedule.getKickoffTime());
+        match.setMatchId(schedule.getMatchId());
         match.setTournament(schedule.getCompetition() == Competition.WORLD_CUP
                 ? WORLD_CUP_2026
                 : schedule.getCompetition().getDisplayName());
