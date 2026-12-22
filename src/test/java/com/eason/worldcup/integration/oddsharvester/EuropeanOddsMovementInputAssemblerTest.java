@@ -144,8 +144,8 @@ class EuropeanOddsMovementInputAssemblerTest {
         var conflict = new ArrayList<>(completeRows);
         conflict.add(quote("o1-conflict", "bookmaker:a", "market-1", EuropeanOddsQuoteType.OPENING,
                 "1", "2.30", OPENING));
-        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.CONFLICTING_QUOTES,
-                assemble(conflict).evidence().get(0).status());
+        // The immutable archive rejects duplicate logical observations before assembly.
+        assertThrows(IllegalArgumentException.class, () -> assemble(conflict));
 
         var ambiguous = new ArrayList<>(completeRows);
         ambiguous.add(quote("h1-other-market", "bookmaker:a", "market-2", EuropeanOddsQuoteType.HISTORY,
