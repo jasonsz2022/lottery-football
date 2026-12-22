@@ -1,0 +1,36 @@
+name: ESPN provider identity retention and historical association tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/espn-provider-identity-tests.yml
+      - docs/espn-provider-identity-retention-and-historical-association.md
+      - src/main/java/com/eason/worldcup/model/MatchSchedule.java
+      - src/main/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdater.java
+      - src/main/java/com/eason/worldcup/service/EspnScheduleUpdater.java
+      - src/main/java/com/eason/worldcup/integration/oddsharvester/historical/**
+      - src/test/java/com/eason/worldcup/integration/oddsharvester/historical/**
+      - src/test/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdaterTest.java
+      - pom.xml
+
+permissions:
+  contents: read
+
+jobs:
+  offline-identity-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Run focused historical identity and schedule tests
+        run: mvn -B -Dtest=HistoricalEspnIdentityEvidenceParserTest,HistoricalEspnHistoricalMatchAssociatorTest,ClubCompetitionScheduleUpdaterTest test
+      - name: Run full Maven regression suite
+        run: mvn -B test
