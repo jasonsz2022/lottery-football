@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -111,7 +110,9 @@ public final class HistoricalEspnIdentityAuditBatchProcessor {
             var association = associations.get(i);
             var located = uniqueEvidence.get(i);
             HistoricalMatch matched = association.historicalMatch();
-            String sourceId = matched == null ? "" : matched.getSourceMatchId();
+            String sourceId = matched != null ? matched.getSourceMatchId()
+                    : association.status() == HistoricalEspnHistoricalMatchAssociator.Status.NO_EXACT_SOURCE_ID
+                    ? "" : "ESPN-" + located.evidence().eventId();
             String reason = switch (association.status()) {
                 case MATCHED -> "EXACT_SOURCE_ID_AND_DATE";
                 case NO_EXACT_SOURCE_ID -> "NO_EXACT_ESPN_SOURCE_MATCH_ID";
