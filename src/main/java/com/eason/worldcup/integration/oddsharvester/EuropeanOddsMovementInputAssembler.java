@@ -31,7 +31,7 @@ public final class EuropeanOddsMovementInputAssembler {
                            List<BookmakerEvidence> evidence) {
         public Assembly { bookmakerSeries = List.copyOf(bookmakerSeries); evidence = List.copyOf(evidence); }
     }
-    private record NodeKey(EuropeanOddsQuoteType type, Instant time) { }
+    private record NodeKey(String batchId, EuropeanOddsQuoteType type, Instant time) { }
     private record Snapshot(Instant time, Map<String, BigDecimal> odds) { }
     private record SnapshotResult(List<Snapshot> snapshots, boolean conflict, boolean incomplete) { }
     private final EuropeanOddsQuoteQueryService queryService;
@@ -120,14 +120,14 @@ public final class EuropeanOddsMovementInputAssembler {
 
     private static SnapshotResult snapshots(List<EuropeanOddsQuoteQueryService.Observation> rows) {
         Map<NodeKey, Map<String, BigDecimal>> nodes = new TreeMap<>(
-                Comparator.comparing(NodeKey::type).thenComparing(NodeKey::time));
+                Comparator.comparing(NodeKey::type).thenComparing(NodeKey::time).thenComparing(NodeKey::batchId));
         boolean conflict = false, incomplete = false;
         for (var row : rows) {
             Instant time = row.normalizedSourceTime();
             if (time == null) continue;
             EuropeanOddsQuoteRecord quote = row.quote();
             if (!OUTCOMES.contains(quote.outcomeKey())) continue;
-            Map<String, BigDecimal> values = nodes.computeIfAbsent(new NodeKey(quote.quoteType(), time),
+            Map<String, BigDecimal> values = nodes.computeIfAbsent(new NodeKey(row.batchId(), quote.quoteType(), time),
                     ignored -> new LinkedHashMap<>());
             BigDecimal prior = values.putIfAbsent(quote.outcomeKey(), quote.odds());
             if (prior != null && prior.compareTo(quote.odds()) != 0) conflict = true;
