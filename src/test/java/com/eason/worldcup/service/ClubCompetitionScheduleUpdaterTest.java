@@ -2305,6 +2305,33 @@ class ClubCompetitionScheduleUpdaterTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void shouldIsolateLegacyEspnOfficialCacheRowsWithoutLeagueSlug(@TempDir Path tempDir)
+            throws Exception {
+        Path cachePath = tempDir.resolve("club-competition-schedules.json");
+        MatchSchedule legacyEspnSchedule = completedSchedule(
+                "ESPN-CLUB_OFFICIAL_OTHER-10001",
+                "测试主队",
+                "测试客队");
+        legacyEspnSchedule.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        legacyEspnSchedule.setGroupName("2026");
+        objectMapper.writerWithDefaultPrettyPrinter().writeValue(
+                cachePath.toFile(),
+                List.of(legacyEspnSchedule));
+        ReflectionTestUtils.setField(updater, "cachePath", cachePath.toString());
+
+        List<MatchSchedule> loadedSchedules =
+                (List<MatchSchedule>) ReflectionTestUtils.invokeMethod(
+                        updater,
+                        "loadCachedSchedules");
+
+        assertNotNull(loadedSchedules);
+        assertEquals(1, loadedSchedules.size());
+        assertTrue(loadedSchedules.get(0).getGroupName().startsWith(
+                "[ESPN:LEGACY_UNRESOLVED:ESPN-CLUB_OFFICIAL_OTHER-10001]"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void shouldCorrectVerifiedRegulationScoreWhenLoadingScheduleCache(@TempDir Path tempDir)
             throws Exception {
         Path cachePath = tempDir.resolve("club-competition-schedules.json");
