@@ -12,6 +12,7 @@ on:
       - src/main/java/com/eason/worldcup/integration/oddsharvester/historical/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/historical/**
       - src/test/java/com/eason/worldcup/service/ClubCompetitionScheduleUpdaterTest.java
+      - src/test/java/com/eason/worldcup/service/EspnProviderIdentityRetentionTest.java
       - pom.xml
 
 permissions:
@@ -31,6 +32,6 @@ jobs:
           java-version: "17"
           cache: maven
       - name: Run focused historical identity and schedule tests
-        run: mvn -B -Dtest=HistoricalEspnIdentityEvidenceParserTest,HistoricalEspnHistoricalMatchAssociatorTest,ClubCompetitionScheduleUpdaterTest test
+        run: mvn -B -Dtest=HistoricalEspnIdentityEvidenceParserTest,HistoricalEspnHistoricalMatchAssociatorTest,ClubCompetitionScheduleUpdaterTest,EspnProviderIdentityRetentionTest test
       - name: Run full Maven regression suite
         run: mvn -B test
