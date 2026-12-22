@@ -79,6 +79,51 @@ class TeamStrengthServiceTest {
         assertEquals(2, result.getCorrectionMatchCount());
     }
 
+    @Test
+    void shouldNotDoubleCountLegacyCsvRowAgainstSameDayDoubleHeaderSchedules() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch legacyCsvMatch = historicalMatch(
+                "英足总杯", LocalDate.of(2025, 1, 10), null);
+        MatchSchedule earlySchedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10), LocalTime.of(14, 0), "ESPN-CLUB_OFFICIAL_OTHER-1001");
+        MatchSchedule lateSchedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10), LocalTime.of(19, 0), "ESPN-CLUB_OFFICIAL_OTHER-1002");
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英足总杯")).thenReturn(List.of(legacyCsvMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(List.of(legacyCsvMatch));
+        when(dataRepository.getSchedules()).thenReturn(List.of(earlySchedule, lateSchedule));
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER))
+                .thenReturn(List.of(earlySchedule, lateSchedule));
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName("英足总杯");
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(2, result.getCorrectionMatchCount());
+    }
+
+    private MatchSchedule completedClubSchedule(LocalDate date, LocalTime kickoff, String matchId) {
+        MatchSchedule schedule = new MatchSchedule();
+        schedule.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        schedule.setGroupName("英足总杯");
+        schedule.setMatchDate(date);
+        schedule.setKickoffTime(kickoff);
+        schedule.setMatchId(matchId);
+        schedule.setHomeTeamCn("阿森纳");
+        schedule.setAwayTeamCn("曼联");
+        schedule.setHomeScore(2);
+        schedule.setAwayScore(1);
+        schedule.setStatus("COMPLETED");
+        return schedule;
+    }
+
     private HistoricalMatch historicalMatch(String source, LocalDate date, LocalTime kickoff) {
         HistoricalMatch match = new HistoricalMatch();
         match.setMatchDate(date);
