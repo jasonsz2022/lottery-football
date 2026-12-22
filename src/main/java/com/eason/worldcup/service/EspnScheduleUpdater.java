@@ -239,8 +239,10 @@ public class EspnScheduleUpdater {
         match.eventId = event.path("id").asText("");
         match.eventName = event.path("name").asText("");
         match.seasonSlug = event.path("season").path("slug").asText("");
-        String homeTeamId = readTeamId(homeCompetitor);
-        String awayTeamId = readTeamId(awayCompetitor);
+        match.homeTeamProviderId = readTeamId(homeCompetitor);
+        match.awayTeamProviderId = readTeamId(awayCompetitor);
+        String homeTeamId = match.homeTeamProviderId;
+        String awayTeamId = match.awayTeamProviderId;
         match.homeTeam = readTeamName(homeCompetitor);
         match.awayTeam = readTeamName(awayCompetitor);
         match.matchDate = targetDateTime.toLocalDate();
@@ -448,6 +450,14 @@ public class EspnScheduleUpdater {
     }
 
     private void applyRemoteMatch(MatchSchedule schedule, RemoteMatch remoteMatch) {
+        if (remoteMatch.homeTeamProviderId != null && !remoteMatch.homeTeamProviderId.isBlank()) {
+            schedule.setHomeTeamProvider("ESPN");
+            schedule.setHomeTeamProviderId(remoteMatch.homeTeamProviderId);
+        }
+        if (remoteMatch.awayTeamProviderId != null && !remoteMatch.awayTeamProviderId.isBlank()) {
+            schedule.setAwayTeamProvider("ESPN");
+            schedule.setAwayTeamProviderId(remoteMatch.awayTeamProviderId);
+        }
         schedule.setMatchDate(remoteMatch.matchDate);
         schedule.setKickoffTime(remoteMatch.kickoffTime);
         schedule.setNeutral(remoteMatch.neutral);
@@ -558,6 +568,10 @@ public class EspnScheduleUpdater {
         private String homeTeam;
 
         private String awayTeam;
+
+        private String homeTeamProviderId;
+
+        private String awayTeamProviderId;
 
         private LocalDate matchDate;
 
