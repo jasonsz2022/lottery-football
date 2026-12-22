@@ -52,7 +52,7 @@ class EuropeanOddsMovementInputAssemblerTest {
         String payload = "[{\"match_link\":\"https://www.oddsportal.com/football/match/#SRC-1\","
                 + "\"home_team\":\"Manchester City\","
                 + "\"away_team\":\"Chelsea\","
-                + "\"match_date\":\"2026-01-04 17:30:00 UTC\","
+                + "\"match_date\":\"2026-01-04 09:30:00 UTC\","
                 + "\"1x2_market\":[]}]";
         archive.append(new EuropeanOddsImportBatch("batch-1", "OddsHarvester", "test-version",
                 CAPTURED.plusSeconds(1), CAPTURED, "payload.json", "", payload, rows));
