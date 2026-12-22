@@ -58,10 +58,27 @@ public final class HistoricalEspnIdentityAuditBatchProcessor {
         if (parent == null) {
             throw new IOException("reportPath must have a parent directory");
         }
+        // Check the prospective location before creating missing parent directories. A symlink
+        // ancestor may resolve into the archive even when the final parent does not yet exist.
+        Path existingAncestor = parent;
+        while (existingAncestor != null && !Files.exists(existingAncestor)) {
+            existingAncestor = existingAncestor.getParent();
+        }
+        if (existingAncestor == null) {
+            throw new IOException("reportPath has no existing ancestor directory");
+        }
+        Path prospectiveParent = existingAncestor.toRealPath()
+                .resolve(existingAncestor.relativize(parent)).normalize();
+        Path prospectiveReport = prospectiveParent.resolve(report.getFileName()).normalize();
+        if (isProtectedReportLocation(prospectiveReport, archiveReal, csvReal)) {
+            throw new IOException("reportPath must not overwrite the historical CSV or reside inside the source archive directory (including symbolic-link aliases)");
+        }
+
         Files.createDirectories(parent);
         Path parentReal = parent.toRealPath();
         Path reportReal = parentReal.resolve(report.getFileName()).normalize();
-        if (reportReal.equals(csvReal) || reportReal.startsWith(archiveReal)) {
+        // Recheck after directory creation to catch path changes and existing symlink components.
+        if (isProtectedReportLocation(reportReal, archiveReal, csvReal)) {
             throw new IOException("reportPath must not overwrite the historical CSV or reside inside the source archive directory (including symbolic-link aliases)");
         }
         if (Files.exists(report, LinkOption.NOFOLLOW_LINKS)) {
@@ -152,6 +169,10 @@ public final class HistoricalEspnIdentityAuditBatchProcessor {
             MAPPER.writeValue(output, result);
         }
         return result;
+    }
+
+    private boolean isProtectedReportLocation(Path reportReal, Path archiveReal, Path csvReal) {
+        return reportReal.equals(csvReal) || reportReal.startsWith(archiveReal);
     }
 
     private CsvRows readHistoricalCsv(Path csv) throws IOException {
