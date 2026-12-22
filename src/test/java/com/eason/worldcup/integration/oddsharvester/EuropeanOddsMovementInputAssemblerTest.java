@@ -47,6 +47,11 @@ class EuropeanOddsMovementInputAssemblerTest {
     }
 
     private EuropeanOddsMovementInputAssembler assembler(List<EuropeanOddsQuoteRecord> rows) throws Exception {
+        return assemblerBatches(List.of(rows));
+    }
+
+    private EuropeanOddsMovementInputAssembler assemblerBatches(
+            List<List<EuropeanOddsQuoteRecord>> batches) throws Exception {
         Path isolatedArchive = Files.createTempDirectory(directory, "assembler-case-");
         var archive = new EuropeanOddsBatchArchive(new ObjectMapper(), isolatedArchive);
         String payload = "[{\"match_link\":\"https://www.oddsportal.com/football/match/#SRC-1\","
@@ -54,8 +59,10 @@ class EuropeanOddsMovementInputAssemblerTest {
                 + "\"away_team\":\"Chelsea\","
                 + "\"match_date\":\"2026-01-04 09:30:00 UTC\","
                 + "\"1x2_market\":[]}]";
-        archive.append(new EuropeanOddsImportBatch("batch-1", "OddsHarvester", "test-version",
-                CAPTURED.plusSeconds(1), CAPTURED, "payload.json", "", payload, rows));
+        for (int i = 0; i < batches.size(); i++) {
+            archive.append(new EuropeanOddsImportBatch("batch-" + (i + 1), "OddsHarvester", "test-version",
+                    CAPTURED.plusSeconds(i + 1), CAPTURED, "payload-" + i + ".json", "", payload, batches.get(i)));
+        }
         return new EuropeanOddsMovementInputAssembler(new EuropeanOddsQuoteQueryService(archive));
     }
 
@@ -128,6 +135,15 @@ class EuropeanOddsMovementInputAssemblerTest {
     }
 
     @Test
+    void rejectsBookmakerIdsThatCollideAfterAnalyzerNormalization() throws Exception {
+        var service = assembler(complete("bookmaker:a", "market-1"));
+        assertThrows(IllegalArgumentException.class, () -> service.assemble(
+                "APP-1", List.of(schedule()), List.of("bookmaker:a", " BOOKMAKER:A ")));
+        assertThrows(IllegalArgumentException.class, () -> service.assemble(
+                "APP-1", List.of(schedule()), List.of("bookmaker:a", "bookmaker:  a")));
+    }
+
+    @Test
     void rejectsMissingIncompleteConflictingAndAmbiguousOpeningEvidence() throws Exception {
         var completeRows = complete("bookmaker:a", "market-1");
         var noOpening = completeRows.stream()
@@ -141,11 +157,13 @@ class EuropeanOddsMovementInputAssemblerTest {
         assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.INCOMPLETE_OPENING,
                 assemble(incompleteOpening).evidence().get(0).status());
 
-        var conflict = new ArrayList<>(completeRows);
-        conflict.add(quote("o1-conflict", "bookmaker:a", "market-1", EuropeanOddsQuoteType.OPENING,
-                "1", "2.30", OPENING));
-        // The immutable archive rejects duplicate logical observations before assembly.
-        assertThrows(IllegalArgumentException.class, () -> assemble(conflict));
+        var conflict = quote("o1-conflict", "bookmaker:a", "market-1", EuropeanOddsQuoteType.OPENING,
+                "1", "2.30", OPENING);
+        // Distinct immutable batches may contain conflicting observations; the assembler must fail closed.
+        var conflictResult = assemblerBatches(List.of(completeRows, List.of(conflict)))
+                .assemble("APP-1", List.of(schedule()), List.of("bookmaker:a"));
+        assertEquals(EuropeanOddsMovementInputAssembler.EvidenceStatus.CONFLICTING_QUOTES,
+                conflictResult.evidence().get(0).status());
 
         var ambiguous = new ArrayList<>(completeRows);
         ambiguous.add(quote("h1-other-market", "bookmaker:a", "market-2", EuropeanOddsQuoteType.HISTORY,
