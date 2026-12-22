@@ -2333,13 +2333,27 @@ class ClubCompetitionScheduleUpdaterTest {
             ReflectionTestUtils.setField(updater, "daysForward", 1);
             ReflectionTestUtils.setField(updater, "timeoutSeconds", 1);
             ReflectionTestUtils.setField(updater, "parallelism", 13);
+            String localBaseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             ReflectionTestUtils.setField(updater, "espnUrlTemplate",
-                    "http://127.0.0.1:" + server.getAddress().getPort()
-                            + "/{league}?dates={start}-{end}");
+                    localBaseUrl + "/espn/{league}?dates={start}-{end}");
+            ReflectionTestUtils.setField(updater, "fotMobLeagueUrlTemplate",
+                    localBaseUrl + "/fotmob/{leagueId}?season={season}");
+            ReflectionTestUtils.setField(updater, "fotMobMatchDetailsUrlTemplate",
+                    localBaseUrl + "/fotmob/match?matchId={matchId}");
+            ReflectionTestUtils.setField(updater, "futbol24LiveUrlTemplate",
+                    localBaseUrl + "/futbol24?date={date}");
+            ReflectionTestUtils.setField(updater, "futbol24MatchUrlTemplate",
+                    localBaseUrl + "/futbol24/match/{slug}");
+            ReflectionTestUtils.setField(updater, "sofaScoreSeasonsUrlTemplate",
+                    localBaseUrl + "/sofascore/{tournamentId}/seasons");
+            ReflectionTestUtils.setField(updater, "sofaScoreEventsUrlTemplate",
+                    localBaseUrl + "/sofascore/{tournamentId}/{seasonId}/{direction}/{page}");
+            ReflectionTestUtils.setField(updater, "sofaScoreTeamEventsUrlTemplate",
+                    localBaseUrl + "/sofascore/team/{teamId}/{page}");
             ReflectionTestUtils.setField(updater, "cachePath", cachePath.toString());
 
             List<MatchSchedule> schedules = new ArrayList<>();
-            int updatedCount = updater.updateSchedules(schedules, false);
+            int updatedCount = updater.updateSchedules(schedules, true);
 
             assertEquals(1, updatedCount);
             assertEquals(1, schedules.size());
