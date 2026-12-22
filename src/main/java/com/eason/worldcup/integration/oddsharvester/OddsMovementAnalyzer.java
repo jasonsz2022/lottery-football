@@ -242,7 +242,7 @@ public final class OddsMovementAnalyzer {
         return Map.copyOf(result);
     }
 
-    private static String normalizeBookmakerKey(String bookmaker) {
+    static String normalizeBookmakerKey(String bookmaker) {
         return bookmaker.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
     }
 
