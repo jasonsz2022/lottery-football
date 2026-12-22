@@ -101,6 +101,21 @@ ESPN-402,2024-05-02,INTL,主队,客队,1,0,false,OFFICIAL,World Cup
     }
 
     @Test
+    void refusesNestedReportParentThroughSymbolicLinkWithoutCreatingArchiveDirectories() throws Exception {
+        Path archive = Files.createDirectory(temp.resolve("archive"));
+        Path archiveAlias = temp.resolve("archive-output-alias");
+        Files.createSymbolicLink(archiveAlias, archive);
+        Path csv = temp.resolve("historical_matches.csv");
+        Files.writeString(csv, "match_id,date\\n");
+
+        Path reportThroughMissingNestedParent = archiveAlias.resolve("newdir").resolve("audit.json");
+        assertThrows(java.io.IOException.class,
+                () -> processor.process(archive, csv, reportThroughMissingNestedParent));
+        assertFalse(Files.exists(archive.resolve("newdir")),
+                "rejected output path must not create directories inside the source archive");
+    }
+
+    @Test
     void ignoresNestedFilesAndNonJsonFiles() throws Exception {
         Path archive = Files.createDirectory(temp.resolve("archive"));
         Files.createDirectory(archive.resolve("nested"));
