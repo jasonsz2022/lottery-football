@@ -2162,6 +2162,7 @@ public class ClubCompetitionScheduleUpdater {
                 schedule.setCompetition(Competition.fromSourceCompetition(
                         schedule.getGroupName(),
                         schedule.getCompetition()));
+                isolateLegacyEspnClubSource(schedule);
                 applyVerifiedRegulationTimeScore(schedule);
             }
             return normalizedSchedules;
@@ -2470,6 +2471,17 @@ public class ClubCompetitionScheduleUpdater {
         return !leftProvider.isBlank()
                 && !rightProvider.isBlank()
                 && !leftProvider.equals(rightProvider);
+    }
+
+    private void isolateLegacyEspnClubSource(MatchSchedule schedule) {
+        if (schedule.getCompetition() != Competition.CLUB_OFFICIAL_OTHER
+                || !"ESPN".equals(scheduleProvider(schedule))
+                || (schedule.getGroupName() != null && schedule.getGroupName().startsWith("[ESPN:"))) {
+            return;
+        }
+        String originalGroupName = schedule.getGroupName() == null ? "" : schedule.getGroupName().trim();
+        schedule.setGroupName("[ESPN:LEGACY_UNRESOLVED:" + schedule.getMatchId().trim()
+                + "] " + originalGroupName);
     }
 
     private String scheduleProvider(MatchSchedule schedule) {

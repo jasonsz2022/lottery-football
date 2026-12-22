@@ -482,18 +482,26 @@ public class TeamStrengthService {
         List<HistoricalMatch> historicalMatches = competition == Competition.CLUB_OFFICIAL_OTHER
                 ? dataRepository.getClubHistoricalMatches(competition, sourceCompetition)
                 : dataRepository.getClubHistoricalMatches(competition);
+        Map<String, List<HistoricalMatch>> historicalByFixture = new LinkedHashMap<>();
         for (HistoricalMatch historicalMatch : historicalMatches) {
             LocalDate matchDate = historicalMatch.getMatchDate();
             if (matchDate == null
                     || !matchDate.isBefore(cutoffDate)
-                    || isCurrentModelExcludedDate(matchDate)) {
+                    || isCurrentModelExcludedDate(matchDate)
+                    || (competition == Competition.CLUB_OFFICIAL_OTHER
+                            && !sameCompetitionSource(historicalMatch.getSourceCompetition(), sourceCompetition))) {
                 continue;
             }
-            matchesByFixture.put(buildClubFixtureKey(historicalMatch), historicalMatch);
+            historicalByFixture.computeIfAbsent(
+                    buildClubFixtureBaseKey(historicalMatch),
+                    ignored -> new ArrayList<>()).add(historicalMatch);
         }
+
+        Map<String, List<HistoricalMatch>> schedulesByFixture = new LinkedHashMap<>();
         for (MatchSchedule schedule : dataRepository.getSchedules()) {
             LocalDate trainingDate = getScheduleTrainingDate(schedule);
             if (!schedule.getCompetition().isClubCompetition()
+                    || isLegacyUnresolvedEspnSource(schedule)
                     || !isClubCompetitionTeamMatch(schedule, competition, competitionTeams, sourceCompetition)
                     || !isCompletedWithScore(schedule)
                     || !trainingDate.isBefore(cutoffDate)
@@ -501,7 +509,45 @@ public class TeamStrengthService {
                 continue;
             }
             HistoricalMatch historicalMatch = toHistoricalMatch(schedule);
-            matchesByFixture.put(buildClubFixtureKey(historicalMatch), historicalMatch);
+            schedulesByFixture.computeIfAbsent(
+                    buildClubFixtureBaseKey(historicalMatch),
+                    ignored -> new ArrayList<>()).add(historicalMatch);
+        }
+
+        for (Map.Entry<String, List<HistoricalMatch>> entry : historicalByFixture.entrySet()) {
+            // CSV rows have no provider ID or kickoff time. If a schedule exists for this
+            // date/source/team tuple, the CSV row cannot be safely assigned to one fixture.
+            // Prefer the schedule rows; otherwise retain only uniquely identifiable history.
+            if (schedulesByFixture.containsKey(entry.getKey())) {
+                continue;
+            }
+            List<HistoricalMatch> legacyMatches = entry.getValue();
+            boolean hasUnidentifiedDuplicate = legacyMatches.size() > 1
+                    && legacyMatches.stream().anyMatch(match ->
+                            match.getKickoffTime() == null
+                                    && (match.getMatchId() == null || match.getMatchId().isBlank()));
+            if (hasUnidentifiedDuplicate) {
+                continue;
+            }
+            for (HistoricalMatch historicalMatch : legacyMatches) {
+                matchesByFixture.put(buildClubFixtureKey(historicalMatch), historicalMatch);
+            }
+        }
+
+        for (Map.Entry<String, List<HistoricalMatch>> entry : schedulesByFixture.entrySet()) {
+            List<HistoricalMatch> fixtureSchedules = entry.getValue();
+            boolean hasUnidentifiedDuplicate = fixtureSchedules.size() > 1
+                    && fixtureSchedules.stream().anyMatch(match ->
+                            match.getKickoffTime() == null
+                                    && (match.getMatchId() == null || match.getMatchId().isBlank()));
+            for (HistoricalMatch historicalMatch : fixtureSchedules) {
+                if (hasUnidentifiedDuplicate
+                        && historicalMatch.getKickoffTime() == null
+                        && (historicalMatch.getMatchId() == null || historicalMatch.getMatchId().isBlank())) {
+                    continue;
+                }
+                matchesByFixture.put(buildClubFixtureKey(historicalMatch), historicalMatch);
+            }
         }
         return new ArrayList<>(matchesByFixture.values());
     }
@@ -554,18 +600,46 @@ public class TeamStrengthService {
                 : "";
     }
 
+    private boolean isLegacyUnresolvedEspnSource(MatchSchedule schedule) {
+        return schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
+                && schedule.getGroupName() != null
+                && schedule.getGroupName().startsWith("[ESPN:LEGACY_UNRESOLVED:");
+    }
+
     private boolean sameCompetitionSource(String left, String right) {
-        return !sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, left).isBlank()
-                && sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, left)
-                .equals(sourceCompetitionKey(Competition.CLUB_OFFICIAL_OTHER, right));
+        return CompetitionSourceIdentity.contextsCompatible(left, right);
     }
 
     private String normalizeCompetitionSource(String value) {
         return CompetitionSourceIdentity.canonicalKey(value);
     }
 
+    private String buildClubFixtureBaseKey(HistoricalMatch match) {
+        String homeTeam = normalizeClubTeamName(match.getHomeTeam());
+        String awayTeam = normalizeClubTeamName(match.getAwayTeam());
+        String firstTeam = homeTeam.compareTo(awayTeam) <= 0 ? homeTeam : awayTeam;
+        String secondTeam = homeTeam.compareTo(awayTeam) <= 0 ? awayTeam : homeTeam;
+        String sourceIdentity = match.getSourceCompetition() == null
+                ? ""
+                : normalizeCompetitionSource(match.getSourceCompetition());
+        return match.getMatchDate() + "|" + sourceIdentity + "|" + firstTeam + "|" + secondTeam;
+    }
+
     private String buildClubFixtureKey(HistoricalMatch match) {
-        return buildFixtureKey(match);
+        String homeTeam = normalizeClubTeamName(match.getHomeTeam());
+        String awayTeam = normalizeClubTeamName(match.getAwayTeam());
+        String firstTeam = homeTeam.compareTo(awayTeam) <= 0 ? homeTeam : awayTeam;
+        String secondTeam = homeTeam.compareTo(awayTeam) <= 0 ? awayTeam : homeTeam;
+        String kickoffIdentity = match.getKickoffTime() == null
+                ? (match.getMatchId() == null || match.getMatchId().isBlank()
+                        ? "UNKNOWN_KICKOFF"
+                        : "UNKNOWN_KICKOFF|" + match.getMatchId().trim())
+                : match.getKickoffTime().toString();
+        String sourceIdentity = match.getSourceCompetition() == null
+                ? ""
+                : normalizeCompetitionSource(match.getSourceCompetition());
+        return match.getMatchDate() + "|" + sourceIdentity + "|" + firstTeam + "|" + secondTeam
+                + "|" + kickoffIdentity;
     }
 
     private String buildFixtureKey(HistoricalMatch match) {
@@ -610,10 +684,14 @@ public class TeamStrengthService {
     private HistoricalMatch toHistoricalMatch(MatchSchedule schedule) {
         HistoricalMatch match = new HistoricalMatch();
         match.setMatchDate(getScheduleTrainingDate(schedule));
+        match.setKickoffTime(schedule.getKickoffTime());
+        match.setMatchId(schedule.getMatchId());
         match.setTournament(schedule.getCompetition() == Competition.WORLD_CUP
                 ? WORLD_CUP_2026
                 : schedule.getCompetition().getDisplayName());
-        match.setSourceCompetition(schedule.getCompetition().getDisplayName());
+        match.setSourceCompetition(schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
+                ? schedule.getGroupName()
+                : schedule.getCompetition().getDisplayName());
         match.setMatchType(schedule.getCompetition() == Competition.CLUB_OFFICIAL_OTHER
                 ? HistoricalMatchType.fromCode("OFFICIAL", schedule.getGroupName())
                 : HistoricalMatchType.fromCompetition(schedule.getCompetition()));

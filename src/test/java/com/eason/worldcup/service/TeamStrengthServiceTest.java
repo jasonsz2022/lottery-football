@@ -7,6 +7,7 @@ import com.eason.worldcup.model.MatchSchedule;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Collections;
 import java.util.List;
 
@@ -51,6 +52,171 @@ class TeamStrengthServiceTest {
         TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(schedule);
 
         assertEquals(1, result.getCorrectionMatchCount());
+    }
+
+    @Test
+    void shouldKeepSameDayDoubleHeadersSeparateInClubModelSamples() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch earlyMatch = historicalMatch("英足总杯", LocalDate.of(2025, 1, 10), LocalTime.of(14, 0));
+        HistoricalMatch lateMatch = historicalMatch("英足总杯", LocalDate.of(2025, 1, 10), LocalTime.of(19, 0));
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英足总杯")).thenReturn(List.of(earlyMatch, lateMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(List.of(earlyMatch, lateMatch));
+        when(dataRepository.getSchedules()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(Collections.emptyList());
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName("英足总杯");
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(2, result.getCorrectionMatchCount());
+    }
+
+    @Test
+    void shouldNotDoubleCountLegacyCsvRowAgainstSameDayDoubleHeaderSchedules() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch legacyCsvMatch = historicalMatch(
+                "英足总杯", LocalDate.of(2025, 1, 10), null);
+        MatchSchedule earlySchedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10), LocalTime.of(14, 0), "ESPN-CLUB_OFFICIAL_OTHER-1001");
+        MatchSchedule lateSchedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10), LocalTime.of(19, 0), "ESPN-CLUB_OFFICIAL_OTHER-1002");
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英足总杯")).thenReturn(List.of(legacyCsvMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(List.of(legacyCsvMatch));
+        when(dataRepository.getSchedules()).thenReturn(List.of(earlySchedule, lateSchedule));
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER))
+                .thenReturn(List.of(earlySchedule, lateSchedule));
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName("英足总杯");
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(2, result.getCorrectionMatchCount());
+    }
+
+    @Test
+    void shouldPreferScheduleOverMatchingLegacyCsvRowWithoutDoubleCounting() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch legacyCsvMatch = historicalMatch(
+                "英足总杯", LocalDate.of(2025, 1, 10), null);
+        MatchSchedule schedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10), LocalTime.of(14, 0), "ESPN-CLUB_OFFICIAL_OTHER-1001");
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "英足总杯")).thenReturn(List.of(legacyCsvMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(List.of(legacyCsvMatch));
+        when(dataRepository.getSchedules()).thenReturn(List.of(schedule));
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(List.of(schedule));
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName("英足总杯");
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(1, result.getCorrectionMatchCount());
+    }
+
+    @Test
+    void shouldExcludeLegacyUnresolvedEspnCacheRowsFromClubModel() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        MatchSchedule legacySchedule = completedClubSchedule(
+                LocalDate.of(2025, 1, 10),
+                LocalTime.of(14, 0),
+                "ESPN-CLUB_OFFICIAL_OTHER-10001");
+        legacySchedule.setGroupName(
+                "[ESPN:LEGACY_UNRESOLVED:ESPN-CLUB_OFFICIAL_OTHER-10001] 2026");
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, legacySchedule.getGroupName())).thenReturn(Collections.emptyList());
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules()).thenReturn(List.of(legacySchedule));
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(List.of(legacySchedule));
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName(legacySchedule.getGroupName());
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(0, result.getCorrectionMatchCount());
+    }
+
+    @Test
+    void shouldExcludeLegacyGenericEspnQualificationLabelsFromClubModel() {
+        DataRepository dataRepository = mock(DataRepository.class);
+        HistoricalMatch ambiguousLegacyMatch = historicalMatch(
+                "资格赛", LocalDate.of(2025, 1, 10), LocalTime.of(14, 0));
+
+        when(dataRepository.getClubHistoricalMatches(
+                Competition.CLUB_OFFICIAL_OTHER, "资格赛")).thenReturn(List.of(ambiguousLegacyMatch));
+        when(dataRepository.getClubHistoricalMatches()).thenReturn(List.of(ambiguousLegacyMatch));
+        when(dataRepository.getSchedules()).thenReturn(Collections.emptyList());
+        when(dataRepository.getSchedules(Competition.CLUB_OFFICIAL_OTHER)).thenReturn(Collections.emptyList());
+
+        TeamStrengthService service = new TeamStrengthService(dataRepository);
+        MatchSchedule target = new MatchSchedule();
+        target.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        target.setGroupName("资格赛");
+        target.setMatchDate(LocalDate.of(2026, 12, 20));
+        target.setHomeTeamCn("阿森纳");
+        target.setAwayTeamCn("曼联");
+
+        TeamStrengthService.AdjustedExpectedGoals result = service.calculateCurrentExpectedGoals(target);
+
+        assertEquals(0, result.getCorrectionMatchCount());
+    }
+
+    private MatchSchedule completedClubSchedule(LocalDate date, LocalTime kickoff, String matchId) {
+        MatchSchedule schedule = new MatchSchedule();
+        schedule.setCompetition(Competition.CLUB_OFFICIAL_OTHER);
+        schedule.setGroupName("英足总杯");
+        schedule.setMatchDate(date);
+        schedule.setKickoffTime(kickoff);
+        schedule.setMatchId(matchId);
+        schedule.setHomeTeamCn("阿森纳");
+        schedule.setAwayTeamCn("曼联");
+        schedule.setHomeScore(2);
+        schedule.setAwayScore(1);
+        schedule.setStatus("COMPLETED");
+        return schedule;
+    }
+
+    private HistoricalMatch historicalMatch(String source, LocalDate date, LocalTime kickoff) {
+        HistoricalMatch match = new HistoricalMatch();
+        match.setMatchDate(date);
+        match.setSourceCompetition(source);
+        match.setTournament(Competition.CLUB_OFFICIAL_OTHER.getDisplayName());
+        match.setMatchType(HistoricalMatchType.OFFICIAL);
+        match.setHomeTeam("阿森纳");
+        match.setAwayTeam("曼联");
+        match.setHomeScore(2);
+        match.setAwayScore(1);
+        match.setKickoffTime(kickoff);
+        return match;
     }
 
     @Test
