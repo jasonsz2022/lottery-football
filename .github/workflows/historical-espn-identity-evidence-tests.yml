@@ -1,0 +1,47 @@
+name: Historical ESPN identity evidence tests (offline fixtures)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/historical-espn-identity-evidence-tests.yml
+      - src/main/java/com/eason/worldcup/model/HistoricalMatch.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/main/java/com/eason/worldcup/service/HistoricalEspnIdentityEvidenceParser.java
+      - src/main/java/com/eason/worldcup/service/HistoricalEspnHistoricalMatchAssociator.java
+      - src/test/java/com/eason/worldcup/service/HistoricalEspnIdentityEvidenceParserTest.java
+      - src/test/java/com/eason/worldcup/service/HistoricalEspnHistoricalMatchAssociatorTest.java
+      - pom.xml
+  push:
+    branches:
+      - integration/historical-espn-identity-evidence-20261223
+    paths:
+      - .github/workflows/historical-espn-identity-evidence-tests.yml
+      - src/main/java/com/eason/worldcup/model/HistoricalMatch.java
+      - src/main/java/com/eason/worldcup/service/DataRepository.java
+      - src/main/java/com/eason/worldcup/service/HistoricalEspnIdentityEvidenceParser.java
+      - src/main/java/com/eason/worldcup/service/HistoricalEspnHistoricalMatchAssociator.java
+      - src/test/java/com/eason/worldcup/service/HistoricalEspnIdentityEvidenceParserTest.java
+      - src/test/java/com/eason/worldcup/service/HistoricalEspnHistoricalMatchAssociatorTest.java
+      - pom.xml
+
+permissions:
+  contents: read
+
+jobs:
+  offline-identity-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Run historical ESPN identity evidence tests
+        run: mvn -B -Dtest=HistoricalEspnIdentityEvidenceParserTest,HistoricalEspnHistoricalMatchAssociatorTest test
+      - name: Run full Maven regression suite
+        run: mvn -B test
