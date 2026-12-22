@@ -2,6 +2,7 @@ package com.eason.worldcup.service;
 
 import com.eason.worldcup.model.Competition;
 import com.eason.worldcup.model.MatchSchedule;
+import com.sun.net.httpserver.HttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
+import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -2301,6 +2303,54 @@ class ClubCompetitionScheduleUpdaterTest {
 
         assertEquals(1, savedSchedules.length);
         assertEquals("瑞士超 第1轮", savedSchedules[0].getGroupName());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldRetainUsableScheduleCacheWhenEspnSourcesFail(@TempDir Path tempDir) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(503, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            Path cachePath = tempDir.resolve("club-competition-schedules.json");
+            MatchSchedule cachedSchedule = completedSchedule(
+                    "FUTBOL24-CHAMPIONS_LEAGUE-3000001",
+                    "缓存主队",
+                    "缓存客队");
+            cachedSchedule.setCompetition(Competition.CHAMPIONS_LEAGUE);
+            cachedSchedule.setGroupName("欧冠");
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(
+                    cachePath.toFile(),
+                    List.of(cachedSchedule));
+
+            ReflectionTestUtils.setField(updater, "enabled", true);
+            ReflectionTestUtils.setField(updater, "targetZone", "UTC");
+            ReflectionTestUtils.setField(updater, "refreshTargetZone", "UTC");
+            ReflectionTestUtils.setField(updater, "daysBack", 1);
+            ReflectionTestUtils.setField(updater, "daysForward", 1);
+            ReflectionTestUtils.setField(updater, "timeoutSeconds", 1);
+            ReflectionTestUtils.setField(updater, "parallelism", 13);
+            ReflectionTestUtils.setField(updater, "espnUrlTemplate",
+                    "http://127.0.0.1:" + server.getAddress().getPort()
+                            + "/{league}?dates={start}-{end}");
+            ReflectionTestUtils.setField(updater, "cachePath", cachePath.toString());
+
+            List<MatchSchedule> schedules = new ArrayList<>();
+            int updatedCount = updater.updateSchedules(schedules, false);
+
+            assertEquals(1, updatedCount);
+            assertEquals(1, schedules.size());
+            assertEquals("FUTBOL24-CHAMPIONS_LEAGUE-3000001", schedules.get(0).getMatchId());
+            MatchSchedule[] savedSchedules =
+                    objectMapper.readValue(cachePath.toFile(), MatchSchedule[].class);
+            assertEquals(1, savedSchedules.length);
+            assertEquals("欧冠", savedSchedules[0].getGroupName());
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
