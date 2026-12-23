@@ -155,6 +155,20 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void retainedPageRejectsProjectedSourceFieldThatDoesNotMatchCsvColumn() {
+        var source = parse(descriptor(BYTES), BYTES).get(0);
+        var projected = adapter.project(source, binding(source), "league:england-premier-league");
+        String tamperedPayload = projected.rawRecordPayload().replace("\\"homeTeam\\":\\"Fulham\\"", "\\"homeTeam\\":\\"Fakeham\\"");
+        var tampered = new TrustedH2HHistoryImporter.SourceResult(
+                projected.sourceFixtureId(), projected.fixtureId(), projected.sourceRecordId(),
+                projected.competitionId(), projected.date(), projected.homeTeamId(), projected.awayTeamId(),
+                projected.homeScore(), projected.awayScore(), tamperedPayload);
+        assertEquals("PROJECTED_RESULT_SOURCE_FIELD_MAPPING_MISMATCH",
+                assertThrows(IllegalArgumentException.class, () ->
+                        adapter.retainedPagePayload(descriptor(BYTES), BYTES, List.of(tampered))).getMessage());
+    }
+
+    @Test
     void rejectsIncompleteCanonicalBinding() {
         var source = parse(descriptor(BYTES), BYTES).get(0);
         var binding = binding(source);
