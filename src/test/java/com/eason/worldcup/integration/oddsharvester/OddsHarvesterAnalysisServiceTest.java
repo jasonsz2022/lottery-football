@@ -574,7 +574,7 @@ class OddsHarvesterAnalysisServiceTest {
     private static EuropeanOddsQuoteRecord quote(
             EuropeanOddsTimestampParser parser, EuropeanBookmakerIdentity identity, String id,
             String outcome, BigDecimal odds, EuropeanOddsQuoteType type, Instant at) {
-        String rawTime = at.toString().replace("Z", "");
+        String rawTime = at.toString();
         var sourceTime = parser.parse(rawTime, "UTC");
         return new EuropeanOddsQuoteRecord(
                 id, "app-match-1", "source-match-1", identity, "1x2_market",
