@@ -37,3 +37,34 @@ Missing pages, cursor gaps/repeats (including cross-page cycles), incorrect page
 An empty result set is valid only when at least one source page explicitly terminates, reports total zero, and the source adapter has authenticated the source and query. The retained terminal page is still required.
 
 The returned manifest is suitable for the existing `VerifiedH2HHistoryEvidence` validator, but it is not persisted. A separately reviewed store implementation must atomically retain the manifest, all result evidence, and every raw page payload addressed by the digest. It must also provide an independent reviewer procedure and source-specific pagination semantics. Do not treat the returned `VERIFIED` marker as permission to write production data without those controls.
+
+
+## Offline EvidenceStore bridge
+
+A successful `TrustedH2HHistoryImporter.importWindow(...)` now returns an immutable
+`ImportResult` that directly implements
+`VerifiedH2HHistoryEvidence.EvidenceStore`. This removes the need for callers
+to manually copy the manifest and fixture-result map into an anonymous store,
+which could otherwise accidentally detach the validated transcript from the
+records consumed by the validator.
+
+The `ImportResult` constructor is private to the importer. A caller cannot
+construct this trusted store from arbitrary request-supplied manifests or
+fixture records. Its lookup methods return the manifest only for an exact
+current-fixture, competition, oriented home/away pair, and half-open date-window
+match; fixture lookups return only records in the immutable imported result.
+Unknown fixture IDs and mismatched windows return empty.
+
+Offline verification can therefore pass the import result directly to
+`new VerifiedH2HHistoryEvidence(importResult)`. The regression test exercises
+that full path and confirms that the verified validator returns the imported
+scores rather than caller-supplied scores, while mismatched windows and
+identities do not resolve.
+
+This is an in-memory bridge for isolated tests and controlled offline workflows.
+It is not a durable EvidenceStore, does not register a Spring production bean,
+does not change the fail-closed default store, and does not enable live source
+collection, historical backfill, archive writes, scheduling, or deployment.
+A production implementation still requires separately reviewed source
+authentication/version pinning, durable retention, operational access controls,
+and identity evidence before it can replace the safe default.
