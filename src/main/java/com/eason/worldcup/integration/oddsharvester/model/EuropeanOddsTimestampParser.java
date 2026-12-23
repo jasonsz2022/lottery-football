@@ -4,30 +4,50 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Set;
 
-/** Creates normalized timestamps only for explicitly allow-listed source zones. */
+/** Normalizes historical timestamps only from reviewed historic-run provenance. */
 public final class EuropeanOddsTimestampParser {
     private final Set<String> trustedZones;
 
     public EuropeanOddsTimestampParser(Set<String> trustedZones) {
-        if (trustedZones == null || trustedZones.isEmpty()) throw new IllegalArgumentException("trusted timezone allow-list is required");
+        if (trustedZones == null || trustedZones.isEmpty())
+            throw new IllegalArgumentException("trusted timezone allow-list is required");
         this.trustedZones = Set.copyOf(trustedZones);
         this.trustedZones.forEach(ZoneId::of);
     }
 
+    /**
+     * Compatibility entry point. A timezone string alone cannot prove which
+     * timezone was used by the historic browser run, so it never normalizes.
+     */
+    @Deprecated
     public EuropeanOddsSourceTimestamp parse(String rawValue, String declaredZone) {
-        if (rawValue == null || rawValue.isBlank()) throw new IllegalArgumentException("raw timestamp is required");
-        if (declaredZone == null || declaredZone.isBlank() || !trustedZones.contains(declaredZone))
-            return EuropeanOddsSourceTimestamp.unresolved(rawValue, declaredZone);
+        if (rawValue == null || rawValue.isBlank())
+            throw new IllegalArgumentException("raw timestamp is required");
+        return EuropeanOddsSourceTimestamp.unresolved(rawValue, declaredZone);
+    }
+
+    /**
+     * Normalizes only when a reviewed, historic-run provenance envelope is
+     * supplied and its timezone is explicitly allow-listed.
+     */
+    public EuropeanOddsSourceTimestamp parse(
+            String rawValue, EuropeanOddsBatchTimezoneProvenance provenance) {
+        if (rawValue == null || rawValue.isBlank())
+            throw new IllegalArgumentException("raw timestamp is required");
+        if (provenance == null || !trustedZones.contains(provenance.timezoneId()))
+            return EuropeanOddsSourceTimestamp.unresolved(rawValue,
+                    provenance == null ? "" : provenance.timezoneId());
+
+        String declaredZone = provenance.timezoneId();
         ZoneId zone = ZoneId.of(declaredZone);
         try {
             OffsetDateTime withOffset = OffsetDateTime.parse(rawValue);
             Instant instant = withOffset.toInstant();
             if (!zone.getRules().getOffset(instant).equals(withOffset.getOffset()))
-                throw new IllegalArgumentException("raw timestamp offset conflicts with declared timezone");
+                throw new IllegalArgumentException("raw timestamp offset conflicts with historic-run timezone provenance");
             return EuropeanOddsSourceTimestamp.normalized(rawValue, declaredZone, instant);
         } catch (DateTimeParseException noOffset) {
             try {

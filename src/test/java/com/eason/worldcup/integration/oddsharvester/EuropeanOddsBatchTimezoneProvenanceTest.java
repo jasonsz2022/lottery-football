@@ -1,0 +1,59 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsBatchTimezoneProvenance;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class EuropeanOddsBatchTimezoneProvenanceTest {
+    private static final String SHA = "a".repeat(64);
+
+    private EuropeanOddsBatchTimezoneProvenance valid() {
+        return new EuropeanOddsBatchTimezoneProvenance(
+                EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                EuropeanOddsBatchTimezoneProvenance.TimezoneSource.ENVIRONMENT_VARIABLE,
+                "Europe/London", "historic-run-2026-01-04",
+                "evidence/historic-run-2026-01-04.json", SHA,
+                "independent-reviewer", Instant.parse("2026-12-23T00:00:00Z"));
+    }
+
+    @Test void acceptsExplicitReviewedHistoricRunProvenance() {
+        assertEquals("Europe/London", valid().timezoneId());
+        assertEquals(SHA, valid().configurationSha256());
+    }
+
+    @Test void rejectsUpcomingRunTimezoneAsHistoricalEvidence() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.UPCOMING,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.CLI_ARGUMENT,
+                        "Europe/London", "run-1", "evidence/run.json", SHA,
+                        "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
+    }
+
+    @Test void rejectsImplicitOrUnknownTimezoneSource() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.UNKNOWN,
+                        "UTC", "run-1", "evidence/run.json", SHA,
+                        "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
+    }
+
+    @Test void rejectsMissingRunEvidenceAndInvalidDigest() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.HOST_TIMEZONE,
+                        "UTC", "run-1", "", SHA, "reviewer",
+                        Instant.parse("2026-12-23T00:00:00Z")));
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.HOST_TIMEZONE,
+                        "UTC", "run-1", "evidence/run.json", "not-a-digest", "reviewer",
+                        Instant.parse("2026-12-23T00:00:00Z")));
+    }
+}
