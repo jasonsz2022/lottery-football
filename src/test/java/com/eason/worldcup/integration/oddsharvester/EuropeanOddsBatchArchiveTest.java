@@ -121,6 +121,15 @@ class EuropeanOddsBatchArchiveTest {
         assertThrows(IOException.class, archive::readAll);
     }
 
+    @Test void archiveRejectsSymbolicLinkBatchEntries() throws Exception {
+        Path directory = Files.createDirectory(temporaryDirectory.resolve("symlink-entry"));
+        mapper.writeValue(directory.resolve("real-batch.json").toFile(), batch("real-batch"));
+        Files.createSymbolicLink(directory.resolve("linked-batch.json"), Path.of("real-batch.json"));
+        var archive = new EuropeanOddsBatchArchive(mapper, directory);
+        assertThrows(IOException.class, archive::readAll);
+        assertThrows(IOException.class, () -> archive.read("linked-batch"));
+    }
+
     @Test void malformedJsonArchiveEntryFailsClosed() throws Exception {
         Path directory = Files.createDirectory(temporaryDirectory.resolve("corrupt-json"));
         Files.writeString(directory.resolve("corrupt-batch.json"), "{not-json");
