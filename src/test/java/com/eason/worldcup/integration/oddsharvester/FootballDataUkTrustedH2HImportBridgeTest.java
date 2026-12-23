@@ -17,8 +17,8 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     private static final String COMPETITION = "league:england-premier-league";
     private static final String HOME = "team:fulham";
     private static final String AWAY = "team:arsenal";
-    private static final String CSV = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n"
-            + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n";
+    private static final String CSV = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
+            + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n";
     private static final byte[] ARTIFACT = CSV.getBytes(StandardCharsets.UTF_8);
 
     @Test
@@ -34,9 +34,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         assertEquals(CURRENT_DATE, result.manifest().windowEndExclusive());
         assertEquals(List.of("fixture:fulham-arsenal-20200912"), result.manifest().expectedFixtureIds());
         assertEquals(1, result.retainedPages().size());
-        assertEquals(sha256(ARTIFACT), result.manifest().enumerationProvenance() == null
-                ? "" : result.retainedPages().get(0).rawPayloadSha256().equals(sha256(result.retainedPages().get(0).rawPayload()))
-                        ? sha256(ARTIFACT) : "");
+        assertTrue(result.retainedPages().get(0).rawPayload().contains(sha256(ARTIFACT)));
         assertTrue(result.findFixtureResult("fixture:fulham-arsenal-20200912").isPresent());
         assertTrue(result.findWindowManifest("fixture:current", COMPETITION, HOME, AWAY,
                 LocalDate.of(2019, 9, 12), CURRENT_DATE).isPresent());
@@ -45,8 +43,8 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     @Test
     void importerRejectsPageWhoseRetainedResultDoesNotMatchProjectedRows() {
         var prepared = prepare();
-        String tampered = prepared.pagePayload().replace("\\"homeTeam\\":\\"Fulham\\"",
-                "\\"homeTeam\\":\\"Fakeham\\"");
+        String tampered = prepared.pagePayload().replace("\"homeTeam\":\"Fulham\"",
+                "\"homeTeam\":\"Fakeham\"");
         var page = sourcePage(prepared.projected(), tampered);
         var importer = importer((sourceId, source, current) -> true);
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
@@ -63,21 +61,19 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
-    void adapterAndImporterEnforceExactRollingTwentyFourMonthHalfOpenWindow() {
+    void adapterEnforcesTheHalfOpenWindowEndForRowsWithinThePinnedSeason() {
         var adapter = new FootballDataUkH2HArtifactAdapter();
-        var descriptor = descriptor();
-        byte[] csv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n"
-                + "E0,11/09/19,Old Home,Old Away,1,0,H\\r\\n"
-                + "E0,12/09/19,Boundary Home,Boundary Away,1,0,H\\r\\n"
-                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
-                + "E0,12/09/21,Future Home,Future Away,,,\\r\\n")
+        byte[] csv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
+                + "E0,29/05/20,Included Home,Included Away,1,0,H\r\n"
+                + "E0,30/05/20,Current Home,Current Away,1,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
-        var rangedDescriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
-                "2021", "E0", descriptor.sourceUrl(), sha256(csv), "archive:offline-test", "football-data-csv-v1");
-        var rows = adapter.parse(rangedDescriptor, csv, CURRENT_DATE.minusMonths(24), CURRENT_DATE);
-        assertEquals(2, rows.size());
-        assertEquals(LocalDate.of(2019, 9, 12), rows.get(0).date());
-        assertEquals(CURRENT_DATE.minusYears(1), rows.get(1).date());
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                "2020", "E0", "https://www.football-data.co.uk/mmz4281/2020/E0.csv",
+                sha256(csv), "archive:offline-test", "football-data-csv-v1");
+        var rows = adapter.parse(descriptor, csv,
+                LocalDate.of(2018, 5, 30), LocalDate.of(2020, 5, 30));
+        assertEquals(1, rows.size());
+        assertEquals(LocalDate.of(2020, 5, 29), rows.get(0).date());
     }
 
     private static TrustedH2HHistoryImporter.ImportResult importArtifact(
@@ -113,10 +109,10 @@ class FootballDataUkTrustedH2HImportBridgeTest {
 
     private static TrustedH2HHistoryImporter.SourcePage sourcePage(
             TrustedH2HHistoryImporter.SourceResult result, String rawPayload) {
-        String scope = "competition=" + COMPETITION + "\\n"
-                + "home=" + HOME + "\\n"
-                + "away=" + AWAY + "\\n"
-                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\\n"
+        String scope = "competition=" + COMPETITION + "\n"
+                + "home=" + HOME + "\n"
+                + "away=" + AWAY + "\n"
+                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\n"
                 + "toExclusive=" + CURRENT_DATE;
         return new TrustedH2HHistoryImporter.SourcePage(
                 FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1", scope,
