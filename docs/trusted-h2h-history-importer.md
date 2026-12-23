@@ -9,7 +9,7 @@ The required interval for a current fixture dated D is the rolling 24-calendar-m
 ## Trust inputs
 
 - `SourcePolicy` is an allow-list entry owned by a reviewed source adapter. Its source ID, immutable/API version, enumerator version, and verifier identity must not be derived from the import request.
-- `FixtureIdentityVerifier` must resolve source/provider fixture, competition, and team identities to the canonical competition and team IDs used by this application. The importer rejects a result unless this injected verifier approves it.
+- `SourceResult.fixtureId` and its competition/team fields are canonical application IDs; `sourceRecordId` remains the source-native record identifier. `FixtureIdentityVerifier` must resolve source/provider fixture, competition, and team identities to those canonical IDs. The importer rejects a result unless this injected verifier approves the exact fixture binding and competition/team identity.
 - Each page carries its exact request cursor, next cursor, page number, terminal marker, reported total, parsed records, and original raw response payload.
 - Each parsed result carries the exact raw record payload. The importer requires that raw record payload to occur in the retained page payload before hashing it as result evidence.
 
