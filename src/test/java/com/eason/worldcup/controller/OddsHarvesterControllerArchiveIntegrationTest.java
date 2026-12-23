@@ -4,6 +4,7 @@ import com.eason.worldcup.integration.oddsharvester.OddsHarvesterAnalysisService
 import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
 import com.eason.worldcup.integration.oddsharvester.OddsHarvesterProductionService;
 import com.eason.worldcup.integration.oddsharvester.VerifiedH2HHistoryEvidence;
+import com.eason.worldcup.integration.oddsharvester.VerifiedH2HIdentityRegistry;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanBookmakerIdentity;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsImportBatch;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsQuoteRecord;
@@ -128,7 +129,8 @@ class OddsHarvesterControllerArchiveIntegrationTest {
         when(h2hRepository.getSchedules()).thenReturn(List.of());
         var productionService = new OddsHarvesterProductionService(
                 h2hArchive, h2hQuery, new OddsHarvesterJsonAdapter(mapper), h2hRepository, mapper);
-        var analysisService = new OddsHarvesterAnalysisService(h2hQuery, h2hRepository, verifiedHistoryEvidenceStore());
+        var analysisService = new OddsHarvesterAnalysisService(
+                h2hQuery, h2hRepository, verifiedHistoryIdentityRegistry(), verifiedHistoryEvidenceStore());
         MockMvc h2hMvc = standaloneSetup(new OddsHarvesterController(productionService, analysisService))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .build();
@@ -310,6 +312,37 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 "integration-batch", "OddsHarvester", "integration-test",
                 CAPTURED_AT.plusSeconds(1), CAPTURED_AT, "integration-payload.json", "",
                 rawPayload, List.of(quote));
+    }
+
+    private static VerifiedH2HIdentityRegistry verifiedHistoryIdentityRegistry() {
+        Instant capturedAt = Instant.parse("2026-01-03T00:00:00Z");
+        Instant verifiedAt = Instant.parse("2026-01-04T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(2000, 1, 1);
+        var teams = List.of(
+                new VerifiedH2HIdentityRegistry.TeamMapping(
+                        "ESPN", "provider-home", "team-a",
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "offline-test:home", capturedAt, verifiedAt, "offline-test", validFrom, null),
+                new VerifiedH2HIdentityRegistry.TeamMapping(
+                        "ESPN", "provider-away", "team-b",
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "offline-test:away", capturedAt, verifiedAt, "offline-test", validFrom, null));
+        var competitions = List.of(new VerifiedH2HIdentityRegistry.CompetitionMapping(
+                "ESPN", "provider-league", "league-1",
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "offline-test:league", capturedAt, verifiedAt, "offline-test", validFrom, null));
+        var bindings = List.of(
+                new VerifiedH2HIdentityRegistry.FixtureBinding(
+                        "current-event", "ESPN", "provider-current-event", "provider-league",
+                        "provider-home", "provider-away", LocalDate.of(2026, 1, 4),
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "offline-test:current-event", capturedAt, verifiedAt, "offline-test"),
+                new VerifiedH2HIdentityRegistry.FixtureBinding(
+                        "history-event", "ESPN", "provider-history-event", "provider-league",
+                        "provider-home", "provider-away", LocalDate.of(2025, 6, 4),
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "offline-test:history-event", capturedAt, verifiedAt, "offline-test"));
+        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
     }
 
     private static VerifiedH2HHistoryEvidence.EvidenceStore verifiedHistoryEvidenceStore() {
