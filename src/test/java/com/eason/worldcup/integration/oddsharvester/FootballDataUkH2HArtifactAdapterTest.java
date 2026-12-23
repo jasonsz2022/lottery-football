@@ -40,7 +40,7 @@ class FootballDataUkH2HArtifactAdapterTest {
         assertEquals(LocalDate.of(2020, 9, 13), matches.get(1).date());
         assertEquals("West Brom", matches.get(1).homeTeamName());
         assertEquals(3, matches.get(1).awayScore());
-        assertEquals("E0,13/09/2020,\\\"West Brom\\\",Leicester,0,3,A", matches.get(1).rawCsvRecord());
+        assertEquals("E0,13/09/2020,\"West Brom\",Leicester,0,3,A", matches.get(1).rawCsvRecord());
         assertNotEquals(first.sourceRecordId(), matches.get(1).sourceRecordId());
     }
 
