@@ -51,10 +51,12 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
             Objects.requireNonNull(validToExclusive, "validToExclusive");
             if (!validFromInclusive.isBefore(validToExclusive)) throw reject("REGISTRY_KEY_VALIDITY_INVALID");
             Objects.requireNonNull(status, "status");
-            if (status == KeyStatus.REVOKED && revokedAt == null) {
-                throw reject("REGISTRY_REVOKED_KEY_TIMESTAMP_REQUIRED");
-            }
-            if (status != KeyStatus.REVOKED && revokedAt != null) {
+            if (status == KeyStatus.REVOKED) {
+                if (revokedAt == null) throw reject("REGISTRY_REVOKED_KEY_TIMESTAMP_REQUIRED");
+                if (revokedAt.isBefore(validFromInclusive) || !revokedAt.isBefore(validToExclusive)) {
+                    throw reject("REGISTRY_REVOCATION_TIMESTAMP_OUTSIDE_VALIDITY");
+                }
+            } else if (revokedAt != null) {
                 throw reject("REGISTRY_REVOCATION_STATUS_MISMATCH");
             }
             if (supersedesKeyId != null && (supersedesKeyId.isBlank() || supersedesKeyId.equals(keyId))) {
@@ -75,15 +77,21 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
             return new Registry(CURRENT_SCHEMA_VERSION, List.of());
         }
 
-        public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> activeTrustedSigners(
-                Instant verificationTime, String requiredSourceId) {
-            Objects.requireNonNull(verificationTime, "verificationTime");
+        /**
+         * Resolve the key valid when the attestation was captured, not when it is
+         * later verified. RETIRED keys remain usable only for attestations captured
+         * inside their original validity interval. REVOKED keys are never projected,
+         * including for historical captures (revocation is fail-closed).
+         */
+        public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> trustedSignersForAttestation(
+                Instant capturedAt, String requiredSourceId) {
+            Objects.requireNonNull(capturedAt, "capturedAt");
             requireText(requiredSourceId, "requiredSourceId");
             return keys.stream()
-                    .filter(key -> key.status() == KeyStatus.ACTIVE)
+                    .filter(key -> key.status() != KeyStatus.REVOKED)
                     .filter(key -> key.authorizedSourceIds().contains(requiredSourceId))
-                    .filter(key -> !verificationTime.isBefore(key.validFromInclusive())
-                            && verificationTime.isBefore(key.validToExclusive()))
+                    .filter(key -> !capturedAt.isBefore(key.validFromInclusive())
+                            && capturedAt.isBefore(key.validToExclusive()))
                     .map(key -> new FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner(
                             key.signerId(), key.publicKeyX509Base64(), requiredSourceId,
                             key.validFromInclusive(), key.validToExclusive()))
@@ -151,8 +159,10 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
                         || Objects.equals(right.supersedesKeyId(), left.keyId())) {
                     KeyEntry successor = Objects.equals(left.supersedesKeyId(), right.keyId()) ? left : right;
                     KeyEntry predecessor = successor == left ? right : left;
+                    Instant handoffBoundary = predecessor.status() == KeyStatus.REVOKED
+                            ? predecessor.revokedAt() : predecessor.validToExclusive();
                     if (!successor.signerId().equals(predecessor.signerId())
-                            || successor.validFromInclusive().isBefore(predecessor.validToExclusive())) {
+                            || successor.validFromInclusive().isBefore(handoffBoundary)) {
                         throw reject("REGISTRY_KEY_ROTATION_LINK_INVALID");
                     }
                 }
