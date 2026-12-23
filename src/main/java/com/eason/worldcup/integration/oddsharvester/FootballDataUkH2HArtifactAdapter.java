@@ -303,19 +303,30 @@ public final class FootballDataUkH2HArtifactAdapter {
         }
         String rawCsvRecord = node.path("rawCsvRecord").asText(null);
         String rawRecordSha256 = node.path("rawRecordSha256").asText(null);
-        if (result.date() == null || rawCsvRecord == null || !isSha256(rawRecordSha256)
+        CsvRecord csvRow = csvRecordAt(artifactBytes, rowNumber);
+        if (result.date() == null || rawCsvRecord == null || csvRow == null || !isSha256(rawRecordSha256)
                 || !sha256(rawCsvRecord.getBytes(StandardCharsets.UTF_8)).equalsIgnoreCase(rawRecordSha256)
-                || !rawCsvRecord.equals(rawCsvRecordAt(artifactBytes, rowNumber))) {
+                || !rawCsvRecord.equals(csvRow.raw())) {
             throw reject("PROJECTED_RESULT_RAW_ROW_DIGEST_INVALID");
+        }
+        List<String> header = csvRecordAt(artifactBytes, 1) == null
+                ? List.of() : parseCsv(decodeUtf8(artifactBytes).replaceFirst("^\\uFEFF", "")).get(0).fields();
+        if (!node.path("divisionCode").asText().equals(value(csvRow, header.indexOf("Div")))
+                || !node.path("date").asText().equals(parseDate(value(csvRow, header.indexOf("Date"))).toString())
+                || !node.path("homeTeam").asText().equals(value(csvRow, header.indexOf("HomeTeam")))
+                || !node.path("awayTeam").asText().equals(value(csvRow, header.indexOf("AwayTeam")))
+                || node.path("FTHG").asInt() != parseScore(value(csvRow, header.indexOf("FTHG")))
+                || node.path("FTAG").asInt() != parseScore(value(csvRow, header.indexOf("FTAG")))) {
+            throw reject("PROJECTED_RESULT_SOURCE_FIELD_MAPPING_MISMATCH");
         }
     }
 
-    private static String rawCsvRecordAt(byte[] artifactBytes, int rowNumber) {
+    private static CsvRecord csvRecordAt(byte[] artifactBytes, int rowNumber) {
         String csv = decodeUtf8(artifactBytes);
         if (csv.startsWith("\uFEFF")) csv = csv.substring(1);
         List<CsvRecord> rows = parseCsv(csv);
-        if (rowNumber < 2 || rowNumber > rows.size()) return null;
-        return rows.get(rowNumber - 1).raw();
+        if (rowNumber < 1 || rowNumber > rows.size()) return null;
+        return rows.get(rowNumber - 1);
     }
 
     private static List<CsvRecord> parseCsv(String input) {
