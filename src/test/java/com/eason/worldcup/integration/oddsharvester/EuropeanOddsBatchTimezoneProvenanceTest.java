@@ -42,6 +42,15 @@ class EuropeanOddsBatchTimezoneProvenanceTest {
                         "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
     }
 
+    @Test void rejectsInvalidTimezoneId() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.CLI_ARGUMENT,
+                        "Not/A_Real_Zone", "run-1", "evidence/run.json", SHA,
+                        "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
+    }
+
     @Test void rejectsMissingRunEvidenceAndInvalidDigest() {
         assertThrows(IllegalArgumentException.class, () ->
                 new EuropeanOddsBatchTimezoneProvenance(
