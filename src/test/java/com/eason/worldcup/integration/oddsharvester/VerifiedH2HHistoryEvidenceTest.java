@@ -34,10 +34,10 @@ class VerifiedH2HHistoryEvidenceTest {
                 "window-auditor", Instant.parse("2026-12-01T00:00:00Z"),
                 new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
                         "trusted-results-feed", "provider-api-v3", "h2h-enumerator-v1",
-                        "competition=league\\n"
-                                + "home=team-a\\n"
-                                + "away=team-b\\nfromInclusive=" + CURRENT_DATE.minusMonths(24)
-                                + "\\ntoExclusive=" + CURRENT_DATE,
+                        "competition=league\n"
+                                + "home=team-a\n"
+                                + "away=team-b\nfromInclusive=" + CURRENT_DATE.minusMonths(24)
+                                + "\ntoExclusive=" + CURRENT_DATE,
                         1, expected == null ? 0 : expected.size(), true, HASH,
                         Instant.parse("2026-12-01T00:00:00Z"),
                         Instant.parse("2026-12-01T00:01:00Z")));
