@@ -1,6 +1,7 @@
 package com.eason.worldcup.controller;
 
 import com.eason.worldcup.integration.oddsharvester.OddsHarvesterAnalysisService;
+import com.eason.worldcup.integration.oddsharvester.VerifiedH2HIdentityRegistry;
 import com.eason.worldcup.integration.oddsharvester.OddsHarvesterJsonAdapter;
 import com.eason.worldcup.integration.oddsharvester.OddsHarvesterProductionService;
 import com.eason.worldcup.integration.oddsharvester.model.EuropeanBookmakerIdentity;
@@ -126,7 +127,7 @@ class OddsHarvesterControllerArchiveIntegrationTest {
         when(h2hRepository.getSchedules()).thenReturn(List.of());
         var productionService = new OddsHarvesterProductionService(
                 h2hArchive, h2hQuery, new OddsHarvesterJsonAdapter(mapper), h2hRepository, mapper);
-        var analysisService = new OddsHarvesterAnalysisService(h2hQuery, h2hRepository);
+        var analysisService = new OddsHarvesterAnalysisService(h2hQuery, h2hRepository, verifiedH2HRegistry());
         MockMvc h2hMvc = standaloneSetup(new OddsHarvesterController(productionService, analysisService))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .build();
@@ -189,6 +190,39 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 .andExpect(jsonPath("$.bookmakers[0].valid").value(true))
                 .andExpect(jsonPath("$.bookmakers[1].valid").value(true))
                 .andExpect(jsonPath("$.bookmakers[2].valid").value(true));
+    }
+
+
+    private static VerifiedH2HIdentityRegistry verifiedH2HRegistry() {
+        Instant evidenceCapturedAt = Instant.parse("2025-01-01T00:00:00Z");
+        Instant verifiedAt = Instant.parse("2025-01-02T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(2000, 1, 1);
+        var verified = VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED;
+        var teams = List.of(
+                new VerifiedH2HIdentityRegistry.TeamMapping(
+                        "IntegrationProvider", "provider-team-a", "team-a", verified,
+                        "test-evidence:team-a", evidenceCapturedAt, verifiedAt, "offline-test-review",
+                        validFrom, null),
+                new VerifiedH2HIdentityRegistry.TeamMapping(
+                        "IntegrationProvider", "provider-team-b", "team-b", verified,
+                        "test-evidence:team-b", evidenceCapturedAt, verifiedAt, "offline-test-review",
+                        validFrom, null));
+        var competitions = List.of(new VerifiedH2HIdentityRegistry.CompetitionMapping(
+                "IntegrationProvider", "provider-league-1", "league-1", verified,
+                "test-evidence:competition", evidenceCapturedAt, verifiedAt, "offline-test-review",
+                validFrom, null));
+        var fixtures = List.of(
+                new VerifiedH2HIdentityRegistry.FixtureBinding(
+                        "current-event", "IntegrationProvider", "provider-event-current",
+                        "provider-league-1", "provider-team-a", "provider-team-b",
+                        LocalDate.of(2026, 1, 4), verified, "test-evidence:current-event",
+                        evidenceCapturedAt, verifiedAt, "offline-test-review"),
+                new VerifiedH2HIdentityRegistry.FixtureBinding(
+                        "history-event", "IntegrationProvider", "provider-event-history",
+                        "provider-league-1", "provider-team-a", "provider-team-b",
+                        LocalDate.of(2025, 6, 4), verified, "test-evidence:history-event",
+                        evidenceCapturedAt, verifiedAt, "offline-test-review"));
+        return new VerifiedH2HIdentityRegistry(teams, competitions, fixtures);
     }
 
     private static EuropeanOddsImportBatch headToHeadBatch(
