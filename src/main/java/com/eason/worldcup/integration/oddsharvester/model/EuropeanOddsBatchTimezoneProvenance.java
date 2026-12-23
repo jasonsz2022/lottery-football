@@ -27,6 +27,8 @@ public record EuropeanOddsBatchTimezoneProvenance(
         if (timezoneSource == null || timezoneSource == TimezoneSource.UNKNOWN)
             throw new IllegalArgumentException("historic timezone source must be explicit");
         requireText(timezoneId, "timezoneId");
+        if (!"UTC".equals(timezoneId) && !ZoneId.getAvailableZoneIds().contains(timezoneId))
+            throw new IllegalArgumentException("timezoneId must be an IANA timezone ID or UTC");
         try {
             ZoneId.of(timezoneId);
         } catch (RuntimeException invalidZone) {
