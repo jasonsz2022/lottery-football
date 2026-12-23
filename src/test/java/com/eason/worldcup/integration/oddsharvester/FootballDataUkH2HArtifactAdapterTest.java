@@ -23,7 +23,7 @@ class FootballDataUkH2HArtifactAdapterTest {
     @Test
     void parsesTwoAndFourDigitDatesAndRetainsExactRowsAndArtifactDigest() {
         var descriptor = descriptor(BYTES);
-        List<FootballDataUkH2HArtifactAdapter.SourceMatch> matches = adapter.parse(descriptor, BYTES);
+        List<FootballDataUkH2HArtifactAdapter.SourceMatch> matches = parse(descriptor, BYTES);
 
         assertEquals(2, matches.size());
         var first = matches.get(0);
@@ -48,7 +48,7 @@ class FootballDataUkH2HArtifactAdapterTest {
         byte[] csv = (HEADER + "E0,14/08/93,Arsenal,Newcastle,2,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("9394", "E0", csv);
-        assertEquals(LocalDate.of(1993, 8, 14), adapter.parse(descriptor, csv).get(0).date());
+        assertEquals(LocalDate.of(1993, 8, 14), adapter.parse(descriptor, csv, LocalDate.of(1993, 1, 1), LocalDate.of(1994, 1, 1)).get(0).date());
     }
 
     @Test
@@ -56,7 +56,7 @@ class FootballDataUkH2HArtifactAdapterTest {
         var descriptor = descriptor(BYTES);
         assertEquals("ARTIFACT_SHA256_MISMATCH",
                 assertThrows(IllegalArgumentException.class,
-                        () -> adapter.parse(descriptor, "tampered".getBytes(StandardCharsets.UTF_8))).getMessage());
+                        () -> adapter.parse(descriptor, "tampered".getBytes(StandardCharsets.UTF_8), LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1))).getMessage());
         assertThrows(IllegalArgumentException.class, () -> new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
                 "2021", "E0", "https://example.com/2021/E0.csv", sha256(BYTES), "archive:1", "v1"));
     }
@@ -91,6 +91,22 @@ class FootballDataUkH2HArtifactAdapterTest {
                 + "E0,12/09/20,Fulham,Arsenal,0,3,A\n"
                 + "E0,12/09/2020,Fulham,Arsenal,1,3,A\n").getBytes(StandardCharsets.UTF_8);
         assertReason("CSV_DUPLICATE_MATCH_ROW", descriptor(duplicate), duplicate);
+    }
+
+    @Test
+    void ignoresUnplayedRowsOutsideTheRequestedWindowButRejectsThemInsideIt() {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,10/01/21,Future Home,Future Away,,,\r\n").getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var parsed = adapter.parse(descriptor, csv, LocalDate.of(2020, 9, 1), LocalDate.of(2020, 12, 1));
+        assertEquals(1, parsed.size());
+        assertEquals("Fulham", parsed.get(0).homeTeamName());
+
+        assertEquals("CSV_SCORE_INVALID_OR_MISSING",
+                assertThrows(IllegalArgumentException.class, () ->
+                        adapter.parse(descriptor, csv, LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1)))
+                        .getMessage());
     }
 
     @Test
@@ -152,6 +168,11 @@ class FootballDataUkH2HArtifactAdapterTest {
                         () -> adapter.project(source, incomplete, "league:england-premier-league")).getMessage());
     }
 
+    private List<FootballDataUkH2HArtifactAdapter.SourceMatch> parse(
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor, byte[] bytes) {
+        return adapter.parse(descriptor, bytes, LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1));
+    }
+
     private static FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding binding(
             FootballDataUkH2HArtifactAdapter.SourceMatch source) {
         return new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
@@ -176,7 +197,7 @@ class FootballDataUkH2HArtifactAdapterTest {
     private static void assertReason(String expected,
             FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor, byte[] bytes) {
         assertEquals(expected, assertThrows(IllegalArgumentException.class,
-                () -> new FootballDataUkH2HArtifactAdapter().parse(descriptor, bytes)).getMessage());
+                () -> new FootballDataUkH2HArtifactAdapter().parse(descriptor, bytes, LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1))).getMessage());
     }
 
     private static String sha256(byte[] bytes) {
