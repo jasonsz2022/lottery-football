@@ -356,8 +356,12 @@ public final class FootballDataUkH2HArtifactAdapter {
             if (afterQuote && ch != ',' && ch != '\r' && ch != '\n') {
                 throw reject("CSV_QUOTED_FIELD_TRAILING_CONTENT");
             }
-            if (ch == '"' && field.length() == 0 && !afterQuote) {
-                quoted = true;
+            if (ch == '"') {
+                if (field.length() == 0 && !afterQuote) {
+                    quoted = true;
+                } else {
+                    throw reject("CSV_QUOTE_IN_UNQUOTED_FIELD");
+                }
             } else if (ch == ',') {
                 fields.add(field.toString());
                 field.setLength(0);
