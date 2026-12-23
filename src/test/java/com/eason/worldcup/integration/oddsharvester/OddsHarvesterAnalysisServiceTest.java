@@ -191,7 +191,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "history-fixture", "competition", LocalDate.of(2025, 12, 10),
                 "home", "away", 2, 0, Map.of());
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
 
@@ -228,7 +228,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "home", "away", 2, 0, Map.of());
 
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
@@ -271,7 +271,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "home", "away", 2, 0, Map.of());
 
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
@@ -315,7 +315,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "home", "away", 2, 0, Map.of());
 
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
@@ -362,7 +362,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "home", "away", 2, 0, Map.of());
 
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
@@ -405,7 +405,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "home", "away", 2, 0, Map.of());
 
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Direction.HOME, result.direction());
@@ -445,7 +445,7 @@ class OddsHarvesterAnalysisServiceTest {
                 "home", "away", 2, 0, Map.of());
 
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
-                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+                serviceWithEvidence(currentFixture, priorFixture).analyzeHeadToHead(currentFixture, List.of(priorFixture));
 
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
     }
@@ -454,6 +454,62 @@ class OddsHarvesterAnalysisServiceTest {
     void movementRequiresExplicitThreeOrFourCoreBookmakers() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.analyzeMovement("app-match-1", List.of("book-a", "book-b")));
+    }
+
+    @Test
+    void headToHeadFailsClosedBeforeArchiveLookupWhenServerEvidenceIsUnavailable() throws Exception {
+        var current = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 12, 23),
+                "home", "away", null, null, Map.of());
+        var callerHistory = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2026, 10, 1),
+                "home", "away", 8, 0, Map.of());
+
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(current, List.of(callerHistory));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_IDENTITY_REGISTRY_FIXTURE_BINDING_MISSING", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(queryService);
+    }
+
+    @Test
+    void identityRegistryRejectsBeforeHistoryEvidenceStoreAndArchiveLookup() throws Exception {
+        var current = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 12, 23),
+                "home", "away", null, null, Map.of());
+        var callerHistory = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2026, 10, 1),
+                "home", "away", 8, 0, Map.of());
+        var evidenceStore = mock(VerifiedH2HHistoryEvidence.EvidenceStore.class);
+        var isolatedService = new OddsHarvesterAnalysisService(
+                queryService, dataRepository,
+                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()), evidenceStore);
+
+        var result = isolatedService.analyzeHeadToHead(current, List.of(callerHistory));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_IDENTITY_REGISTRY_FIXTURE_BINDING_MISSING", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(evidenceStore, queryService);
+    }
+
+    @Test
+    void verifiedIdentityMustPassBeforeMissingHistoryEvidenceIsReported() throws Exception {
+        var current = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 12, 23),
+                "home", "away", null, null, Map.of());
+        var callerHistory = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2026, 10, 1),
+                "home", "away", 8, 0, Map.of());
+        var isolatedService = new OddsHarvesterAnalysisService(
+                queryService, dataRepository, identityRegistryFor(current, callerHistory),
+                new FailClosedH2HHistoryEvidenceStore());
+
+        var result = isolatedService.analyzeHeadToHead(current, List.of(callerHistory));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_WINDOW_MANIFEST_MISSING", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(queryService);
     }
 
     @Test
@@ -524,5 +580,74 @@ class OddsHarvesterAnalysisServiceTest {
                 id, "app-match-1", "source-match-1", identity, "1x2_market",
                 OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", outcome, type,
                 odds, sourceTime, at.plusSeconds(7200), "test-fixture", "{}");
+    }
+
+    private OddsHarvesterAnalysisService serviceWithEvidence(
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            HeadToHeadOpeningOddsAnalyzer.Fixture prior) {
+        String hash = "a".repeat(64);
+        var resultEvidence = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
+                prior.fixtureId(), prior.competitionId(), prior.date(), prior.homeTeamId(), prior.awayTeamId(),
+                prior.homeScore(), prior.awayScore(), "trusted-test-feed", "record-" + prior.fixtureId(),
+                hash, VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "test-curator", Instant.parse("2026-12-01T00:00:00Z"));
+        var manifest = new VerifiedH2HHistoryEvidence.WindowManifest(
+                current.fixtureId(), current.competitionId(), current.homeTeamId(), current.awayTeamId(),
+                current.date().minusMonths(24), current.date(),
+                List.of(prior.fixtureId()), List.of(prior.fixtureId()), hash,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "test-window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        VerifiedH2HHistoryEvidence.EvidenceStore store = new VerifiedH2HHistoryEvidence.EvidenceStore() {
+            @Override public java.util.Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
+                    String fixtureId, String competitionId, String homeTeamId, String awayTeamId,
+                    LocalDate from, LocalDate to) {
+                return java.util.Optional.of(manifest);
+            }
+            @Override public java.util.Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(
+                    String fixtureId) {
+                return prior.fixtureId().equals(fixtureId)
+                        ? java.util.Optional.of(resultEvidence) : java.util.Optional.empty();
+            }
+        };
+        return new OddsHarvesterAnalysisService(
+                queryService, dataRepository, identityRegistryFor(current, prior), store);
+    }
+
+    private static VerifiedH2HIdentityRegistry identityRegistryFor(
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            HeadToHeadOpeningOddsAnalyzer.Fixture prior) {
+        List<HeadToHeadOpeningOddsAnalyzer.Fixture> fixtures = List.of(current, prior);
+        java.util.Map<String, String> providerTeamIds = new java.util.LinkedHashMap<>();
+        List<VerifiedH2HIdentityRegistry.TeamMapping> teams = new ArrayList<>();
+        List<VerifiedH2HIdentityRegistry.FixtureBinding> bindings = new ArrayList<>();
+        Instant capturedAt = Instant.parse("2025-12-01T00:00:00Z");
+        Instant verifiedAt = Instant.parse("2025-12-02T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(1900, 1, 1);
+        for (var fixture : fixtures) {
+            for (String canonicalTeamId : List.of(fixture.homeTeamId(), fixture.awayTeamId())) {
+                String providerTeamId = providerTeamIds.computeIfAbsent(
+                        canonicalTeamId, id -> "provider-" + id);
+                if (teams.stream().noneMatch(mapping -> mapping.providerTeamId().equals(providerTeamId))) {
+                    teams.add(new VerifiedH2HIdentityRegistry.TeamMapping(
+                            "ESPN", providerTeamId, canonicalTeamId,
+                            VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                            "test-evidence:" + providerTeamId, capturedAt, verifiedAt,
+                            "offline-test", validFrom, null));
+                }
+            }
+            bindings.add(new VerifiedH2HIdentityRegistry.FixtureBinding(
+                    fixture.fixtureId(), "ESPN", "event-" + fixture.fixtureId(),
+                    "provider-competition",
+                    providerTeamIds.get(fixture.homeTeamId()), providerTeamIds.get(fixture.awayTeamId()),
+                    fixture.date(), VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                    "test-evidence:event-" + fixture.fixtureId(), capturedAt, verifiedAt, "offline-test"));
+        }
+        List<VerifiedH2HIdentityRegistry.CompetitionMapping> competitions = List.of(
+                new VerifiedH2HIdentityRegistry.CompetitionMapping(
+                        "ESPN", "provider-competition", current.competitionId(),
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "test-evidence:competition", capturedAt, verifiedAt, "offline-test",
+                        validFrom, null));
+        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
     }
 }

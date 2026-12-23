@@ -58,7 +58,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     /**
-     * history must contain all known prior direct meetings in the one-year
+     * history must contain all known prior direct meetings in the rolling 24-month
      * window, in either venue orientation, so H4's intervening count is auditable.
      */
     public Evaluation analyze(Fixture current, List<Fixture> history) {
@@ -69,7 +69,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         }
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
-        LocalDate from = current.date().minusYears(2);
+        LocalDate from = current.date().minusMonths(24);
         // Unknown competition identity cannot safely be assumed unrelated to the current competition.
         if (history.stream().anyMatch(f -> f != null && blank(f.competitionId()))) {
             return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
