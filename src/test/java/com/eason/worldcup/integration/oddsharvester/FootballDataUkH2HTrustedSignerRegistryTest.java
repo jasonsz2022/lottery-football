@@ -129,8 +129,8 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
 
         byte[] bytes = "historical-season-csv".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var unsigned = new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
-                SOURCE, "https://www.football-data.co.uk/mmz4281/2526/E0.csv",
-                "2526", "E0", "reviewed-v1", historicalCapture,
+                SOURCE, "https://www.football-data.co.uk/mmz4281/2021/E0.csv",
+                "2021", "E0", "reviewed-v1", historicalCapture,
                 FootballDataUkH2HSourceEvidenceVerifier.sha256(bytes), "archive:old",
                 "reviewer", Base64.getEncoder().encodeToString(new byte[]{1}));
         var signer = java.security.Signature.getInstance("Ed25519");
