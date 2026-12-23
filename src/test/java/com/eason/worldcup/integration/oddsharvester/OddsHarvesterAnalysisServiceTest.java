@@ -514,7 +514,6 @@ class OddsHarvesterAnalysisServiceTest {
 
     @Test
     void headToHeadRejectsDuplicateActiveTeamMappingsAsAmbiguous() throws Exception {
-        var valid = testRegistry(VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED);
         var duplicateHome = new VerifiedH2HIdentityRegistry.TeamMapping(
                 "ESPN", "espn-home", "team:home",
                 VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
