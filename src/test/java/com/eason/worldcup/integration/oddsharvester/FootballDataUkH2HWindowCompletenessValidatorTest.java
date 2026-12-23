@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FootballDataUkH2HWindowCompletenessValidatorTest {
     private static final LocalDate FROM = LocalDate.of(2020, 7, 1);
-    private static final LocalDate TO = LocalDate.of(2021, 9, 1);
+    private static final LocalDate TO = LocalDate.of(2021, 7, 1);
     private static final String INVENTORY_VERSION = "reviewed-season-division-inventory-v1";
 
     @Test
