@@ -40,7 +40,9 @@ final class H2HPagePayloadBinding {
         boolean[] consumed = new boolean[pageResults.size()];
         for (TrustedH2HHistoryImporter.SourceResult parsed : parsedResults) {
             if (parsed == null || parsed.rawRecordPayload() == null || parsed.rawRecordPayload().isBlank()) {
-                continue; // The importer emits the more specific malformed-result reason.
+                // No retained raw record can consume a page node; the final one-to-one
+                // check rejects this as PAGE_RESULT_NOT_PARSED before importer field validation.
+                continue;
             }
             final JsonNode parsedRecord;
             try {
