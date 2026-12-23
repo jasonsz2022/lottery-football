@@ -39,12 +39,17 @@ manifest. A digest alone proves byte integrity, not source authenticity.
 
 ## Normalization rules
 
-- The legacy parser overload accepting only a timezone string is compatibility
-  only and always returns `UNRESOLVED`; a zone string by itself is not batch
-  provenance.
-- The provenance-aware parser overload requires a reviewed historic-run
-  provenance object and an allow-listed timezone.
-- Explicit offsets in raw timestamps must agree with the recorded zone.
+- The legacy parser overload accepting only a timezone string may parse an
+  explicit ISO-8601 offset because that offset identifies an instant by itself.
+  It never uses the timezone string alone to interpret a timezone-naive value;
+  naive values remain `UNRESOLVED` without reviewed historic-run provenance.
+- The provenance-aware parser overload also accepts self-describing explicit
+  offsets without batch provenance. A timezone-naive local value requires a
+  reviewed historic-run provenance object and an allow-listed effective zone.
+- When an explicit offset is accompanied by a valid, allow-listed declared
+  timezone, the offset must agree with that zone at the represented instant.
+  An invalid or non-allow-listed zone declaration is not used to reinterpret
+  or invalidate an otherwise self-describing explicit offset.
 - A naive local timestamp is normalized only when its local time maps to
   exactly one offset in that zone. DST gaps and overlaps remain unresolved.
 - Missing, malformed, unreviewed, non-historic, or non-allow-listed provenance
