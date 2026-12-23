@@ -171,23 +171,6 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void excludesHistoryOlderThanTheRollingTwoYearWindow() {
-        var old = history("old-1", "LEAGUE-1", LocalDate.of(2024, 12, 9),
-                "A", "B", 2, 1, openings());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
-                analyzer.analyze(current(), List.of(old)).status());
-    }
-
-    @Test
-    void includesHistoryExactlyTwoYearsBeforeCurrentFixtureDate() {
-        var baseline = history("two-year-boundary", "LEAGUE-1", LocalDate.of(2024, 12, 10),
-                "A", "B", 2, 1, openings());
-        var result = analyzer.analyze(current(), List.of(baseline));
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
-        assertEquals(HeadToHeadOpeningOddsAnalyzer.Classification.H2, result.classification());
-    }
-
-    @Test
     void threeOrMoreInterveningMeetingsCannotTriggerH4EvenWhenAnEarlierMeetingWasADraw() {
         var baseline = history("base", "LEAGUE-1", LocalDate.of(2026, 2, 1),
                 "A", "B", 2, 1, openings());
@@ -354,16 +337,18 @@ class HeadToHeadOpeningOddsAnalyzerTest {
     }
 
     @Test
-    void excludesHistoryOlderThanTheRolling24MonthWindow() {
-        var old = history("old-1", "LEAGUE-1", LocalDate.of(2024, 12, 9),
+    void excludesHistoryOneDayOlderThanTheRolling24MonthBoundary() {
+        LocalDate boundary = CURRENT_DATE.minusMonths(24);
+        var old = history("old-1", "LEAGUE-1", boundary.minusDays(1),
                 "A", "B", 2, 1, openings());
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
                 analyzer.analyze(current(), List.of(old)).status());
     }
 
     @Test
-    void includesHistoryExactly24MonthsBeforeCurrentFixtureDate() {
-        var baseline = history("24-month-boundary", "LEAGUE-1", LocalDate.of(2024, 12, 10),
+    void includesHistoryExactlyAtTheRolling24MonthBoundary() {
+        LocalDate boundary = CURRENT_DATE.minusMonths(24);
+        var baseline = history("24-month-boundary", "LEAGUE-1", boundary,
                 "A", "B", 2, 1, openings());
         var result = analyzer.analyze(current(), List.of(baseline));
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
