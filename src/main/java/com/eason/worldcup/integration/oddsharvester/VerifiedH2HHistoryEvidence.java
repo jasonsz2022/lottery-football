@@ -222,10 +222,10 @@ public final class VerifiedH2HHistoryEvidence {
                 || provenance.enumerationCompletedAt().isBefore(provenance.enumerationStartedAt())) {
             return false;
         }
-        String expectedScope = "competition=" + competitionId + "\\n"
-                + "home=" + homeTeamId + "\\n"
-                + "away=" + awayTeamId + "\\n"
-                + "fromInclusive=" + from + "\\n"
+        String expectedScope = "competition=" + competitionId + "\n"
+                + "home=" + homeTeamId + "\n"
+                + "away=" + awayTeamId + "\n"
+                + "fromInclusive=" + from + "\n"
                 + "toExclusive=" + to;
         return expectedScope.equals(provenance.queryScope());
     }
