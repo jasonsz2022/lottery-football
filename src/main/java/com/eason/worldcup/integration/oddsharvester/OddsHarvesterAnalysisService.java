@@ -9,6 +9,7 @@ import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuot
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsMatchAssociationProjection;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.service.DataRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -36,13 +37,25 @@ public class OddsHarvesterAnalysisService {
     private final DataRepository dataRepository;
     private final OddsMovementAnalyzer movementAnalyzer = new OddsMovementAnalyzer();
     private final HeadToHeadOpeningOddsAnalyzer headToHeadAnalyzer = new HeadToHeadOpeningOddsAnalyzer();
+    private final VerifiedH2HIdentityRegistry identityRegistry;
 
+    /** Compatibility constructor for isolated callers; an empty registry always fails closed. */
     public OddsHarvesterAnalysisService(
             EuropeanOddsQuoteQueryService queryService,
             DataRepository dataRepository) {
+        this(queryService, dataRepository,
+                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()));
+    }
+
+    @Autowired
+    public OddsHarvesterAnalysisService(
+            EuropeanOddsQuoteQueryService queryService,
+            DataRepository dataRepository,
+            VerifiedH2HIdentityRegistry identityRegistry) {
         this.queryService = queryService;
         this.movementInputAssembler = new EuropeanOddsMovementInputAssembler(queryService);
         this.dataRepository = dataRepository;
+        this.identityRegistry = identityRegistry;
     }
 
     /**
@@ -63,9 +76,9 @@ public class OddsHarvesterAnalysisService {
     }
 
     /**
-     * Fixture IDs in this request are explicit OddsHarvester source event IDs.
-     * Team/competition identities and verified historical results remain caller supplied;
-     * opening prices are rebuilt only from the matching archived full-time 1X2 quotes.
+     * Caller-supplied fixture identities are claims, not proof. The complete
+     * request is checked against the server-owned evidence registry before any
+     * OddsHarvester archive query is issued.
      */
     public HeadToHeadOpeningOddsAnalyzer.Evaluation analyzeHeadToHead(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
@@ -73,10 +86,17 @@ public class OddsHarvesterAnalysisService {
         if (current == null || verifiedHistory == null) {
             return headToHeadAnalyzer.analyze(current, verifiedHistory);
         }
+        VerifiedH2HIdentityRegistry.Validation identity =
+                identityRegistry.validate(current, verifiedHistory);
+        if (!identity.verified()) {
+            return new HeadToHeadOpeningOddsAnalyzer.Evaluation(
+                    HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                    null, null, null, null, List.of(), Map.of(), identity.reason());
+        }
         HeadToHeadOpeningOddsAnalyzer.Fixture hydratedCurrent = withArchivedOpenings(current);
         List<HeadToHeadOpeningOddsAnalyzer.Fixture> hydratedHistory = new ArrayList<>();
         for (HeadToHeadOpeningOddsAnalyzer.Fixture fixture : verifiedHistory) {
-            hydratedHistory.add(fixture == null ? null : withArchivedOpenings(fixture));
+            hydratedHistory.add(withArchivedOpenings(fixture));
         }
         return headToHeadAnalyzer.analyze(hydratedCurrent, hydratedHistory);
     }
