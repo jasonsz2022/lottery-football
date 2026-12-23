@@ -61,6 +61,21 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
+    void importerRejectsAReportedWindowTotalThatIsNotFullyMaterialized() {
+        var prepared = prepare();
+        var completePage = sourcePage(prepared.projected(), prepared.pagePayload());
+        var incomplete = new TrustedH2HHistoryImporter.SourcePage(
+                completePage.sourceId(), completePage.sourceVersion(), completePage.queryScope(),
+                completePage.pageNumber(), completePage.requestCursor(), completePage.nextCursor(),
+                completePage.terminal(), 2, completePage.results(), completePage.rawPayload());
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer((sourceId, source, current) -> true).importWindow(
+                        currentFixture(), List.of(incomplete),
+                        Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
+        assertEquals("SOURCE_TOTAL_COUNT_MISMATCH", rejected.getMessage());
+    }
+
+    @Test
     void adapterEnforcesTheHalfOpenWindowEndForRowsWithinThePinnedSeason() {
         var adapter = new FootballDataUkH2HArtifactAdapter();
         byte[] csv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
