@@ -599,10 +599,10 @@ class OddsHarvesterAnalysisServiceTest {
                 "test-window-auditor", Instant.parse("2026-12-01T00:00:00Z"),
                 new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
                         "trusted-test-feed", "test-source-v1", "test-enumerator-v1",
-                        "competition=" + current.competitionId() + "\\n"
-                                + "home=" + current.homeTeamId() + "\\n"
-                                + "away=" + current.awayTeamId() + "\\nfromInclusive="
-                                + current.date().minusMonths(24) + "\\ntoExclusive=" + current.date(),
+                        "competition=" + current.competitionId() + "\n"
+                                + "home=" + current.homeTeamId() + "\n"
+                                + "away=" + current.awayTeamId() + "\nfromInclusive="
+                                + current.date().minusMonths(24) + "\ntoExclusive=" + current.date(),
                         1, 1, true, hash,
                         Instant.parse("2026-12-01T00:00:00Z"),
                         Instant.parse("2026-12-01T00:01:00Z")));
