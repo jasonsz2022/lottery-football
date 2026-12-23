@@ -188,6 +188,29 @@ class FootballDataUkH2HArtifactAdapterTest {
                         () -> adapter.project(source, incomplete, "league:england-premier-league")).getMessage());
     }
 
+    @Test
+    void enforcesExactAugustFirstSeasonBoundaries() {
+        byte[] beforeStart = (HEADER + "E0,31/07/19,Before Start,Opponent,1,0,H\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_DATE_OUTSIDE_SEASON", descriptor("2020", "E0", beforeStart), beforeStart);
+
+        byte[] atStart = (HEADER + "E0,01/08/19,Season Start,Opponent,1,0,H\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var startMatch = adapter.parse(descriptor("2020", "E0", atStart), atStart,
+                LocalDate.of(2019, 8, 1), LocalDate.of(2020, 8, 1));
+        assertEquals(LocalDate.of(2019, 8, 1), startMatch.get(0).date());
+
+        byte[] beforeEnd = (HEADER + "E0,31/07/20,Before End,Opponent,1,0,H\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var endMatch = adapter.parse(descriptor("2020", "E0", beforeEnd), beforeEnd,
+                LocalDate.of(2019, 8, 1), LocalDate.of(2020, 8, 1));
+        assertEquals(LocalDate.of(2020, 7, 31), endMatch.get(0).date());
+
+        byte[] atEnd = (HEADER + "E0,01/08/20,Next Season,Opponent,1,0,H\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_DATE_OUTSIDE_SEASON", descriptor("2020", "E0", atEnd), atEnd);
+    }
+
     private List<FootballDataUkH2HArtifactAdapter.SourceMatch> parse(
             FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor, byte[] bytes) {
         return adapter.parse(descriptor, bytes, LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1));
