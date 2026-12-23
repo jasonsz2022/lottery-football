@@ -211,7 +211,7 @@ class OddsHarvesterControllerArchiveIntegrationTest {
             }
         }
         return new EuropeanOddsImportBatch(batchId, "OddsHarvester", "integration-test",
-                capturedAt.plusSeconds(1), capturedAt, batchId + ".json", "", "[]", quotes);
+                capturedAt.plusSeconds(1), capturedAt, batchId + ".json", "", "[{\\\"event_id\\\":\\\"" + sourceMatchId\n                        + "\\\",\\\"league_name\\\":\\\"Integration League\\\",\\\"season\\\":\\\"2025-2026\\\","\n                        + "\\\"home_team\\\":\\\"Home FC\\\",\\\"away_team\\\":\\\"Away FC\\\","\n                        + "\\\"match_date\\\":\\\"" + capturedAt + "\\\",\\\"1x2_market\\\":[]}]", quotes);
     }
 
     private static EuropeanOddsImportBatch qualifiedMovementBatch() {
