@@ -178,6 +178,83 @@ class VerifiedH2HHistoryEvidenceTest {
         assertEquals("H2H_WINDOW_MANIFEST_SCOPE_MISMATCH", result.reason());
     }
 
+    @Test void manifestCompetitionTeamsAndWindowBoundsMustMatchExactly() {
+        var wrongCompetition = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "other-league", "team-a", "team-b",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(), List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var wrongHome = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "league", "other-team", "team-b",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(), List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var wrongAway = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "league", "team-a", "other-team",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(), List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var wrongStart = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "league", "team-a", "team-b",
+                CURRENT_DATE.minusMonths(24).plusDays(1), CURRENT_DATE, List.of(), List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var wrongEnd = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "league", "team-a", "team-b",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE.minusDays(1), List.of(), List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+
+        for (var invalid : List.of(wrongCompetition, wrongHome, wrongAway, wrongStart, wrongEnd)) {
+            var result = verifier(invalid, Map.of()).validate(CURRENT, List.of());
+            assertFalse(result.valid());
+            assertEquals("H2H_WINDOW_MANIFEST_SCOPE_MISMATCH", result.reason());
+        }
+    }
+
+    @Test void missingAndMismatchedResultEvidenceFailClosed() {
+        var missing = verifier(manifest(List.of("h1"), List.of("h1")), Map.of())
+                .validate(CURRENT, List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                        "h1", "league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0, Map.of())));
+        assertFalse(missing.valid());
+        assertEquals("H2H_RESULT_EVIDENCE_MISSING", missing.reason());
+
+        var wrongFixture = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
+                "different-id", "league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0,
+                "feed", "record-h1", HASH, VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "curator", Instant.parse("2026-12-01T00:00:00Z"));
+        var wrongCompetition = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
+                "h1", "other-league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0,
+                "feed", "record-h1", HASH, VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "curator", Instant.parse("2026-12-01T00:00:00Z"));
+        var wrongPair = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
+                "h1", "league", CURRENT_DATE.minusMonths(4), "team-a", "other-team", 1, 0,
+                "feed", "record-h1", HASH, VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "curator", Instant.parse("2026-12-01T00:00:00Z"));
+        for (var invalid : List.of(wrongFixture, wrongCompetition, wrongPair)) {
+            var result = verifier(manifest(List.of("h1"), List.of("h1")), Map.of("h1", invalid))
+                    .validate(CURRENT, List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                            "h1", "league", invalid.date(), "team-a", "team-b", 1, 0, Map.of())));
+            assertFalse(result.valid());
+            assertEquals("H2H_RESULT_EVIDENCE_FIXTURE_SCOPE_MISMATCH", result.reason());
+        }
+    }
+
+    @Test void nullAndDuplicateCallerHistoryFailClosed() {
+        var validEvidence = evidence("h1", CURRENT_DATE.minusMonths(4), 1, 0);
+        var validManifest = manifest(List.of("h1"), List.of("h1"));
+        var nullHistory = verifier(validManifest, Map.of("h1", validEvidence)).validate(CURRENT, null);
+        assertFalse(nullHistory.valid());
+        assertEquals("H2H_HISTORY_NOT_SUPPLIED", nullHistory.reason());
+
+        var duplicate = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "h1", "league", validEvidence.date(), "team-a", "team-b", 1, 0, Map.of());
+        var duplicateHistory = verifier(validManifest, Map.of("h1", validEvidence))
+                .validate(CURRENT, List.of(duplicate, duplicate));
+        assertFalse(duplicateHistory.valid());
+        assertEquals("H2H_CALLER_HISTORY_HAS_NULL_OR_DUPLICATE_FIXTURE", duplicateHistory.reason());
+    }
+
     @Test void malformedResultDigestAndNegativeScoresFailClosed() {
         var malformedDigest = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
                 "h1", "league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0,
