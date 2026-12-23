@@ -163,6 +163,18 @@ class TrustedH2HHistoryImporterTest {
     }
 
     @Test
+    void acceptsOnlyExplicitlyEnumeratedEmptyWindow() {
+        var empty = importer.importWindow(current,
+                List.of(page(1, null, null, true, 0, List.of())), START, END);
+        assertTrue(empty.manifest().expectedFixtureIds().isEmpty());
+        assertTrue(empty.manifest().observedFixtureIds().isEmpty());
+        assertEquals(1, empty.manifest().enumerationProvenance().pageCount());
+        assertEquals(0, empty.manifest().enumerationProvenance().reportedTotalCount());
+        assertTrue(empty.manifest().enumerationProvenance().terminalPageReached());
+        assertEquals(1, empty.retainedPages().size());
+    }
+
+    @Test
     void rejectsInvalidEnumerationTime() {
         assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importer.importWindow(current, validPages(), END, START));
