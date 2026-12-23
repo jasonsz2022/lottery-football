@@ -185,17 +185,28 @@ public final class TrustedH2HHistoryImporter {
         return new ImportResult(manifest, records, retained);
     }
 
-    private static String pageSequenceSha256(List<RetainedPageEvidence> pages) {
+    static String pageSequenceSha256(List<RetainedPageEvidence> pages) {
         StringBuilder transcript = new StringBuilder();
+        appendLengthPrefixed(transcript, "trusted-h2h-page-sequence-v1");
+        appendLengthPrefixed(transcript, Integer.toString(pages.size()));
         for (RetainedPageEvidence page : pages) {
-            transcript.append(page.pageNumber()).append('\n')
-                    .append(nullToEmpty(page.requestCursor())).append('\n')
-                    .append(nullToEmpty(page.nextCursor())).append('\n')
-                    .append(page.terminal()).append('\n')
-                    .append(page.reportedTotalCount()).append('\n')
-                    .append(page.rawPayloadSha256()).append('\n');
+            appendLengthPrefixed(transcript, Integer.toString(page.pageNumber()));
+            appendLengthPrefixed(transcript, page.requestCursor());
+            appendLengthPrefixed(transcript, page.nextCursor());
+            appendLengthPrefixed(transcript, Boolean.toString(page.terminal()));
+            appendLengthPrefixed(transcript, Integer.toString(page.reportedTotalCount()));
+            appendLengthPrefixed(transcript, page.rawPayloadSha256());
         }
         return sha256(transcript.toString());
+    }
+
+    private static void appendLengthPrefixed(StringBuilder transcript, String value) {
+        if (value == null) {
+            transcript.append("-1:");
+            return;
+        }
+        int utf8Length = value.getBytes(StandardCharsets.UTF_8).length;
+        transcript.append(utf8Length).append(':').append(value);
     }
 
     private static String queryScope(String competition, String home, String away, LocalDate from, LocalDate to) {
@@ -220,7 +231,6 @@ public final class TrustedH2HHistoryImporter {
     private static void requireText(String value, String field) {
         if (blank(value)) throw new IllegalArgumentException(field + " must not be blank");
     }
-    private static String nullToEmpty(String value) { return value == null ? "" : value; }
     private static boolean blank(String value) { return value == null || value.isBlank(); }
     private static void reject(String reason) { throw new ImportRejectedException(reason); }
 }
