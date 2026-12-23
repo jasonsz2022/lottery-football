@@ -180,7 +180,7 @@ class TrustedH2HHistoryImporterTest {
         var detached = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
                 1, null, null, true, 1,
                 List.of(result("h1", "r1", D.minusMonths(4))), "{\"page\":1,\"results\":[]}");
-        assertReason("RESULT_PAYLOAD_NOT_IN_RETAINED_PAGE", List.of(detached));
+        assertReason("PAGE_RESULT_COUNT_MISMATCH", List.of(detached));
 
         var rejecting = new TrustedH2HHistoryImporter(
                 new TrustedH2HHistoryImporter.SourcePolicy(SOURCE, VERSION, "enumerator-1", "h2h-curator"),
@@ -197,6 +197,44 @@ class TrustedH2HHistoryImporterTest {
                 List.of(page(1, null, null, true, 1, List.of(wrongSourceFixture))));
     }
 
+    @Test
+    void rejectsSubstringLookalikesMalformedJsonAndDuplicateObjectKeys() {
+        var record = result("h1", "r1", D.minusMonths(4));
+        var substringOnly = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
+                1, null, null, true, 1, List.of(record),
+                "{\"page\":1,\"results\":[],\"note\":\"{\\\"fixtureId\\\":\\\"h1\\\",\\\"score\\\":[2,1]}\"}");
+        assertReason("PAGE_RESULT_COUNT_MISMATCH", List.of(substringOnly));
+
+        var malformed = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
+                1, null, null, true, 1, List.of(record), "{");
+        assertReason("RAW_PAGE_JSON_INVALID", List.of(malformed));
+
+        var duplicateKey = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
+                1, null, null, true, 1, List.of(record),
+                "{\"page\":1,\"results\":[{\"fixtureId\":\"h1\",\"fixtureId\":\"h1\",\"score\":[2,1]}]}");
+        assertReason("RAW_PAGE_JSON_INVALID", List.of(duplicateKey));
+    }
+
+    @Test
+    void requiresOneToOneStructuralMatchAndAcceptsJsonWhitespaceAndMemberOrder() {
+        var record = result("h1", "r1", D.minusMonths(4));
+        var differentRecord = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
+                1, null, null, true, 1, List.of(record),
+                "{\"page\":1,\"results\":[{\"fixtureId\":\"other\",\"score\":[2,1]}]}");
+        assertReason("RESULT_PAYLOAD_NOT_STRUCTURALLY_BOUND", List.of(differentRecord));
+
+        var extraRawRecord = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
+                1, null, null, true, 1, List.of(record),
+                "{\"page\":1,\"results\":[{\"fixtureId\":\"h1\",\"score\":[2,1]},"
+                        + "{\"fixtureId\":\"h2\",\"score\":[1,0]}]}");
+        assertReason("PAGE_RESULT_COUNT_MISMATCH", List.of(extraRawRecord));
+
+        var reorderedJson = new TrustedH2HHistoryImporter.SourcePage(SOURCE, VERSION, SCOPE,
+                1, null, null, true, 1, List.of(record),
+                "{ \"page\": 1, \"results\": [ { \"score\": [2, 1], \"fixtureId\": \"h1\" } ] }");
+        var imported = importer.importWindow(current, List.of(reorderedJson), START, END);
+        assertEquals(List.of("h1"), imported.manifest().observedFixtureIds());
+    }
     @Test
     void acceptsOnlyExplicitlyEnumeratedEmptyWindow() {
         var empty = importer.importWindow(current,
