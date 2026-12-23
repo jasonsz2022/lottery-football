@@ -106,8 +106,8 @@ class FootballDataUkH2HWindowCompletenessValidatorTest {
     }
 
     private static byte[] csv(String division, String date, String home, String away) {
-        return ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n"
-                + division + "," + date + "," + home + "," + away + ",1,0,H\\r\\n")
+        return ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
+                + division + "," + date + "," + home + "," + away + ",1,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
     }
 
