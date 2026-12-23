@@ -146,7 +146,7 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
                     KeyEntry successor = Objects.equals(left.supersedesKeyId(), right.keyId()) ? left : right;
                     KeyEntry predecessor = successor == left ? right : left;
                     if (!successor.signerId().equals(predecessor.signerId())
-                            || !successor.validFromInclusive().isBefore(predecessor.validToExclusive())) {
+                            || successor.validFromInclusive().isBefore(predecessor.validToExclusive())) {
                         throw reject("REGISTRY_KEY_ROTATION_LINK_INVALID");
                     }
                 }
