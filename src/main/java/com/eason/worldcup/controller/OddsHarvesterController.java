@@ -89,8 +89,10 @@ public class OddsHarvesterController {
     }
 
     /**
-     * Caller must submit explicit, verified competition/team/fixture IDs and the
-     * complete one-year direct-meeting history. No team IDs are inferred from names.
+     * The legacy verifiedHistory request property contains untrusted fixture claims.
+     * The analysis service independently verifies every fixture against the server-owned
+     * evidence registry before querying the OddsHarvester archive. No IDs are inferred
+     * from names, aliases, translations, or fuzzy matching.
      */
     @PostMapping("/analysis/head-to-head")
     public HeadToHeadOpeningOddsAnalyzer.Evaluation headToHead(

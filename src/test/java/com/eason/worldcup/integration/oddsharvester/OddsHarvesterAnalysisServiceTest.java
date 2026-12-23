@@ -34,8 +34,10 @@ class OddsHarvesterAnalysisServiceTest {
     private final EuropeanOddsBatchArchive archive = mock(EuropeanOddsBatchArchive.class);
     private final EuropeanOddsQuoteQueryService queryService = mock(EuropeanOddsQuoteQueryService.class);
     private final DataRepository dataRepository = mock(DataRepository.class);
+    private final VerifiedH2HIdentityRegistry identityRegistry = testRegistry(
+            VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED);
     private final OddsHarvesterAnalysisService service =
-            new OddsHarvesterAnalysisService(queryService, dataRepository);
+            new OddsHarvesterAnalysisService(queryService, dataRepository, identityRegistry);
 
     @Test
     void movementUsesOnlyMatchedQuotesAndVerifiedSourceTimes() throws Exception {
@@ -461,6 +463,131 @@ class OddsHarvesterAnalysisServiceTest {
         HeadToHeadOpeningOddsAnalyzer.Evaluation result =
                 service.analyzeHeadToHead(null, null);
         assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+    }
+
+    @Test
+    void headToHeadRejectsCallerForgedCanonicalTeamIdentityBeforeArchiveLookup() throws Exception {
+        var forgedCurrent = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "caller-invented-team", "team:away", null, null, Map.of());
+        var priorFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2025, 12, 10),
+                "team:home", "team:away", 2, 0, Map.of());
+
+        var result = service.analyzeHeadToHead(forgedCurrent, List.of(priorFixture));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_CANONICAL_HOME_AWAY_IDENTITY_MISMATCH", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(queryService);
+    }
+
+    @Test
+    void headToHeadRejectsPendingTeamMappingBeforeArchiveLookup() throws Exception {
+        var pendingRegistry = testRegistry(VerifiedH2HIdentityRegistry.VerificationStatus.PENDING);
+        var pendingService = new OddsHarvesterAnalysisService(queryService, dataRepository, pendingRegistry);
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "team:home", "team:away", null, null, Map.of());
+
+        var result = pendingService.analyzeHeadToHead(currentFixture, List.of());
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_IDENTITY_REGISTRY_HOME_TEAM_NOT_VERIFIED", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(queryService);
+    }
+
+    @Test
+    void headToHeadRejectsMissingServerRegistryBindingBeforeArchiveLookup() throws Exception {
+        var emptyRegistryService = new OddsHarvesterAnalysisService(
+                queryService, dataRepository,
+                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()));
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "unregistered-source-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "team:home", "team:away", null, null, Map.of());
+
+        var result = emptyRegistryService.analyzeHeadToHead(currentFixture, List.of());
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_IDENTITY_REGISTRY_FIXTURE_BINDING_MISSING", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(queryService);
+    }
+
+    @Test
+    void headToHeadRejectsDuplicateActiveTeamMappingsAsAmbiguous() throws Exception {
+        var duplicateHome = new VerifiedH2HIdentityRegistry.TeamMapping(
+                "ESPN", "espn-home", "team:home",
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "evidence:team-home-duplicate", Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2026-01-02T00:00:00Z"), "offline-review",
+                LocalDate.of(2000, 1, 1), null);
+        var ambiguousRegistry = new VerifiedH2HIdentityRegistry(
+                List.of(
+                        new VerifiedH2HIdentityRegistry.TeamMapping(
+                                "ESPN", "espn-home", "team:home",
+                                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                                "evidence:team-home", Instant.parse("2026-01-01T00:00:00Z"),
+                                Instant.parse("2026-01-02T00:00:00Z"), "offline-review",
+                                LocalDate.of(2000, 1, 1), null),
+                        duplicateHome,
+                        new VerifiedH2HIdentityRegistry.TeamMapping(
+                                "ESPN", "espn-away", "team:away",
+                                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                                "evidence:team-away", Instant.parse("2026-01-01T00:00:00Z"),
+                                Instant.parse("2026-01-02T00:00:00Z"), "offline-review",
+                                LocalDate.of(2000, 1, 1), null)),
+                List.of(new VerifiedH2HIdentityRegistry.CompetitionMapping(
+                        "ESPN", "espn-competition", "competition",
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "evidence:competition", Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.parse("2026-01-02T00:00:00Z"), "offline-review",
+                        LocalDate.of(2000, 1, 1), null)),
+                List.of(new VerifiedH2HIdentityRegistry.FixtureBinding(
+                        "current-fixture", "ESPN", "espn-event-current", "espn-competition",
+                        "espn-home", "espn-away", LocalDate.of(2026, 1, 10),
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "evidence:fixture-current", Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.parse("2026-01-02T00:00:00Z"), "offline-review")));
+        var ambiguousService = new OddsHarvesterAnalysisService(
+                queryService, dataRepository, ambiguousRegistry);
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "team:home", "team:away", null, null, Map.of());
+
+        var result = ambiguousService.analyzeHeadToHead(currentFixture, List.of());
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA, result.status());
+        assertEquals("H2H_IDENTITY_REGISTRY_HOME_TEAM_MAPPING_MISSING_OR_AMBIGUOUS", result.reason());
+        org.mockito.Mockito.verifyNoInteractions(queryService);
+    }
+
+    private static VerifiedH2HIdentityRegistry testRegistry(
+            VerifiedH2HIdentityRegistry.VerificationStatus teamStatus) {
+        Instant capturedAt = Instant.parse("2026-01-01T00:00:00Z");
+        Instant verifiedAt = Instant.parse("2026-01-02T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(2000, 1, 1);
+        var home = new VerifiedH2HIdentityRegistry.TeamMapping(
+                "ESPN", "espn-home", "home", teamStatus,
+                "evidence:team-home", capturedAt, verifiedAt, "offline-review", validFrom, null);
+        var away = new VerifiedH2HIdentityRegistry.TeamMapping(
+                "ESPN", "espn-away", "away",
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "evidence:team-away", capturedAt, verifiedAt, "offline-review", validFrom, null);
+        var competition = new VerifiedH2HIdentityRegistry.CompetitionMapping(
+                "ESPN", "espn-competition", "competition",
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "evidence:competition", capturedAt, verifiedAt, "offline-review", validFrom, null);
+        var current = new VerifiedH2HIdentityRegistry.FixtureBinding(
+                "current-fixture", "ESPN", "espn-event-current", "espn-competition",
+                "espn-home", "espn-away", LocalDate.of(2026, 1, 10),
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "evidence:fixture-current", capturedAt, verifiedAt, "offline-review");
+        var history = new VerifiedH2HIdentityRegistry.FixtureBinding(
+                "history-fixture", "ESPN", "espn-event-history", "espn-competition",
+                "espn-home", "espn-away", LocalDate.of(2025, 12, 10),
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "evidence:fixture-history", capturedAt, verifiedAt, "offline-review");
+        return new VerifiedH2HIdentityRegistry(List.of(home, away), List.of(competition),
+                List.of(current, history));
     }
 
 
