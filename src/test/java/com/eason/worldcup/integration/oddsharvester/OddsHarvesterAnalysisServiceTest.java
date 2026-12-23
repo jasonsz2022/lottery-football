@@ -566,10 +566,10 @@ class OddsHarvesterAnalysisServiceTest {
         Instant verifiedAt = Instant.parse("2026-01-02T00:00:00Z");
         LocalDate validFrom = LocalDate.of(2000, 1, 1);
         var home = new VerifiedH2HIdentityRegistry.TeamMapping(
-                "ESPN", "espn-home", "team:home", teamStatus,
+                "ESPN", "espn-home", "home", teamStatus,
                 "evidence:team-home", capturedAt, verifiedAt, "offline-review", validFrom, null);
         var away = new VerifiedH2HIdentityRegistry.TeamMapping(
-                "ESPN", "espn-away", "team:away",
+                "ESPN", "espn-away", "away",
                 VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                 "evidence:team-away", capturedAt, verifiedAt, "offline-review", validFrom, null);
         var competition = new VerifiedH2HIdentityRegistry.CompetitionMapping(
