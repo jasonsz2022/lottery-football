@@ -19,7 +19,7 @@ Future-dated records are excluded. The lower boundary uses Java `LocalDate.minus
 
 The caller must provide the complete available direct-meeting history for this window, including intervening meetings in either venue orientation. This is necessary because H4 classification depends on the intervening sequence, not only the latest same-orientation fixture.
 
-The analyzer must not infer competition or team IDs from names. Missing competition identity, invalid/missing fixture identity or date/team IDs in current-competition history, missing results for a matching meeting, conflicting fixture IDs, or ambiguous same-date meetings remain insufficient historical data. It must not silently treat a partial history as complete.
+The analyzer must not infer competition or team IDs from names. Missing competition identity anywhere in the supplied history, or missing date/team IDs in a current-competition history record, remains insufficient historical data. A matching meeting inside the 24-month window with a missing fixture ID or result is also insufficient. Conflicting fixture IDs and ambiguous same-date meetings remain insufficient historical data. The analyzer must not silently treat a partial history as complete.
 
 A missing H2H meeting within the window returns `NO_MATCHING_HEAD_TO_HEAD`; an incomplete or contradictory evidence set returns `INSUFFICIENT_HISTORICAL_DATA`.
 
