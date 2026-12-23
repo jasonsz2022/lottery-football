@@ -95,11 +95,13 @@ public class OddsHarvesterAnalysisService {
             EuropeanOddsQuoteQueryService.Observation observation = row.observation();
             EuropeanOddsQuoteRecord quote = observation.quote();
             String bookmaker = quote.bookmaker().bookmakerId();
-            // With no application schedules supplied, NO_MATCH is the expected
-            // classification for a unique retained source event. Every other
-            // classification means the archived fixture evidence is incomplete
-            // or ambiguous and must not contribute to H2H opening prices.
-            if (row.status() != EuropeanOddsMatchAssociationProjection.Status.NO_MATCH) {
+            // With no application schedules supplied, only the precise
+            // NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH reason is expected for a
+            // retained event with parseable date/time and both team names.
+            // Other NO_MATCH reasons (missing teams/time or unusable evidence),
+            // as well as ambiguous classifications, fail closed.
+            if (row.status() != EuropeanOddsMatchAssociationProjection.Status.NO_MATCH
+                    || !"NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH".equals(row.reason())) {
                 unresolvedBooks.add(bookmaker);
                 continue;
             }
