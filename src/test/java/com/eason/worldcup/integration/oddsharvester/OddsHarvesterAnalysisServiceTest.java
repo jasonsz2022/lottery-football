@@ -277,6 +277,45 @@ class OddsHarvesterAnalysisServiceTest {
     }
 
     @Test
+    void headToHeadRejectsNoMatchRowsWithMissingSourceTeamEvidence() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteQueryService.Observation> current = new ArrayList<>();
+        List<EuropeanOddsQuoteQueryService.Observation> historical = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] odds = {new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        Instant currentAt = Instant.parse("2026-01-10T10:00:00Z");
+        Instant historicalAt = Instant.parse("2025-12-10T10:00:00Z");
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            for (int i = 0; i < outcomes.length; i++) {
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current",
+                        quote(timestamps, identity, book + "-current-" + outcomes[i], outcomes[i],
+                                odds[i], EuropeanOddsQuoteType.OPENING, currentAt)));
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-history",
+                        quote(timestamps, identity, book + "-history-" + outcomes[i], outcomes[i],
+                                odds[i], EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+        }
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(
+                associated(current, EuropeanOddsMatchAssociationProjection.Status.NO_MATCH,
+                        "SOURCE_TEAM_NAME_MISSING"),
+                associated(historical, EuropeanOddsMatchAssociationProjection.Status.NO_MATCH));
+
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "home", "away", null, null, Map.of());
+        var priorFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2025, 12, 10),
+                "home", "away", 2, 0, Map.of());
+
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
+    }
+
+    @Test
     void movementRequiresExplicitThreeOrFourCoreBookmakers() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.analyzeMovement("app-match-1", List.of("book-a", "book-b")));
@@ -293,9 +332,18 @@ class OddsHarvesterAnalysisServiceTest {
     private static List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated(
             List<EuropeanOddsQuoteQueryService.Observation> observations,
             EuropeanOddsMatchAssociationProjection.Status status) {
+        String reason = status == EuropeanOddsMatchAssociationProjection.Status.NO_MATCH
+                ? "NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH" : "TEST_SOURCE_EVENT_CLASSIFICATION";
+        return associated(observations, status, reason);
+    }
+
+    private static List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated(
+            List<EuropeanOddsQuoteQueryService.Observation> observations,
+            EuropeanOddsMatchAssociationProjection.Status status,
+            String reason) {
         return observations.stream().map(observation ->
                 new EuropeanOddsMatchAssociationProjection.AssociatedObservation(
-                        observation, status, "", List.of(), "TEST_SOURCE_EVENT_CLASSIFICATION")).toList();
+                        observation, status, "", List.of(), reason)).toList();
     }
 
     private static List<EuropeanOddsQuoteQueryService.Observation> observations(
