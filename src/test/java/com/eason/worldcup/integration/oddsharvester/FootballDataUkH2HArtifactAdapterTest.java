@@ -119,7 +119,7 @@ class FootballDataUkH2HArtifactAdapterTest {
 
     @Test
     void canonicalProjectionMustMatchExactSourceDateTeamsAndScore() {
-        var source = adapter.parse(descriptor(BYTES), BYTES).get(0);
+        var source = parse(descriptor(BYTES), BYTES).get(0);
         var valid = binding(source);
         var projected = adapter.project(source, valid, "league:england-premier-league");
         assertEquals("fixture:fulham-arsenal-20200912", projected.fixtureId());
@@ -141,7 +141,7 @@ class FootballDataUkH2HArtifactAdapterTest {
 
     @Test
     void retainedPagePayloadBindsProjectedRecordAndContainsExactOriginalArtifact() throws Exception {
-        var source = adapter.parse(descriptor(BYTES), BYTES).get(0);
+        var source = parse(descriptor(BYTES), BYTES).get(0);
         var projected = adapter.project(source, binding(source), "league:england-premier-league");
         String pagePayload = adapter.retainedPagePayload(
                 descriptor(BYTES), BYTES, List.of(projected));
@@ -156,7 +156,7 @@ class FootballDataUkH2HArtifactAdapterTest {
 
     @Test
     void rejectsIncompleteCanonicalBinding() {
-        var source = adapter.parse(descriptor(BYTES), BYTES).get(0);
+        var source = parse(descriptor(BYTES), BYTES).get(0);
         var binding = binding(source);
         var incomplete = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
                 binding.sourceFixtureId(), binding.sourceHomeTeamName(), binding.sourceAwayTeamName(),
