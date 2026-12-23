@@ -17,6 +17,12 @@ class EuropeanOddsTimestampParserTest {
                 zone, "historic-run-1", "evidence/historic-run-1.json", "a".repeat(64),
                 "reviewer", Instant.parse("2026-12-23T00:00:00Z"));
     }
+    @Test void rejectsFixedOffsetIdsInTrustedTimezoneAllowList() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new EuropeanOddsTimestampParser(Set.of("+01:00")));
+        assertThrows(IllegalArgumentException.class,
+                () -> new EuropeanOddsTimestampParser(Set.of("GMT+01:00")));
+    }
     @Test void parsesExplicitOffsetWithReviewedHistoricProvenance() {
         var value = parser().parse("2026-01-04T16:58:00Z", provenance("UTC"));
         assertEquals(Instant.parse("2026-01-04T16:58:00Z"), value.normalizedInstant());
