@@ -93,6 +93,7 @@ public final class EuropeanOddsBatchArchive {
         files.sort(Comparator.comparing(path -> path.getFileName().toString()));
 
         List<EuropeanOddsImportBatch> batches = new ArrayList<>();
+        Set<String> batchIds = new HashSet<>();
         for (Path path : files) {
             String filename = path.getFileName().toString();
             String filenameBatchId = filename.substring(0, filename.length() - ".json".length());
