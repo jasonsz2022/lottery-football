@@ -10,13 +10,16 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -66,21 +69,65 @@ public final class EuropeanOddsBatchArchive {
     }
 
     public Optional<EuropeanOddsImportBatch> read(String batchId) throws IOException {
+        requireReadableArchiveDirectory();
         Path path = resolveBatchPath(batchId);
-        if (!Files.isRegularFile(path)) return Optional.empty();
-        return Optional.of(mapper.readValue(path.toFile(), EuropeanOddsImportBatch.class));
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Archive batch path is not a regular, non-symlink file: " + path.getFileName());
+        }
+        return Optional.of(readAndVerify(path, batchId));
     }
 
     public List<EuropeanOddsImportBatch> readAll() throws IOException {
-        if (!Files.isDirectory(archiveDirectory)) return List.of();
+        requireReadableArchiveDirectory();
         List<Path> files = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(archiveDirectory, "*.json")) {
-            for (Path path : stream) if (Files.isRegularFile(path)) files.add(path);
+            for (Path path : stream) {
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Archive JSON entry is not a regular, non-symlink file: "
+                            + path.getFileName());
+                }
+                files.add(path);
+            }
         }
         files.sort(Comparator.comparing(path -> path.getFileName().toString()));
+
         List<EuropeanOddsImportBatch> batches = new ArrayList<>();
-        for (Path path : files) batches.add(mapper.readValue(path.toFile(), EuropeanOddsImportBatch.class));
+        Set<String> batchIds = new HashSet<>();
+        for (Path path : files) {
+            String filename = path.getFileName().toString();
+            String filenameBatchId = filename.substring(0, filename.length() - ".json".length());
+            try {
+                resolveBatchPath(filenameBatchId);
+            } catch (IllegalArgumentException invalidFilename) {
+                throw new IOException("Archive contains an invalid batch filename: " + filename, invalidFilename);
+            }
+            if (!batchIds.add(filenameBatchId)) {
+                throw new IOException("Archive contains a duplicate batch filename identity: " + filenameBatchId);
+            }
+            batches.add(readAndVerify(path, filenameBatchId));
+        }
         return List.copyOf(batches);
+    }
+
+    private void requireReadableArchiveDirectory() throws IOException {
+        if (!Files.exists(archiveDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            throw new java.nio.file.NoSuchFileException(archiveDirectory.toString(),
+                    null, "OddsHarvester archive directory is missing; refusing to treat it as an empty archive");
+        }
+        if (!Files.isDirectory(archiveDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            throw new java.nio.file.NotDirectoryException(archiveDirectory.toString());
+        }
+    }
+
+    private EuropeanOddsImportBatch readAndVerify(Path path, String expectedBatchId) throws IOException {
+        EuropeanOddsImportBatch batch = mapper.readValue(path.toFile(), EuropeanOddsImportBatch.class);
+        if (batch == null || !expectedBatchId.equals(batch.batchId())) {
+            throw new IOException("Archive filename/batchId mismatch for " + path.getFileName()
+                    + ": expected " + expectedBatchId + " but found "
+                    + (batch == null ? "null batch" : batch.batchId()));
+        }
+        return batch;
     }
 
     private Path resolveBatchPath(String batchId) {
