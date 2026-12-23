@@ -277,6 +277,97 @@ class OddsHarvesterAnalysisServiceTest {
     }
 
     @Test
+    void headToHeadRejectsConflictingOutcomesInsideOneOpeningSnapshot() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteQueryService.Observation> current = new ArrayList<>();
+        List<EuropeanOddsQuoteQueryService.Observation> historical = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] odds = {new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        Instant currentAt = Instant.parse("2026-01-10T10:00:00Z");
+        Instant historicalAt = Instant.parse("2025-12-10T10:00:00Z");
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current",
+                    quote(timestamps, identity, book + "-current-1-a", "1",
+                            new BigDecimal("2.0"), EuropeanOddsQuoteType.OPENING, currentAt)));
+            current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current",
+                    quote(timestamps, identity, book + "-current-1-b", "1",
+                            new BigDecimal("2.2"), EuropeanOddsQuoteType.OPENING, currentAt)));
+            current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current",
+                    quote(timestamps, identity, book + "-current-X", "X",
+                            odds[1], EuropeanOddsQuoteType.OPENING, currentAt)));
+            current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current",
+                    quote(timestamps, identity, book + "-current-2", "2",
+                            odds[2], EuropeanOddsQuoteType.OPENING, currentAt)));
+            for (int i = 0; i < outcomes.length; i++) {
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-history",
+                        quote(timestamps, identity, book + "-history-" + outcomes[i], outcomes[i],
+                                odds[i], EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+        }
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(
+                associated(current, EuropeanOddsMatchAssociationProjection.Status.NO_MATCH),
+                associated(historical, EuropeanOddsMatchAssociationProjection.Status.NO_MATCH));
+
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "home", "away", null, null, Map.of());
+        var priorFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2025, 12, 10),
+                "home", "away", 2, 0, Map.of());
+
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_BOOKMAKER_ODDS, result.status());
+    }
+
+    @Test
+    void headToHeadAcceptsEquivalentCompleteOpeningSnapshotsForOneBookmaker() throws Exception {
+        EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
+        List<EuropeanOddsQuoteQueryService.Observation> current = new ArrayList<>();
+        List<EuropeanOddsQuoteQueryService.Observation> historical = new ArrayList<>();
+        List<String> books = List.of("book-a", "book-b", "book-c");
+        String[] outcomes = {"1", "X", "2"};
+        BigDecimal[] odds = {new BigDecimal("2.0"), new BigDecimal("3.2"), new BigDecimal("4.0")};
+        Instant currentAt = Instant.parse("2026-01-10T10:00:00Z");
+        Instant equivalentCurrentAt = currentAt.plusSeconds(60);
+        Instant historicalAt = Instant.parse("2025-12-10T10:00:00Z");
+        for (String book : books) {
+            EuropeanBookmakerIdentity identity = identity(book);
+            for (int i = 0; i < outcomes.length; i++) {
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current-a",
+                        quote(timestamps, identity, book + "-current-a-" + outcomes[i], outcomes[i],
+                                odds[i], EuropeanOddsQuoteType.OPENING, currentAt)));
+                current.add(new EuropeanOddsQuoteQueryService.Observation("batch-current-b",
+                        quote(timestamps, identity, book + "-current-b-" + outcomes[i], outcomes[i],
+                                new BigDecimal(odds[i].toPlainString() + (i == 0 ? "0" : "")),
+                                EuropeanOddsQuoteType.OPENING, equivalentCurrentAt)));
+                historical.add(new EuropeanOddsQuoteQueryService.Observation("batch-history",
+                        quote(timestamps, identity, book + "-history-" + outcomes[i], outcomes[i],
+                                odds[i], EuropeanOddsQuoteType.OPENING, historicalAt)));
+            }
+        }
+        when(queryService.queryWithAssociations(any(), anyList())).thenReturn(
+                associated(current, EuropeanOddsMatchAssociationProjection.Status.NO_MATCH),
+                associated(historical, EuropeanOddsMatchAssociationProjection.Status.NO_MATCH));
+
+        var currentFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "current-fixture", "competition", LocalDate.of(2026, 1, 10),
+                "home", "away", null, null, Map.of());
+        var priorFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "history-fixture", "competition", LocalDate.of(2025, 12, 10),
+                "home", "away", 2, 0, Map.of());
+
+        HeadToHeadOpeningOddsAnalyzer.Evaluation result =
+                service.analyzeHeadToHead(currentFixture, List.of(priorFixture));
+
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.QUALIFIED, result.status());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Direction.HOME, result.direction());
+    }
+
+    @Test
     void headToHeadRejectsNoMatchRowsWithMissingSourceTeamEvidence() throws Exception {
         EuropeanOddsTimestampParser timestamps = new EuropeanOddsTimestampParser(Set.of("UTC"));
         List<EuropeanOddsQuoteQueryService.Observation> current = new ArrayList<>();
