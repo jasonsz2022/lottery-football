@@ -1,7 +1,5 @@
 package com.eason.worldcup.integration.oddsharvester;
 
-import org.springframework.stereotype.Component;
-
 import java.time.LocalDate;
 import java.util.Optional;
 
@@ -9,7 +7,6 @@ import java.util.Optional;
  * Safe default until a separately reviewed, server-owned result source and
  * complete-window enumerator are configured. Never promotes caller data.
  */
-@Component
 public final class FailClosedH2HHistoryEvidenceStore
         implements VerifiedH2HHistoryEvidence.EvidenceStore {
     @Override
