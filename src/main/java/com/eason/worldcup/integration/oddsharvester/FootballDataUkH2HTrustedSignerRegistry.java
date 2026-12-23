@@ -127,7 +127,7 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
             }
         }
 
-        for (int i = 0; i < keys.size(); i++) {
+        for (KeyEntry key : keys) {\n            if (key.supersedesKeyId() != null && !keyIds.contains(key.supersedesKeyId())) {\n                throw reject("REGISTRY_KEY_ROTATION_PREDECESSOR_MISSING");\n            }\n        }\n\n        for (int i = 0; i < keys.size(); i++) {
             KeyEntry left = keys.get(i);
             for (int j = i + 1; j < keys.size(); j++) {
                 KeyEntry right = keys.get(j);
