@@ -15,6 +15,7 @@ import java.util.Map;
  * to invent missing IDs. The production adapter hydrates opening prices from archive quotes.
  */
 public final class HeadToHeadOpeningOddsAnalyzer {
+    private static final long H2H_HISTORY_WINDOW_MONTHS = 24L;
     private static final MathContext MC = MathContext.DECIMAL128;
     private static final BigDecimal STRICT_FIVE_PERCENT = new BigDecimal("0.05");
     private static final List<String> OUTCOMES = List.of("1", "X", "2");
@@ -58,8 +59,9 @@ public final class HeadToHeadOpeningOddsAnalyzer {
     }
 
     /**
-     * history must contain all known prior direct meetings in the one-year
-     * window, in either venue orientation, so H4's intervening count is auditable.
+     * history must contain all known prior direct meetings in the inclusive rolling
+     * 24-month window, in either venue orientation, so H4's intervening count is auditable.
+     * Meetings on the current fixture date and future-dated meetings are excluded.
      */
     public Evaluation analyze(Fixture current, List<Fixture> history) {
         if (current == null || current.fixtureId() == null || current.fixtureId().isBlank()
@@ -69,7 +71,7 @@ public final class HeadToHeadOpeningOddsAnalyzer {
         }
         if (history == null) return empty(Status.INSUFFICIENT_HISTORICAL_DATA, "HISTORICAL_DATA_NOT_SUPPLIED");
 
-        LocalDate from = current.date().minusYears(2);
+        LocalDate from = current.date().minusMonths(H2H_HISTORY_WINDOW_MONTHS);
         // Unknown competition identity cannot safely be assumed unrelated to the current competition.
         if (history.stream().anyMatch(f -> f != null && blank(f.competitionId()))) {
             return empty(Status.INSUFFICIENT_HISTORICAL_DATA,
