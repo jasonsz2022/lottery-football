@@ -3,7 +3,6 @@ package com.eason.worldcup.integration.oddsharvester;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -180,7 +179,7 @@ public final class VerifiedH2HHistoryEvidence {
     }
 
     private static List<String> immutableCopyAllowingNulls(List<String> values) {
-        return values == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(values));
+        return values == null ? null : Collections.unmodifiableList(new ArrayList<>(values));
     }
 
     private static Set<String> uniqueIds(List<String> ids) {
