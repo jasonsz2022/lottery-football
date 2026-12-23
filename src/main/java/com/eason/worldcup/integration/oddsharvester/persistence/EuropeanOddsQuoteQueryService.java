@@ -62,16 +62,20 @@ public final class EuropeanOddsQuoteQueryService {
     }
 
     /**
-     * Compatibility query using only associations already stored on quote records.
-     * New callers should use the schedule-aware overload so application-match
-     * filtering is based on a freshly rebuilt, exact fixture association.
+     * Compatibility query for quote-only filters. Application-match filtering
+     * requires the schedule-aware overload so the association is rebuilt from
+     * retained source fixtures and cannot trust a stored quote field.
      */
     public List<Observation> query(EuropeanOddsQuoteQuery query) throws IOException {
         Objects.requireNonNull(query, "query");
+        if (!query.applicationMatchId().isBlank()) {
+            throw new IllegalArgumentException(
+                    "applicationMatchId queries require the schedule-aware overload");
+        }
         List<Observation> matches = new ArrayList<>();
         for (EuropeanOddsImportBatch batch : archive.readAll()) {
             for (EuropeanOddsQuoteRecord quote : batch.quotes()) {
-                if (matches(query, quote, quote.applicationMatchId())) {
+                if (matchesNonAssociationFilters(query, quote)) {
                     matches.add(new Observation(batch.batchId(), quote));
                 }
             }
@@ -154,15 +158,6 @@ public final class EuropeanOddsQuoteQueryService {
                 .comparing((EuropeanOddsMatchAssociationProjection.AssociatedObservation row) ->
                         row.observation(), ORDER));
         return List.copyOf(matches);
-    }
-
-    private static boolean matches(
-            EuropeanOddsQuoteQuery query,
-            EuropeanOddsQuoteRecord quote,
-            String applicationMatchId) {
-        return (query.applicationMatchId().isBlank()
-                || query.applicationMatchId().equals(applicationMatchId))
-                && matchesNonAssociationFilters(query, quote);
     }
 
     private static boolean matchesNonAssociationFilters(
