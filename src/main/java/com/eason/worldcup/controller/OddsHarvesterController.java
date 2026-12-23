@@ -89,8 +89,9 @@ public class OddsHarvesterController {
     }
 
     /**
-     * Caller must submit explicit, verified competition/team/fixture IDs and the
-     * complete one-year direct-meeting history. No team IDs are inferred from names.
+     * Caller submits fixture references only. The analysis service independently
+     * verifies result evidence and the complete rolling 24-month history window
+     * against a server-owned evidence store before classification.
      */
     @PostMapping("/analysis/head-to-head")
     public HeadToHeadOpeningOddsAnalyzer.Evaluation headToHead(
