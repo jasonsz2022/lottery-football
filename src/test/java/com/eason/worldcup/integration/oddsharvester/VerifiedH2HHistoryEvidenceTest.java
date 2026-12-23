@@ -120,6 +120,116 @@ class VerifiedH2HHistoryEvidenceTest {
         assertEquals("H2H_RESULT_EVIDENCE_FIXTURE_SCOPE_MISMATCH", result.reason());
     }
 
+    @Test void attestedEmptyWindowIsValidAndClassifiesAsNoMatchingHistory() {
+        var result = verifier(manifest(List.of(), List.of()), Map.of()).validate(CURRENT, List.of());
+        assertTrue(result.valid(), result.reason());
+        assertTrue(result.history().isEmpty());
+        assertEquals(HeadToHeadOpeningOddsAnalyzer.Status.NO_MATCHING_HEAD_TO_HEAD,
+                new HeadToHeadOpeningOddsAnalyzer().analyze(CURRENT, result.history()).status());
+    }
+
+    @Test void nullIdsInManifestAreRejectedWithoutConstructorFailure() {
+        var malformed = manifest(java.util.Arrays.asList("h1", null),
+                java.util.Arrays.asList("h1", null));
+        var result = verifier(malformed, Map.of()).validate(CURRENT, List.of());
+        assertFalse(result.valid());
+        assertEquals("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS", result.reason());
+    }
+
+    @Test void duplicateAndBlankManifestIdsFailClosed() {
+        var duplicate = verifier(manifest(List.of("h1", "h1"), List.of("h1", "h1")), Map.of())
+                .validate(CURRENT, List.of());
+        assertFalse(duplicate.valid());
+        assertEquals("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS", duplicate.reason());
+
+        var blank = verifier(manifest(List.of(" "), List.of(" ")), Map.of()).validate(CURRENT, List.of());
+        assertFalse(blank.valid());
+        assertEquals("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS", blank.reason());
+    }
+
+    @Test void manifestScopeMismatchFailsClosed() {
+        var wrongScope = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "other-current", "league", "team-a", "team-b",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(), List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var result = verifier(wrongScope, Map.of()).validate(CURRENT, List.of());
+        assertFalse(result.valid());
+        assertEquals("H2H_WINDOW_MANIFEST_SCOPE_MISMATCH", result.reason());
+    }
+
+    @Test void malformedResultDigestAndNegativeScoresFailClosed() {
+        var malformedDigest = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
+                "h1", "league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0,
+                "feed", "record-h1", "not-a-sha256",
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "curator", Instant.parse("2026-12-01T00:00:00Z"));
+        var badDigest = verifier(manifest(List.of("h1"), List.of("h1")), Map.of("h1", malformedDigest))
+                .validate(CURRENT, List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                        "h1", "league", malformedDigest.date(), "team-a", "team-b", 1, 0, Map.of())));
+        assertFalse(badDigest.valid());
+        assertEquals("H2H_RESULT_EVIDENCE_NOT_TRUSTED", badDigest.reason());
+
+        var negativeScore = evidence("h1", CURRENT_DATE.minusMonths(4), -1, 0);
+        var badScore = verifier(manifest(List.of("h1"), List.of("h1")), Map.of("h1", negativeScore))
+                .validate(CURRENT, List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                        "h1", "league", negativeScore.date(), "team-a", "team-b", 1, 0, Map.of())));
+        assertFalse(badScore.valid());
+        assertEquals("H2H_RESULT_EVIDENCE_NOT_TRUSTED", badScore.reason());
+    }
+
+    @Test void evidenceStoreExceptionsAndNullOptionalsFailClosed() {
+        var manifestFailure = new VerifiedH2HHistoryEvidence(new VerifiedH2HHistoryEvidence.EvidenceStore() {
+            @Override public Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
+                    String fixture, String competition, String home, String away, LocalDate from, LocalDate to) {
+                throw new IllegalStateException("store unavailable");
+            }
+            @Override public Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(String id) {
+                return Optional.empty();
+            }
+        }).validate(CURRENT, List.of());
+        assertFalse(manifestFailure.valid());
+        assertEquals("H2H_EVIDENCE_STORE_UNAVAILABLE", manifestFailure.reason());
+
+        var nullManifest = new VerifiedH2HHistoryEvidence(new VerifiedH2HHistoryEvidence.EvidenceStore() {
+            @Override public Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
+                    String fixture, String competition, String home, String away, LocalDate from, LocalDate to) {
+                return null;
+            }
+            @Override public Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(String id) {
+                return Optional.empty();
+            }
+        }).validate(CURRENT, List.of());
+        assertFalse(nullManifest.valid());
+        assertEquals("H2H_EVIDENCE_STORE_UNAVAILABLE", nullManifest.reason());
+
+        var fixtureFailure = new VerifiedH2HHistoryEvidence(new VerifiedH2HHistoryEvidence.EvidenceStore() {
+            @Override public Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
+                    String fixture, String competition, String home, String away, LocalDate from, LocalDate to) {
+                return Optional.of(manifest(List.of("h1"), List.of("h1")));
+            }
+            @Override public Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(String id) {
+                throw new IllegalStateException("result store unavailable");
+            }
+        }).validate(CURRENT, List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "h1", "league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0, Map.of())));
+        assertFalse(fixtureFailure.valid());
+        assertEquals("H2H_EVIDENCE_STORE_UNAVAILABLE", fixtureFailure.reason());
+
+        var nullFixture = new VerifiedH2HHistoryEvidence(new VerifiedH2HHistoryEvidence.EvidenceStore() {
+            @Override public Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
+                    String fixture, String competition, String home, String away, LocalDate from, LocalDate to) {
+                return Optional.of(manifest(List.of("h1"), List.of("h1")));
+            }
+            @Override public Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(String id) {
+                return null;
+            }
+        }).validate(CURRENT, List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "h1", "league", CURRENT_DATE.minusMonths(4), "team-a", "team-b", 1, 0, Map.of())));
+        assertFalse(nullFixture.valid());
+        assertEquals("H2H_EVIDENCE_STORE_UNAVAILABLE", nullFixture.reason());
+    }
+
     @Test void defaultStoreDoesNotTrustCallerProvidedScoresOrHistory() {
         var result = new VerifiedH2HHistoryEvidence(new FailClosedH2HHistoryEvidenceStore())
                 .validate(CURRENT, List.of());
