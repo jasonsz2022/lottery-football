@@ -104,6 +104,12 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> new FootballDataUkH2HTrustedSignerRegistry.Registry(
                                 1, List.of(predecessor, brokenSuccessor))).getMessage());
+
+        var orphanSuccessor = entry("reviewer", "orphan-key", keyPair(), MID, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "missing-key");
+        assertEquals("REGISTRY_KEY_ROTATION_PREDECESSOR_MISSING",
+                assertThrows(IllegalArgumentException.class,
+                        () -> new FootballDataUkH2HTrustedSignerRegistry.Registry(1, List.of(orphanSuccessor))).getMessage());
     }
 
     private static FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry(
