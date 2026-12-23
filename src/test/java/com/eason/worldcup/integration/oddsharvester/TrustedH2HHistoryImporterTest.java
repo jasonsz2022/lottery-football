@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TrustedH2HHistoryImporterTest {
@@ -74,22 +73,33 @@ class TrustedH2HHistoryImporterTest {
         assertTrue(imported.retainedPages().get(0).rawPayload().contains(
                 "{\"fixtureId\":\"h1\",\"score\":[2,1]}"));
 
-        var store = new VerifiedH2HHistoryEvidence.EvidenceStore() {
-            @Override public Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
-                    String fixture, String competition, String home, String away, LocalDate from, LocalDate to) {
-                return Optional.of(imported.manifest());
-            }
-            @Override public Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(String id) {
-                return Optional.ofNullable(imported.fixtureResults().get(id));
-            }
-        };
         var supplied = imported.fixtureResults().values().stream().map(e ->
                 new HeadToHeadOpeningOddsAnalyzer.Fixture(e.fixtureId(), e.competitionId(), e.date(),
                         e.homeTeamId(), e.awayTeamId(), 0, 0, Map.of())).toList();
-        var verified = new VerifiedH2HHistoryEvidence(store).validate(current, supplied);
+        var verified = new VerifiedH2HHistoryEvidence(imported).validate(current, supplied);
         assertTrue(verified.valid(), verified.reason());
         assertEquals(2, verified.history().size());
         assertEquals(2, verified.history().get(0).homeScore());
+    }
+
+    @Test
+    void importResultIsAnExactMatchEvidenceStoreAndDoesNotLeakOtherWindows() {
+        var imported = importer.importWindow(current, validPages(), START, END);
+        assertTrue(imported.findWindowManifest(
+                current.fixtureId(), current.competitionId(), current.homeTeamId(), current.awayTeamId(),
+                current.date().minusMonths(24), current.date()).isPresent());
+        assertTrue(imported.findWindowManifest(
+                current.fixtureId(), current.competitionId(), current.awayTeamId(), current.homeTeamId(),
+                current.date().minusMonths(24), current.date()).isEmpty());
+        assertTrue(imported.findWindowManifest(
+                current.fixtureId(), current.competitionId(), current.homeTeamId(), current.awayTeamId(),
+                current.date().minusMonths(12), current.date()).isEmpty());
+        assertTrue(imported.findFixtureResult("h1").isPresent());
+        assertTrue(imported.findFixtureResult("unknown").isEmpty());
+        assertThrows(UnsupportedOperationException.class,
+                () -> imported.fixtureResults().clear());
+        assertThrows(UnsupportedOperationException.class,
+                () -> imported.retainedPages().clear());
     }
 
     @Test
