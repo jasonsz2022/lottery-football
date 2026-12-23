@@ -1,0 +1,157 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FootballDataUkTrustedH2HImportBridgeTest {
+    private static final LocalDate CURRENT_DATE = LocalDate.of(2021, 9, 12);
+    private static final String COMPETITION = "league:england-premier-league";
+    private static final String HOME = "team:fulham";
+    private static final String AWAY = "team:arsenal";
+    private static final String CSV = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
+            + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n";
+    private static final byte[] ARTIFACT = CSV.getBytes(StandardCharsets.UTF_8);
+
+    @Test
+    void verifiedOfflineArtifactFlowsThroughAdapterIntoImporterCreatedEvidenceStore() {
+        var result = importArtifact((sourceId, source, current) ->
+                sourceId.equals(source.sourceFixtureId())
+                        && source.fixtureId().equals("fixture:fulham-arsenal-20200912")
+                        && source.competitionId().equals(current.competitionId())
+                        && source.homeTeamId().equals(HOME)
+                        && source.awayTeamId().equals(AWAY));
+
+        assertEquals(LocalDate.of(2019, 9, 12), result.manifest().windowStartInclusive());
+        assertEquals(CURRENT_DATE, result.manifest().windowEndExclusive());
+        assertEquals(List.of("fixture:fulham-arsenal-20200912"), result.manifest().expectedFixtureIds());
+        assertEquals(1, result.retainedPages().size());
+        assertTrue(result.retainedPages().get(0).rawPayload().contains(sha256(ARTIFACT)));
+        assertTrue(result.findFixtureResult("fixture:fulham-arsenal-20200912").isPresent());
+        assertTrue(result.findWindowManifest("fixture:current", COMPETITION, HOME, AWAY,
+                LocalDate.of(2019, 9, 12), CURRENT_DATE).isPresent());
+    }
+
+    @Test
+    void importerRejectsPageWhoseRetainedResultDoesNotMatchProjectedRows() {
+        var prepared = prepare();
+        String tampered = prepared.pagePayload().replace("\"homeTeam\":\"Fulham\"",
+                "\"homeTeam\":\"Fakeham\"");
+        var page = sourcePage(prepared.projected(), tampered);
+        var importer = importer((sourceId, source, current) -> true);
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer.importWindow(currentFixture(), List.of(page),
+                        Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
+        assertEquals("RESULT_PAYLOAD_NOT_STRUCTURALLY_BOUND", rejected.getMessage());
+    }
+
+    @Test
+    void importerRejectsCanonicalIdentityThatIndependentVerifierDoesNotApprove() {
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importArtifact((sourceId, source, current) -> false));
+        assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
+    }
+
+    @Test
+    void importerRejectsAReportedWindowTotalThatIsNotFullyMaterialized() {
+        var prepared = prepare();
+        var completePage = sourcePage(prepared.projected(), prepared.pagePayload());
+        var incomplete = new TrustedH2HHistoryImporter.SourcePage(
+                completePage.sourceId(), completePage.sourceVersion(), completePage.queryScope(),
+                completePage.pageNumber(), completePage.requestCursor(), completePage.nextCursor(),
+                completePage.terminal(), 2, completePage.results(), completePage.rawPayload());
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer((sourceId, source, current) -> true).importWindow(
+                        currentFixture(), List.of(incomplete),
+                        Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
+        assertEquals("SOURCE_TOTAL_COUNT_MISMATCH", rejected.getMessage());
+    }
+
+    @Test
+    void adapterEnforcesTheHalfOpenWindowEndForRowsWithinThePinnedSeason() {
+        var adapter = new FootballDataUkH2HArtifactAdapter();
+        byte[] csv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
+                + "E0,29/05/20,Included Home,Included Away,1,0,H\r\n"
+                + "E0,30/05/20,Current Home,Current Away,1,0,H\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                "2020", "E0", "https://www.football-data.co.uk/mmz4281/2020/E0.csv",
+                sha256(csv), "archive:offline-test", "football-data-csv-v1");
+        var rows = adapter.parse(descriptor, csv,
+                LocalDate.of(2018, 5, 30), LocalDate.of(2020, 5, 30));
+        assertEquals(1, rows.size());
+        assertEquals(LocalDate.of(2020, 5, 29), rows.get(0).date());
+    }
+
+    private static TrustedH2HHistoryImporter.ImportResult importArtifact(
+            TrustedH2HHistoryImporter.FixtureIdentityVerifier verifier) {
+        var prepared = prepare();
+        return importer(verifier).importWindow(currentFixture(),
+                List.of(sourcePage(prepared.projected(), prepared.pagePayload())),
+                Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z"));
+    }
+
+    private static Prepared prepare() {
+        var adapter = new FootballDataUkH2HArtifactAdapter();
+        var descriptor = descriptor();
+        var source = adapter.parse(descriptor, ARTIFACT,
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        var binding = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), "fixture:fulham-arsenal-20200912",
+                COMPETITION, HOME, AWAY, "review:offline-fixture-2020-09-12", "test-reviewer-v1");
+        var projected = adapter.project(source, binding, COMPETITION);
+        String payload = adapter.retainedPagePayload(descriptor, ARTIFACT, List.of(projected));
+        return new Prepared(projected, payload);
+    }
+
+    private static TrustedH2HHistoryImporter importer(
+            TrustedH2HHistoryImporter.FixtureIdentityVerifier verifier) {
+        return new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1",
+                        "offline-single-artifact-enumerator-v1", "offline-integration-test-verifier"),
+                verifier);
+    }
+
+    private static TrustedH2HHistoryImporter.SourcePage sourcePage(
+            TrustedH2HHistoryImporter.SourceResult result, String rawPayload) {
+        String scope = "competition=" + COMPETITION + "\n"
+                + "home=" + HOME + "\n"
+                + "away=" + AWAY + "\n"
+                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\n"
+                + "toExclusive=" + CURRENT_DATE;
+        return new TrustedH2HHistoryImporter.SourcePage(
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1", scope,
+                1, null, null, true, 1, List.of(result), rawPayload);
+    }
+
+    private static HeadToHeadOpeningOddsAnalyzer.Fixture currentFixture() {
+        return new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "fixture:current", COMPETITION, CURRENT_DATE, HOME, AWAY, null, null, Map.of());
+    }
+
+    private static FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor() {
+        return new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                "2021", "E0", "https://www.football-data.co.uk/mmz4281/2021/E0.csv",
+                sha256(ARTIFACT), "archive:offline-test", "football-data-csv-v1");
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (Exception impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private record Prepared(TrustedH2HHistoryImporter.SourceResult projected, String pagePayload) { }
+}
