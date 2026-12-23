@@ -28,7 +28,7 @@ Import is rejected unless all of the following hold:
 - Every result has a complete identity, a non-negative score, belongs to the exact competition and unordered team pair, and falls inside the 24-month half-open window.
 - The enumeration start/completion timestamps are present and non-decreasing.
 
-The importer retains the raw page payloads and their individual SHA-256 values. The ordered page-sequence digest binds page number, request/next cursor, terminal flag, reported total, and raw page digest. The snapshot digest binds the length-delimited ordered raw page payloads. These hashes provide integrity binding only; they do not authenticate the publisher or prove that the publisher's own total is truthful.
+The importer retains the raw page payloads and their individual SHA-256 values. The ordered page-sequence digest binds a versioned transcript in which every field (including nullable cursors) is UTF-8 byte-length-prefixed, so delimiter characters inside cursor values cannot create field-boundary ambiguity. It binds page count, page number, request/next cursor, terminal flag, reported total, and raw page digest. The snapshot digest binds the length-delimited ordered raw page payloads. These hashes provide integrity binding only; they do not authenticate the publisher or prove that the publisher's own total is truthful.
 
 ## Fail-closed behavior and limits
 
