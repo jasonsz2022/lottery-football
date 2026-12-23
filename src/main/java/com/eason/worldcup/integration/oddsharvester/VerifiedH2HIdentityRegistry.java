@@ -167,6 +167,14 @@ public final class VerifiedH2HIdentityRegistry {
                 || binding.homeTeamProviderId().equals(binding.awayTeamProviderId())) {
             return Validation.rejected("H2H_IDENTITY_REGISTRY_FIXTURE_PROVIDER_IDS_INVALID");
         }
+        long providerEventBindings = fixtureBindings.stream()
+                .filter(candidate -> candidate != null
+                        && equal(binding.provider(), candidate.provider())
+                        && equal(binding.providerFixtureId(), candidate.providerFixtureId()))
+                .count();
+        if (providerEventBindings != 1) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_PROVIDER_FIXTURE_ID_REUSED");
+        }
         if (!fixture.date().equals(binding.matchDate())) {
             return Validation.rejected("H2H_IDENTITY_REGISTRY_FIXTURE_DATE_MISMATCH");
         }
