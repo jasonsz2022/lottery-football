@@ -6,6 +6,7 @@ import com.eason.worldcup.integration.oddsharvester.model.OddsMarketType;
 import com.eason.worldcup.integration.oddsharvester.model.OddsPeriod;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQuery;
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuoteQueryService;
+import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsMatchAssociationProjection;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.service.DataRepository;
 import org.springframework.stereotype.Service;
@@ -86,12 +87,24 @@ public class OddsHarvesterAnalysisService {
         EuropeanOddsQuoteQuery query = new EuropeanOddsQuoteQuery(
                 null, fixture.fixtureId(), null, OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME,
                 null, EuropeanOddsQuoteType.OPENING, null, null);
-        List<EuropeanOddsQuoteQueryService.Observation> observations = queryService.query(query);
+        List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> associated =
+                queryService.queryWithAssociations(query, List.of());
         Map<String, Map<SnapshotKey, SnapshotOdds>> grouped = new TreeMap<>();
         Set<String> unresolvedBooks = new HashSet<>();
-        for (var observation : observations) {
+        for (var row : associated) {
+            EuropeanOddsQuoteQueryService.Observation observation = row.observation();
             EuropeanOddsQuoteRecord quote = observation.quote();
             String bookmaker = quote.bookmaker().bookmakerId();
+            // With no application schedules supplied, only the precise
+            // NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH reason is expected for a
+            // retained event with parseable date/time and both team names.
+            // Other NO_MATCH reasons (missing teams/time or unusable evidence),
+            // as well as ambiguous classifications, fail closed.
+            if (row.status() != EuropeanOddsMatchAssociationProjection.Status.NO_MATCH
+                    || !"NO_EXACT_DATE_AND_HOME_AWAY_TEAM_MATCH".equals(row.reason())) {
+                unresolvedBooks.add(bookmaker);
+                continue;
+            }
             SnapshotKey key = snapshotKey(observation);
             if (key == null) { unresolvedBooks.add(bookmaker); continue; }
             SnapshotOdds snapshot = grouped.computeIfAbsent(bookmaker, ignored -> new TreeMap<>())
@@ -100,9 +113,22 @@ public class OddsHarvesterAnalysisService {
         }
         Map<String, HeadToHeadOpeningOddsAnalyzer.OpeningOdds> openings = new LinkedHashMap<>();
         for (Map.Entry<String, Map<SnapshotKey, SnapshotOdds>> bookmaker : grouped.entrySet()) {
-            Map<String, BigDecimal> selected = Map.of();
+            List<Map<String, BigDecimal>> completeSnapshots = new ArrayList<>();
+            boolean conflictingSnapshot = false;
             for (SnapshotOdds snapshot : bookmaker.getValue().values()) {
-                if (snapshot.isCompleteAndValid()) { selected = Map.copyOf(snapshot.values); break; }
+                if (snapshot.hasConflict()) {
+                    conflictingSnapshot = true;
+                    break;
+                }
+                if (snapshot.isCompleteAndValid()) completeSnapshots.add(Map.copyOf(snapshot.values));
+            }
+            Map<String, BigDecimal> selected = Map.of();
+            if (!conflictingSnapshot && !completeSnapshots.isEmpty()
+                    && completeSnapshots.stream().allMatch(candidate ->
+                            sameOdds(completeSnapshots.get(0), candidate))) {
+                selected = completeSnapshots.get(0);
+            } else if (conflictingSnapshot || completeSnapshots.size() > 1) {
+                unresolvedBooks.add(bookmaker.getKey());
             }
             boolean verified = !selected.isEmpty() && !unresolvedBooks.contains(bookmaker.getKey());
             openings.put(bookmaker.getKey(), new HeadToHeadOpeningOddsAnalyzer.OpeningOdds(selected, verified));
@@ -110,6 +136,14 @@ public class OddsHarvesterAnalysisService {
         return new HeadToHeadOpeningOddsAnalyzer.Fixture(
                 fixture.fixtureId(), fixture.competitionId(), fixture.date(),
                 fixture.homeTeamId(), fixture.awayTeamId(), fixture.homeScore(), fixture.awayScore(), openings);
+    }
+
+    private static boolean sameOdds(Map<String, BigDecimal> left, Map<String, BigDecimal> right) {
+        if (!left.keySet().equals(right.keySet())) return false;
+        return left.entrySet().stream().allMatch(entry -> {
+            BigDecimal other = right.get(entry.getKey());
+            return other != null && entry.getValue().compareTo(other) == 0;
+        });
     }
 
     private static List<String> normalizeSelection(List<String> bookmakerIds) {
@@ -153,6 +187,7 @@ public class OddsHarvesterAnalysisService {
             BigDecimal previous = values.putIfAbsent(quote.outcomeKey(), quote.odds());
             if (previous != null && previous.compareTo(quote.odds()) != 0) conflict = true;
         }
+        private boolean hasConflict() { return conflict; }
         private boolean isCompleteAndValid() { return !conflict && values.keySet().containsAll(ONE_X_TWO); }
     }
 }
