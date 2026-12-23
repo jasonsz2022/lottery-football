@@ -81,14 +81,17 @@ public final class EuropeanOddsTimestampParser {
         Instant instant = withOffset.toInstant();
         String sourceZone = withOffset.getOffset().getId();
         if (declaredZone != null && !declaredZone.isBlank()) {
+            ZoneId zone = null;
             try {
-                ZoneId zone = ZoneId.of(declaredZone);
+                zone = ZoneId.of(declaredZone);
+            } catch (java.time.DateTimeException invalidZone) {
+                // The explicit numeric offset remains sufficient evidence.
+            }
+            if (zone != null) {
                 if (!zone.getRules().getOffset(instant).equals(withOffset.getOffset()))
                     throw new IllegalArgumentException(
                             "raw timestamp offset conflicts with historic timezone declaration");
                 sourceZone = declaredZone;
-            } catch (DateTimeParseException invalid) {
-                // The explicit numeric offset remains sufficient evidence.
             }
         }
         return EuropeanOddsSourceTimestamp.normalized(rawValue, sourceZone, instant);
