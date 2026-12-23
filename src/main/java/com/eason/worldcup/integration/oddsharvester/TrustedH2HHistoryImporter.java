@@ -110,7 +110,7 @@ public final class TrustedH2HHistoryImporter {
 
     @FunctionalInterface
     public interface FixtureIdentityVerifier {
-        /** Must resolve the source fixture, competition, and team IDs to the exact canonical fixture binding. */
+        /** Must resolve the source fixture, competition, and team IDs to the exact canonical fixture binding, and the reviewed adapter must ensure every parsed field (including date and score) is faithfully projected from the bound raw source record. */
         boolean verifies(String sourceFixtureId, SourceResult result,
                 HeadToHeadOpeningOddsAnalyzer.Fixture current);
     }
@@ -170,6 +170,11 @@ public final class TrustedH2HHistoryImporter {
                 if (i == pages.size() - 1) reject("TERMINAL_PAGE_NOT_REACHED");
             }
 
+            // Validate the complete page/result correspondence once before trusting any record.
+            String payloadBindingFailure = H2HPagePayloadBinding.rejectionReason(
+                    page.rawPayload(), page.results());
+            if (payloadBindingFailure != null) reject(payloadBindingFailure);
+
             for (SourceResult result : page.results()) {
                 if (result == null || blank(result.sourceFixtureId()) || blank(result.fixtureId()) || blank(result.sourceRecordId())
                         || blank(result.competitionId()) || result.date() == null
@@ -178,7 +183,6 @@ public final class TrustedH2HHistoryImporter {
                         || result.homeScore() == null || result.awayScore() == null
                         || result.homeScore() < 0 || result.awayScore() < 0
                         || blank(result.rawRecordPayload())) reject("SOURCE_RESULT_MALFORMED");
-                if (!page.rawPayload().contains(result.rawRecordPayload())) reject("RESULT_PAYLOAD_NOT_IN_RETAINED_PAGE");
                 if (!current.competitionId().equals(result.competitionId())
                         || result.date().isBefore(from) || !result.date().isBefore(to)
                         || !samePair(current.homeTeamId(), current.awayTeamId(),
