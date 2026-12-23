@@ -42,7 +42,7 @@ Consequently, H2H requests remain fail-closed until evidence-backed records are 
 
 The server rejects analysis before querying archived odds when any fixture binding is missing, duplicated, non-verified, incomplete, or date-mismatched; when competition/team mappings are missing, duplicated, conflicting, unverified, or outside their validity interval; when provider namespaces differ; or when canonical competition/team/orientation values do not exactly match.
 
-The offline regression suite covers valid exact resolution, missing fixture binding, caller-forged canonical IDs, pending/conflicting mappings, duplicate active mappings, invalid evidence metadata, provider namespace isolation, and validity-boundary behavior. Pure analyzer tests remain responsible for the analyzer's independent fixture/result and 24-month contract.
+The offline regression suite covers valid exact resolution, missing fixture binding, caller-forged canonical IDs, pending mappings, duplicate active mappings, provider event-ID reuse, invalid evidence metadata, provider namespace isolation, and exclusive validity-boundary behavior. Pure analyzer tests remain responsible for the analyzer's independent fixture/result and 24-month contract.
 
 ## Future curation requirements
 
