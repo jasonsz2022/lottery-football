@@ -108,7 +108,7 @@ class EuropeanOddsBatchArchiveTest {
     @Test void readAllRejectsDuplicateInternalBatchIdsAcrossDifferentFiles() throws Exception {
         Path directory = Files.createDirectory(temporaryDirectory.resolve("duplicate-ids"));
         mapper.writeValue(directory.resolve("same-id.json").toFile(), batch("same-id"));
-        mapper.writeValue(directory.resolve("copy-of-same-id.json").toFile(), batch("same-id"));
+        mapper.writeValue(directory.resolve("z-copy-of-same-id.json").toFile(), batch("same-id"));
         var archive = new EuropeanOddsBatchArchive(mapper, directory);
         IOException failure = assertThrows(IOException.class, archive::readAll);
         assertTrue(failure.getMessage().contains("duplicate internal batchId"));
