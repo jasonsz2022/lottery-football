@@ -114,6 +114,11 @@ class FootballDataUkH2HArtifactAdapterTest {
     void rejectsMalformedCsvAndInvalidUtf8() {
         byte[] unclosed = (HEADER + "E0,12/09/20,\"Fulham,Arsenal,0,3,A\n").getBytes(StandardCharsets.UTF_8);
         assertReason("CSV_UNTERMINATED_QUOTED_FIELD", descriptor(unclosed), unclosed);
+
+        byte[] quoteInUnquotedField = (HEADER + "E0,12/09/20,Ful\"ham,Arsenal,0,3,A\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_QUOTE_IN_UNQUOTED_FIELD", descriptor(quoteInUnquotedField), quoteInUnquotedField);
+
         assertReason("CSV_INVALID_UTF8", descriptor(new byte[]{(byte) 0xC3, (byte) 0x28}),
                 new byte[]{(byte) 0xC3, (byte) 0x28});
     }
