@@ -33,13 +33,14 @@ class FootballDataUkH2HArtifactAdapterTest {
         assertEquals(0, first.homeScore());
         assertEquals(3, first.awayScore());
         assertEquals("football-data.co.uk:2021:E0:row:2", first.sourceFixtureId());
-        assertEquals("12/09/20,Fulham,Arsenal,0,3,A", first.rawCsvRecord());
+        assertEquals("E0,12/09/20,Fulham,Arsenal,0,3,A", first.rawCsvRecord());
         assertEquals(sha256(BYTES), first.artifactSha256());
         assertEquals(sha256(first.rawCsvRecord().getBytes(StandardCharsets.UTF_8)), first.rawRecordSha256());
 
         assertEquals(LocalDate.of(2020, 9, 13), matches.get(1).date());
         assertEquals("West Brom", matches.get(1).homeTeamName());
         assertEquals(3, matches.get(1).awayScore());
+        assertEquals("E0,13/09/2020,West Brom,Leicester,0,3,A", matches.get(1).rawCsvRecord());
         assertNotEquals(first.sourceRecordId(), matches.get(1).sourceRecordId());
     }
 
