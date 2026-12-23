@@ -13,6 +13,8 @@ The required interval for a current fixture dated D is the rolling 24-calendar-m
 - Each page carries its exact request cursor, next cursor, page number, terminal marker, reported total, parsed records, and original raw response payload.
 - Each parsed result carries its raw JSON record payload. The importer parses both the retained page and each record with strict duplicate-key detection, then requires a one-to-one structural match against the page's top-level `results` array. A substring elsewhere in the page is not sufficient.
 
+The structural binding proves that each retained raw record is an actual, unique member of the exact page's `results` array; it does not independently interpret source-specific field semantics. The reviewed adapter remains responsible for faithfully mapping every parsed field (including fixture identity, date, and score) from that matched JSON object, and its source-specific parser must have dedicated fixtures and regression tests.
+
 The verifier callback and source policy are trusted dependencies, not cryptographic proof supplied by the caller. A production adapter must authenticate the source, pin its API/schema version, validate provider IDs against independently curated identity evidence, and construct the policy only after those checks. This PR intentionally does not provide that live adapter.
 
 ## Enumeration checks
