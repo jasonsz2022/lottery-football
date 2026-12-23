@@ -25,7 +25,7 @@ class TrustedH2HHistoryImporterTest {
             TrustedH2HHistoryImporterTest::identityMatches);
 
     private TrustedH2HHistoryImporter.SourceResult result(String id, String recordId, LocalDate date) {
-        return new TrustedH2HHistoryImporter.SourceResult(id, recordId, "league", date,
+        return new TrustedH2HHistoryImporter.SourceResult("provider-" + id, id, recordId, "league", date,
                 "team-a", "team-b", 2, 1, "{\"fixtureId\":\"" + id + "\",\"score\":[2,1]}");
     }
 
@@ -87,6 +87,11 @@ class TrustedH2HHistoryImporterTest {
         assertReason("CURSOR_REPEATED", List.of(
                 page(1, null, "c1", false, 0, List.of()),
                 page(2, "c1", "c1", false, 0, List.of())));
+        assertReason("CURSOR_REUSED_ACROSS_PAGES", List.of(
+                page(1, null, "c1", false, 0, List.of()),
+                page(2, "c1", "c2", false, 0, List.of()),
+                page(3, "c2", "c1", false, 0, List.of()),
+                page(4, "c1", null, true, 0, List.of())));
         assertReason("TERMINAL_PAGE_NOT_REACHED",
                 List.of(page(1, null, "c1", false, 0, List.of())));
         assertReason("NON_TERMINAL_PAGE_MISSING_NEXT_CURSOR",
@@ -134,14 +139,14 @@ class TrustedH2HHistoryImporterTest {
 
     @Test
     void rejectsWrongPairOutOfWindowAndMalformedResults() {
-        var wrongPair = new TrustedH2HHistoryImporter.SourceResult("h1", "r1", "league",
+        var wrongPair = new TrustedH2HHistoryImporter.SourceResult("provider-h1", "h1", "r1", "league",
                 D.minusMonths(4), "team-a", "other-team", 1, 0, "{\"fixtureId\":\"h1\"}");
         assertReason("SOURCE_RESULT_OUTSIDE_QUERY_SCOPE",
                 List.of(page(1, null, null, true, 1, List.of(wrongPair))));
         assertReason("SOURCE_RESULT_OUTSIDE_QUERY_SCOPE",
                 List.of(page(1, null, null, true, 1,
                         List.of(result("h1", "r1", D.minusMonths(24).minusDays(1))))));
-        var negative = new TrustedH2HHistoryImporter.SourceResult("h1", "r1", "league",
+        var negative = new TrustedH2HHistoryImporter.SourceResult("provider-h1", "h1", "r1", "league",
                 D.minusMonths(4), "team-a", "team-b", -1, 0, "{\"fixtureId\":\"h1\"}");
         assertReason("SOURCE_RESULT_MALFORMED",
                 List.of(page(1, null, null, true, 1, List.of(negative))));
@@ -156,7 +161,7 @@ class TrustedH2HHistoryImporterTest {
 
         var rejecting = new TrustedH2HHistoryImporter(
                 new TrustedH2HHistoryImporter.SourcePolicy(SOURCE, VERSION, "enumerator-1", "h2h-curator"),
-                (record, fixture) -> false);
+                (sourceFixtureId, record, fixture) -> false);
         var error = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> rejecting.importWindow(current, validPages(), START, END));
         assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", error.getMessage());
@@ -180,9 +185,11 @@ class TrustedH2HHistoryImporterTest {
                 () -> importer.importWindow(current, validPages(), END, START));
     }
 
-    private static boolean identityMatches(TrustedH2HHistoryImporter.SourceResult result,
+    private static boolean identityMatches(String sourceFixtureId,
+            TrustedH2HHistoryImporter.SourceResult result,
             HeadToHeadOpeningOddsAnalyzer.Fixture fixture) {
-        return fixture.competitionId().equals(result.competitionId())
+        return sourceFixtureId.equals("provider-" + result.fixtureId())
+                && fixture.competitionId().equals(result.competitionId())
                 && ((fixture.homeTeamId().equals(result.homeTeamId())
                         && fixture.awayTeamId().equals(result.awayTeamId()))
                     || (fixture.homeTeamId().equals(result.awayTeamId())
