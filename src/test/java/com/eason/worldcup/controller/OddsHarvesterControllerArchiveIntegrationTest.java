@@ -355,11 +355,11 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 "offline-test-window-auditor", Instant.parse("2026-01-04T00:00:00Z"),
                 new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
                         "offline-test-results-feed", "offline-fixture-v1", "h2h-test-enumerator-v1",
-                        "competition=league-1\\n"
-                                + "home=team-a\\n"
-                                + "away=team-b\\nfromInclusive="
+                        "competition=league-1\n"
+                                + "home=team-a\n"
+                                + "away=team-b\nfromInclusive="
                                 + LocalDate.of(2026, 1, 4).minusMonths(24)
-                                + "\\ntoExclusive=" + LocalDate.of(2026, 1, 4),
+                                + "\ntoExclusive=" + LocalDate.of(2026, 1, 4),
                         1, 1, true, hash,
                         Instant.parse("2026-01-04T00:00:00Z"),
                         Instant.parse("2026-01-04T00:01:00Z")));
