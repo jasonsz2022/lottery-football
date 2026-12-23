@@ -413,9 +413,10 @@ public final class FootballDataUkH2HArtifactAdapter {
     }
 
     private static void validateSeason(LocalDate date, String seasonCode) {
-        int startTwo = Integer.parseInt(seasonCode.substring(0, 2));
-        int startYear = startTwo >= 90 ? 1900 + startTwo : 2000 + startTwo;
-        if (date.getYear() != startYear && date.getYear() != startYear + 1) {
+        int seasonEndYear = Integer.parseInt(seasonCode);
+        LocalDate seasonStartInclusive = LocalDate.of(seasonEndYear - 1, 8, 1);
+        LocalDate seasonEndExclusive = LocalDate.of(seasonEndYear, 8, 1);
+        if (date.isBefore(seasonStartInclusive) || !date.isBefore(seasonEndExclusive)) {
             throw reject("CSV_DATE_OUTSIDE_SEASON");
         }
     }
