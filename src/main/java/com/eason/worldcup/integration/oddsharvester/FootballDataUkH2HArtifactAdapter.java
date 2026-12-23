@@ -79,6 +79,7 @@ public final class FootballDataUkH2HArtifactAdapter {
             String sourceFixtureId,
             String sourceRecordId,
             int rowNumber,
+            String seasonCode,
             String divisionCode,
             LocalDate date,
             String homeTeamName,
@@ -159,10 +160,47 @@ public final class FootballDataUkH2HArtifactAdapter {
                     + descriptor.divisionCode() + ":row:" + physicalRow;
             String sourceRecordId = SOURCE_ID + ":sha256:" + actualHash + ":row:" + physicalRow;
             matches.add(new SourceMatch(sourceFixtureId, sourceRecordId, physicalRow,
-                    rowDivision, matchDate, homeName, awayName, hg, ag, row.raw(),
+                    descriptor.seasonCode(), rowDivision, matchDate, homeName, awayName, hg, ag, row.raw(),
                     sha256(row.raw().getBytes(StandardCharsets.UTF_8)), actualHash));
         }
         return List.copyOf(matches);
+    }
+
+    /**
+     * Creates the strict JSON page envelope consumed by H2HPagePayloadBinding.
+     * The complete original CSV artifact is retained as base64, while each result
+     * node preserves its exact raw CSV row and source artifact digest.
+     */
+    public String retainedPagePayload(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(artifactBytes, "artifactBytes");
+        Objects.requireNonNull(projectedResults, "projectedResults");
+        if (!sha256(artifactBytes).equalsIgnoreCase(descriptor.expectedSha256())) {
+            throw reject("ARTIFACT_SHA256_MISMATCH");
+        }
+        List<com.fasterxml.jackson.databind.JsonNode> nodes = new ArrayList<>();
+        try {
+            for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
+                if (result == null || blank(result.rawRecordPayload())) throw reject("PROJECTED_RESULT_PAYLOAD_MISSING");
+                nodes.add(JSON.readTree(result.rawRecordPayload()));
+            }
+            var page = JSON.createObjectNode();
+            page.put("sourceId", SOURCE_ID);
+            page.put("sourceVersion", descriptor.sourceVersion());
+            page.put("seasonCode", descriptor.seasonCode());
+            page.put("divisionCode", descriptor.divisionCode());
+            page.put("sourceUrl", descriptor.sourceUrl());
+            page.put("archiveReference", descriptor.archiveReference());
+            page.put("artifactSha256", descriptor.expectedSha256().toLowerCase(Locale.ROOT));
+            page.put("rawArtifactBase64", java.util.Base64.getEncoder().encodeToString(artifactBytes));
+            var results = page.putArray("results");
+            nodes.forEach(results::add);
+            return JSON.writeValueAsString(page);
+        } catch (JsonProcessingException invalid) {
+            throw reject("PROJECTED_RESULT_PAYLOAD_INVALID");
+        }
     }
 
     /**
@@ -196,7 +234,7 @@ public final class FootballDataUkH2HArtifactAdapter {
                     java.util.Map.entry("sourceId", SOURCE_ID),
                     java.util.Map.entry("sourceFixtureId", source.sourceFixtureId()),
                     java.util.Map.entry("sourceRecordId", source.sourceRecordId()),
-                    java.util.Map.entry("seasonCode", source.artifactSha256().substring(0, 0)),
+                    java.util.Map.entry("seasonCode", source.seasonCode()),
                     java.util.Map.entry("divisionCode", source.divisionCode()),
                     java.util.Map.entry("date", source.date().toString()),
                     java.util.Map.entry("homeTeam", source.homeTeamName()),
@@ -207,7 +245,11 @@ public final class FootballDataUkH2HArtifactAdapter {
                     java.util.Map.entry("rawRecordSha256", source.rawRecordSha256()),
                     java.util.Map.entry("artifactSha256", source.artifactSha256()),
                     java.util.Map.entry("bindingEvidenceReference", binding.evidenceReference()),
-                    java.util.Map.entry("bindingVerifier", binding.verifier())));
+                    java.util.Map.entry("bindingVerifier", binding.verifier()),
+                    java.util.Map.entry("canonicalFixtureId", binding.canonicalFixtureId()),
+                    java.util.Map.entry("canonicalCompetitionId", binding.canonicalCompetitionId()),
+                    java.util.Map.entry("canonicalHomeTeamId", binding.canonicalHomeTeamId()),
+                    java.util.Map.entry("canonicalAwayTeamId", binding.canonicalAwayTeamId())));
         } catch (JsonProcessingException impossible) {
             throw new IllegalStateException("Unable to serialize validated source row", impossible);
         }
