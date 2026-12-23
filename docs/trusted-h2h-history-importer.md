@@ -9,7 +9,7 @@ The required interval for a current fixture dated D is the rolling 24-calendar-m
 ## Trust inputs
 
 - `SourcePolicy` is an allow-list entry owned by a reviewed source adapter. Its source ID, immutable/API version, enumerator version, and verifier identity must not be derived from the import request.
-- `SourceResult.fixtureId` and its competition/team fields are canonical application IDs; `sourceRecordId` remains the source-native record identifier. `FixtureIdentityVerifier` must resolve source/provider fixture, competition, and team identities to those canonical IDs. The importer rejects a result unless this injected verifier approves the exact fixture binding and competition/team identity.
+- `SourceResult.sourceFixtureId` and `sourceRecordId` preserve source-native fixture and record identifiers; `fixtureId` and its competition/team fields are canonical application IDs. `FixtureIdentityVerifier` receives the source fixture ID explicitly and must resolve source/provider fixture, competition, and team identities to those canonical IDs. The importer rejects a result unless this injected verifier approves the exact fixture binding and competition/team identity.
 - Each page carries its exact request cursor, next cursor, page number, terminal marker, reported total, parsed records, and original raw response payload.
 - Each parsed result carries the exact raw record payload. The importer requires that raw record payload to occur in the retained page payload before hashing it as result evidence.
 
@@ -21,7 +21,7 @@ Import is rejected unless all of the following hold:
 
 - Pages are numbered consecutively from one and arrive in page order.
 - The first request cursor is null; each subsequent request cursor exactly equals the preceding page's next cursor.
-- A non-terminal page has a non-blank next cursor different from its request cursor.
+- A non-terminal page has a non-blank next cursor different from its request cursor; a next cursor may not be reused anywhere earlier in the same enumeration.
 - Exactly the final page is terminal and a terminal page has no next cursor.
 - Source ID, source version, exact competition/team/window query scope, and reported total remain constant across pages.
 - The number of unique fixture IDs equals the source-reported total; duplicate fixture IDs and duplicate source record IDs are rejected.
@@ -32,7 +32,7 @@ The importer retains the raw page payloads and their individual SHA-256 values. 
 
 ## Fail-closed behavior and limits
 
-Missing pages, cursor gaps/repeats, incorrect page order, absent terminal page, a page after terminal, source/version/scope changes, total mismatches, duplicate IDs, detached result payloads, unresolved identities, malformed results, and invalid times all reject the entire import. No partial manifest is returned.
+Missing pages, cursor gaps/repeats (including cross-page cycles), incorrect page order, absent terminal page, a page after terminal, source/version/scope changes, total mismatches, duplicate IDs, detached result payloads, unresolved identities, malformed results, and invalid times all reject the entire import. No partial manifest is returned.
 
 An empty result set is valid only when at least one source page explicitly terminates, reports total zero, and the source adapter has authenticated the source and query. The retained terminal page is still required.
 
