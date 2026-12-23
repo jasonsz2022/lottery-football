@@ -120,7 +120,13 @@ public class OddsHarvesterAnalysisService {
                     conflictingSnapshot = true;
                     break;
                 }
-                if (snapshot.isCompleteAndValid()) completeSnapshots.add(Map.copyOf(snapshot.values));
+                if (snapshot.isCompleteAndValid()) {
+                    completeSnapshots.add(Map.copyOf(snapshot.values));
+                } else {
+                    // An additional partial opening snapshot is unresolved evidence.
+                    // Do not silently ignore it merely because another snapshot is complete.
+                    unresolvedBooks.add(bookmaker.getKey());
+                }
             }
             Map<String, BigDecimal> selected = Map.of();
             if (!conflictingSnapshot && !completeSnapshots.isEmpty()
