@@ -24,9 +24,10 @@ For current fixture date D, the required interval is [D minus 24 calendar months
 
 Validation fails closed if:
 - manifest is missing, pending, untrusted or scoped to another fixture/window;
-- expected and observed fixture ID sets differ, contain blanks or duplicates;
+- expected and observed fixture ID sets differ, contain blanks or duplicates; an independently attested empty/empty set is valid and represents a verified absence of direct meetings;
 - request history does not exactly equal the attested fixture set;
-- any result evidence is missing, unverified, malformed, outside the interval, or has conflicting identity/orientation.
+- any result evidence is missing, unverified, malformed, outside the interval, or has conflicting identity/orientation;
+- the evidence store throws or returns a null Optional; these provider failures return `H2H_EVIDENCE_STORE_UNAVAILABLE` and do not proceed to archive quote lookup.
 
 The manifest is an attestation contract, not an algorithm that can discover omitted matches by itself. The future production EvidenceStore must document how the upstream source enumerates all direct meetings and how the snapshot is independently verified.
 
