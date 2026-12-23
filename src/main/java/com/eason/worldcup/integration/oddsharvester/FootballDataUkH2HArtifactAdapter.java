@@ -111,8 +111,15 @@ public final class FootballDataUkH2HArtifactAdapter {
 
     private record CsvRecord(List<String> fields, String raw) { }
 
-    public List<SourceMatch> parse(ArtifactDescriptor descriptor, byte[] artifactBytes) {
+    public List<SourceMatch> parse(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive) {
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(windowStartInclusive, "windowStartInclusive");
+        Objects.requireNonNull(windowEndExclusive, "windowEndExclusive");
+        if (!windowStartInclusive.isBefore(windowEndExclusive)) {
+            throw reject("HISTORY_WINDOW_INVALID");
+        }
         Objects.requireNonNull(artifactBytes, "artifactBytes");
         String actualHash = sha256(artifactBytes);
         if (!actualHash.equalsIgnoreCase(descriptor.expectedSha256())) {
@@ -137,16 +144,17 @@ public final class FootballDataUkH2HArtifactAdapter {
 
         List<SourceMatch> matches = new ArrayList<>();
         Set<String> semanticKeys = new HashSet<>();
-        int dataRow = 0;
         for (int i = 1; i < rows.size(); i++) {
             CsvRecord row = rows.get(i);
             if (row.fields().size() == 1 && row.fields().get(0).isBlank()) continue;
-            dataRow++;
             if (row.fields().size() != header.size()) throw reject("CSV_ROW_COLUMN_COUNT_MISMATCH");
             String rowDivision = value(row, div);
             if (!descriptor.divisionCode().equals(rowDivision)) throw reject("CSV_DIVISION_MISMATCH");
             LocalDate matchDate = parseDate(value(row, date));
             validateSeason(matchDate, descriptor.seasonCode());
+            if (matchDate.isBefore(windowStartInclusive) || !matchDate.isBefore(windowEndExclusive)) {
+                continue;
+            }
             String homeName = required(value(row, home), "CSV_HOME_TEAM_MISSING");
             String awayName = required(value(row, away), "CSV_AWAY_TEAM_MISSING");
             if (homeName.equals(awayName)) throw reject("CSV_TEAM_PAIR_INVALID");
