@@ -136,6 +136,26 @@ class VerifiedH2HHistoryEvidenceTest {
         assertEquals("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS", result.reason());
     }
 
+    @Test void nullManifestSetsAreNotTreatedAsAttestedEmptySets() {
+        var missingExpected = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "league", "team-a", "team-b",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE, null, List.of(), HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var expectedResult = verifier(missingExpected, Map.of()).validate(CURRENT, List.of());
+        assertFalse(expectedResult.valid());
+        assertEquals("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS", expectedResult.reason());
+
+        var missingObserved = new VerifiedH2HHistoryEvidence.WindowManifest(
+                "current", "league", "team-a", "team-b",
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(), null, HASH,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+        var observedResult = verifier(missingObserved, Map.of()).validate(CURRENT, List.of());
+        assertFalse(observedResult.valid());
+        assertEquals("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS", observedResult.reason());
+    }
+
     @Test void duplicateAndBlankManifestIdsFailClosed() {
         var duplicate = verifier(manifest(List.of("h1", "h1"), List.of("h1", "h1")), Map.of())
                 .validate(CURRENT, List.of());
