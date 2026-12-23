@@ -21,6 +21,12 @@ class EuropeanOddsBatchArchiveTest {
 
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
 
+    private static String rawPayload() {
+        return """
+                [{"event_id":"source-event-1"}]
+                """.trim();
+    }
+
     private EuropeanOddsImportBatch batch(String id) {
         var bookmaker = new EuropeanBookmakerIdentity("bookmaker:betclic", "Betclic",
                 "Betclic.fr", "", "registry-v1");
@@ -28,12 +34,12 @@ class EuropeanOddsBatchArchiveTest {
                 "1x2_market", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME, "", "1",
                 EuropeanOddsQuoteType.OPENING, new BigDecimal("1.600"),
                 EuropeanOddsSourceTimestamp.unresolved("2025-12-27T17:08:00", ""),
-                Instant.parse("2026-01-04T17:00:00Z"), "batch:" + id, "{\\"odds\\":\\"1.600\\"}");
+                Instant.parse("2026-01-04T17:00:00Z"), "batch:" + id, "{}");
+        String raw = rawPayload();
         return new EuropeanOddsImportBatch(id, "OddsHarvester", "pinned-test-version",
                 Instant.parse("2026-01-04T17:01:00Z"), Instant.parse("2026-01-04T17:00:00Z"),
                 "fixture:manchester-city-chelsea.json",
-                EuropeanOddsImportBatch.sha256Utf8("[{\\"event_id\\":\\"source-event-1\\"}]"),
-                "[{\\"event_id\\":\\"source-event-1\\"}]", List.of(quote));
+                EuropeanOddsImportBatch.sha256Utf8(raw), raw, List.of(quote));
     }
 
     @Test void appendsAndReadsBackCompleteImmutableBatch() throws Exception {
@@ -42,9 +48,8 @@ class EuropeanOddsBatchArchiveTest {
         assertTrue(stored.startsWith(temporaryDirectory));
         var restored = archive.read("batch-001").orElseThrow();
         assertEquals("OddsHarvester", restored.sourceSystem());
-        assertEquals(EuropeanOddsImportBatch.sha256Utf8("[{\\"event_id\\":\\"source-event-1\\"}]"),
-                restored.sourcePayloadSha256());
-        assertEquals("[{\\"event_id\\":\\"source-event-1\\"}]", restored.rawPayloadJson());
+        assertEquals(EuropeanOddsImportBatch.sha256Utf8(rawPayload()), restored.sourcePayloadSha256());
+        assertEquals(rawPayload(), restored.rawPayloadJson());
         assertEquals(new BigDecimal("1.600"), restored.quotes().get(0).odds());
         assertEquals("2025-12-27T17:08:00", restored.quotes().get(0).sourceTimestamp().rawValue());
         assertNull(restored.quotes().get(0).sourceTimestamp().normalizedInstant());
@@ -102,10 +107,11 @@ class EuropeanOddsBatchArchiveTest {
 
     @Test void readAllRejectsDuplicateInternalBatchIdsAcrossDifferentFiles() throws Exception {
         Path directory = Files.createDirectory(temporaryDirectory.resolve("duplicate-ids"));
-        mapper.writeValue(directory.resolve("copy-one.json").toFile(), batch("same-internal-id"));
-        mapper.writeValue(directory.resolve("copy-two.json").toFile(), batch("same-internal-id"));
+        mapper.writeValue(directory.resolve("same-id.json").toFile(), batch("same-id"));
+        mapper.writeValue(directory.resolve("copy-of-same-id.json").toFile(), batch("same-id"));
         var archive = new EuropeanOddsBatchArchive(mapper, directory);
-        assertThrows(IOException.class, archive::readAll);
+        IOException failure = assertThrows(IOException.class, archive::readAll);
+        assertTrue(failure.getMessage().contains("duplicate internal batchId"));
     }
 
     @Test void readAllRejectsJsonNamedDirectoriesInsteadOfSilentlySkippingThem() throws Exception {
@@ -113,5 +119,13 @@ class EuropeanOddsBatchArchiveTest {
         Files.createDirectory(directory.resolve("batch-directory.json"));
         var archive = new EuropeanOddsBatchArchive(mapper, directory);
         assertThrows(IOException.class, archive::readAll);
+    }
+
+    @Test void malformedJsonArchiveEntryFailsClosed() throws Exception {
+        Path directory = Files.createDirectory(temporaryDirectory.resolve("corrupt-json"));
+        Files.writeString(directory.resolve("corrupt-batch.json"), "{not-json");
+        var archive = new EuropeanOddsBatchArchive(mapper, directory);
+        assertThrows(IOException.class, archive::readAll);
+        assertThrows(IOException.class, () -> archive.read("corrupt-batch"));
     }
 }
