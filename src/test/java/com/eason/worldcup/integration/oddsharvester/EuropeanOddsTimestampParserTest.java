@@ -17,10 +17,20 @@ class EuropeanOddsTimestampParserTest {
                 zone, "historic-run-1", "evidence/historic-run-1.json", "a".repeat(64),
                 "reviewer", Instant.parse("2026-12-23T00:00:00Z"));
     }
-    @Test void parsesExplicitOffsetOnlyWithReviewedHistoricProvenance() {
+    @Test void parsesExplicitOffsetWithReviewedHistoricProvenance() {
         var value = parser().parse("2026-01-04T16:58:00Z", provenance("UTC"));
         assertEquals(Instant.parse("2026-01-04T16:58:00Z"), value.normalizedInstant());
         assertTrue(value.isUsableForChronologicalAnalysis());
+    }
+    @Test void parsesExplicitOffsetWithoutBatchProvenanceBecauseOffsetIsSelfDescribing() {
+        var value = parser().parse("2026-01-04T16:58:00Z", (String) null);
+        assertEquals(Instant.parse("2026-01-04T16:58:00Z"), value.normalizedInstant());
+        assertTrue(value.isUsableForChronologicalAnalysis());
+    }
+    @Test void legacyTimezoneStringCannotNormalizeNaiveHistoricalTime() {
+        var value = parser().parse("2026-01-04T16:58:00", "UTC");
+        assertNull(value.normalizedInstant());
+        assertFalse(value.isUsableForChronologicalAnalysis());
     }
     @Test void rejectsOffsetAndZoneConflict() {
         assertThrows(IllegalArgumentException.class,
@@ -40,6 +50,11 @@ class EuropeanOddsTimestampParserTest {
         var restored = mapper.readValue(mapper.writeValueAsBytes(original),
                 com.eason.worldcup.integration.oddsharvester.model.EuropeanOddsSourceTimestamp.class);
         assertEquals(original, restored);
+    }
+    @Test void provenanceIsNotNeededForAnExplicitOffsetButIsNeededForNaiveTime() {
+        var value = parser().parse("2025-12-27T17:08:00+01:00", (EuropeanOddsBatchTimezoneProvenance) null);
+        assertEquals(Instant.parse("2025-12-27T16:08:00Z"), value.normalizedInstant());
+        assertTrue(value.isUsableForChronologicalAnalysis());
     }
     @Test void timezoneStringAloneNeverNormalizes() {
         var value = parser().parse("2025-12-27T17:08:00", "UTC");
