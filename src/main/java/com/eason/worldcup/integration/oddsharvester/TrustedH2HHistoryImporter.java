@@ -33,7 +33,7 @@ public final class TrustedH2HHistoryImporter {
     }
 
     public record SourceResult(
-            String fixtureId, String sourceRecordId, String competitionId, LocalDate date,
+            String sourceFixtureId, String fixtureId, String sourceRecordId, String competitionId, LocalDate date,
             String homeTeamId, String awayTeamId, Integer homeScore, Integer awayScore,
             String rawRecordPayload) { }
 
@@ -73,8 +73,9 @@ public final class TrustedH2HHistoryImporter {
 
     @FunctionalInterface
     public interface FixtureIdentityVerifier {
-        /** Must resolve source/provider IDs to the exact canonical competition and oriented teams. */
-        boolean verifies(SourceResult result, HeadToHeadOpeningOddsAnalyzer.Fixture current);
+        /** Must resolve the source fixture, competition, and team IDs to the exact canonical fixture binding. */
+        boolean verifies(String sourceFixtureId, SourceResult result,
+                HeadToHeadOpeningOddsAnalyzer.Fixture current);
     }
 
     private final SourcePolicy policy;
@@ -102,6 +103,7 @@ public final class TrustedH2HHistoryImporter {
         String scope = queryScope(current.competitionId(), current.homeTeamId(), current.awayTeamId(), from, to);
         Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> records = new LinkedHashMap<>();
         Set<String> sourceRecordIds = new java.util.HashSet<>();
+        Set<String> issuedCursors = new java.util.HashSet<>();
         List<RetainedPageEvidence> retained = new ArrayList<>();
         String expectedRequestCursor = null;
         Integer expectedTotal = null;
@@ -127,11 +129,12 @@ public final class TrustedH2HHistoryImporter {
             } else {
                 if (blank(page.nextCursor())) reject("NON_TERMINAL_PAGE_MISSING_NEXT_CURSOR");
                 if (page.nextCursor().equals(page.requestCursor())) reject("CURSOR_REPEATED");
+                if (!issuedCursors.add(page.nextCursor())) reject("CURSOR_REUSED_ACROSS_PAGES");
                 if (i == pages.size() - 1) reject("TERMINAL_PAGE_NOT_REACHED");
             }
 
             for (SourceResult result : page.results()) {
-                if (result == null || blank(result.fixtureId()) || blank(result.sourceRecordId())
+                if (result == null || blank(result.sourceFixtureId()) || blank(result.fixtureId()) || blank(result.sourceRecordId())
                         || blank(result.competitionId()) || result.date() == null
                         || blank(result.homeTeamId()) || blank(result.awayTeamId())
                         || result.homeTeamId().equals(result.awayTeamId())
@@ -143,7 +146,8 @@ public final class TrustedH2HHistoryImporter {
                         || result.date().isBefore(from) || !result.date().isBefore(to)
                         || !samePair(current.homeTeamId(), current.awayTeamId(),
                                 result.homeTeamId(), result.awayTeamId())) reject("SOURCE_RESULT_OUTSIDE_QUERY_SCOPE");
-                if (!identityVerifier.verifies(result, current)) reject("SOURCE_RESULT_IDENTITY_NOT_VERIFIED");
+                if (!identityVerifier.verifies(result.sourceFixtureId(), result, current))
+                    reject("SOURCE_RESULT_IDENTITY_NOT_VERIFIED");
                 if (!sourceRecordIds.add(result.sourceRecordId())) reject("SOURCE_RECORD_ID_DUPLICATE");
                 String payloadHash = sha256(result.rawRecordPayload());
                 var evidence = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
