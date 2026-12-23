@@ -33,6 +33,11 @@ class EuropeanOddsTimestampParserTest {
         assertEquals(Instant.parse("2026-01-04T16:58:00Z"), value.normalizedInstant());
         assertTrue(value.isUsableForChronologicalAnalysis());
     }
+    @Test void legacyNonAllowListedTimezoneCannotInvalidateExplicitOffset() {
+        var value = parser().parse("2026-01-04T16:58:00+01:00", "America/New_York");
+        assertEquals(Instant.parse("2026-01-04T15:58:00Z"), value.normalizedInstant());
+        assertTrue(value.isUsableForChronologicalAnalysis());
+    }
     @Test void legacyTimezoneStringCannotNormalizeNaiveHistoricalTime() {
         var value = parser().parse("2026-01-04T16:58:00", "UTC");
         assertNull(value.normalizedInstant());
