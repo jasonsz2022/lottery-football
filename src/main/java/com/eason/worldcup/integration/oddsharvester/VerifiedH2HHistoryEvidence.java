@@ -39,6 +39,23 @@ public final class VerifiedH2HHistoryEvidence {
      * expectedFixtureIds is the independently enumerated set for the pair and
      * window; observedFixtureIds is the set actually materialized and verified.
      */
+    /**
+     * Independently retained proof of how the complete source window was enumerated.
+     * The page-sequence digest binds ordered page/cursor evidence; it is not a
+     * publisher signature and must be authenticated by the trusted importer.
+     */
+    public record WindowEnumerationProvenance(
+            String sourceId,
+            String sourceVersion,
+            String enumeratorVersion,
+            String queryScope,
+            int pageCount,
+            int reportedTotalCount,
+            boolean terminalPageReached,
+            String pageSequenceSha256,
+            java.time.Instant enumerationStartedAt,
+            java.time.Instant enumerationCompletedAt) { }
+
     public record WindowManifest(
             String currentFixtureId,
             String competitionId,
@@ -51,10 +68,21 @@ public final class VerifiedH2HHistoryEvidence {
             String sourceSnapshotSha256,
             VerificationStatus status,
             String attestedBy,
-            java.time.Instant attestedAt) {
+            java.time.Instant attestedAt,
+            WindowEnumerationProvenance enumerationProvenance) {
         public WindowManifest {
             expectedFixtureIds = immutableCopyAllowingNulls(expectedFixtureIds);
             observedFixtureIds = immutableCopyAllowingNulls(observedFixtureIds);
+        }
+
+        /** Legacy manifests remain readable but are rejected by the trust validator. */
+        @Deprecated
+        public WindowManifest(String currentFixtureId, String competitionId, String homeTeamId, String awayTeamId,
+                LocalDate windowStartInclusive, LocalDate windowEndExclusive, List<String> expectedFixtureIds,
+                List<String> observedFixtureIds, String sourceSnapshotSha256, VerificationStatus status,
+                String attestedBy, java.time.Instant attestedAt) {
+            this(currentFixtureId, competitionId, homeTeamId, awayTeamId, windowStartInclusive, windowEndExclusive,
+                    expectedFixtureIds, observedFixtureIds, sourceSnapshotSha256, status, attestedBy, attestedAt, null);
         }
     }
 
@@ -124,6 +152,11 @@ public final class VerifiedH2HHistoryEvidence {
             return Validation.reject("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS");
         }
 
+        if (!validEnumerationProvenance(manifest.enumerationProvenance(), current.competitionId(),
+                current.homeTeamId(), current.awayTeamId(), from, to, expected.size())) {
+            return Validation.reject("H2H_WINDOW_ENUMERATION_PROVENANCE_INVALID");
+        }
+
         Map<String, HeadToHeadOpeningOddsAnalyzer.Fixture> supplied = new LinkedHashMap<>();
         for (HeadToHeadOpeningOddsAnalyzer.Fixture fixture : callerHistory) {
             if (fixture == null || blank(fixture.fixtureId())
@@ -176,6 +209,25 @@ public final class VerifiedH2HHistoryEvidence {
                     evidence.homeScore(), evidence.awayScore(), suppliedFixture.bookmakerOpenings()));
         }
         return Validation.accept(trusted);
+    }
+
+    private static boolean validEnumerationProvenance(
+            WindowEnumerationProvenance provenance, String competitionId, String homeTeamId, String awayTeamId,
+            LocalDate from, LocalDate to, int expectedCount) {
+        if (provenance == null || blank(provenance.sourceId()) || blank(provenance.sourceVersion())
+                || blank(provenance.enumeratorVersion()) || provenance.pageCount() < 1
+                || provenance.reportedTotalCount() != expectedCount || !provenance.terminalPageReached()
+                || !isSha256(provenance.pageSequenceSha256())
+                || provenance.enumerationStartedAt() == null || provenance.enumerationCompletedAt() == null
+                || provenance.enumerationCompletedAt().isBefore(provenance.enumerationStartedAt())) {
+            return false;
+        }
+        String expectedScope = "competition=" + competitionId + "\n"
+                + "home=" + homeTeamId + "\n"
+                + "away=" + awayTeamId + "\n"
+                + "fromInclusive=" + from + "\n"
+                + "toExclusive=" + to;
+        return expectedScope.equals(provenance.queryScope());
     }
 
     private static List<String> immutableCopyAllowingNulls(List<String> values) {

@@ -596,7 +596,16 @@ class OddsHarvesterAnalysisServiceTest {
                 current.date().minusMonths(24), current.date(),
                 List.of(prior.fixtureId()), List.of(prior.fixtureId()), hash,
                 VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
-                "test-window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+                "test-window-auditor", Instant.parse("2026-12-01T00:00:00Z"),
+                new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
+                        "trusted-test-feed", "test-source-v1", "test-enumerator-v1",
+                        "competition=" + current.competitionId() + "\n"
+                                + "home=" + current.homeTeamId() + "\n"
+                                + "away=" + current.awayTeamId() + "\nfromInclusive="
+                                + current.date().minusMonths(24) + "\ntoExclusive=" + current.date(),
+                        1, 1, true, hash,
+                        Instant.parse("2026-12-01T00:00:00Z"),
+                        Instant.parse("2026-12-01T00:01:00Z")));
         VerifiedH2HHistoryEvidence.EvidenceStore store = new VerifiedH2HHistoryEvidence.EvidenceStore() {
             @Override public java.util.Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
                     String fixtureId, String competitionId, String homeTeamId, String awayTeamId,
