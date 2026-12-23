@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,7 +48,7 @@ public final class TrustedH2HHistoryImporter {
             boolean terminal, int reportedTotalCount,
             List<SourceResult> results, String rawPayload) {
         public SourcePage {
-            results = results == null ? null : List.copyOf(results);
+            results = results == null ? null : Collections.unmodifiableList(new ArrayList<>(results));
         }
     }
 
@@ -70,10 +71,18 @@ public final class TrustedH2HHistoryImporter {
         public ImportRejectedException(String reason) { super(reason); }
     }
 
-    private final SourcePolicy policy;
+    @FunctionalInterface
+    public interface FixtureIdentityVerifier {
+        /** Must resolve source/provider IDs to the exact canonical competition and oriented teams. */
+        boolean verifies(SourceResult result, HeadToHeadOpeningOddsAnalyzer.Fixture current);
+    }
 
-    public TrustedH2HHistoryImporter(SourcePolicy policy) {
+    private final SourcePolicy policy;
+    private final FixtureIdentityVerifier identityVerifier;
+
+    public TrustedH2HHistoryImporter(SourcePolicy policy, FixtureIdentityVerifier identityVerifier) {
         this.policy = Objects.requireNonNull(policy, "policy");
+        this.identityVerifier = Objects.requireNonNull(identityVerifier, "identityVerifier");
     }
 
     public ImportResult importWindow(
@@ -129,10 +138,12 @@ public final class TrustedH2HHistoryImporter {
                         || result.homeScore() == null || result.awayScore() == null
                         || result.homeScore() < 0 || result.awayScore() < 0
                         || blank(result.rawRecordPayload())) reject("SOURCE_RESULT_MALFORMED");
+                if (!page.rawPayload().contains(result.rawRecordPayload())) reject("RESULT_PAYLOAD_NOT_IN_RETAINED_PAGE");
                 if (!current.competitionId().equals(result.competitionId())
                         || result.date().isBefore(from) || !result.date().isBefore(to)
                         || !samePair(current.homeTeamId(), current.awayTeamId(),
                                 result.homeTeamId(), result.awayTeamId())) reject("SOURCE_RESULT_OUTSIDE_QUERY_SCOPE");
+                if (!identityVerifier.verifies(result, current)) reject("SOURCE_RESULT_IDENTITY_NOT_VERIFIED");
                 if (!sourceRecordIds.add(result.sourceRecordId())) reject("SOURCE_RECORD_ID_DUPLICATE");
                 String payloadHash = sha256(result.rawRecordPayload());
                 var evidence = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
@@ -153,8 +164,11 @@ public final class TrustedH2HHistoryImporter {
         if (expectedTotal == null || expectedTotal != records.size()) reject("SOURCE_TOTAL_COUNT_MISMATCH");
         List<String> fixtureIds = List.copyOf(records.keySet());
         String pageSequenceHash = pageSequenceSha256(retained);
-        String snapshotHash = sha256(retained.stream().map(RetainedPageEvidence::rawPayload)
-                .reduce("", String::concat));
+        StringBuilder snapshotTranscript = new StringBuilder();
+        for (RetainedPageEvidence page : retained) {
+            snapshotTranscript.append(page.rawPayload().length()).append(':').append(page.rawPayload());
+        }
+        String snapshotHash = sha256(snapshotTranscript.toString());
         var provenance = new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
                 policy.sourceId(), policy.sourceVersion(), policy.enumeratorVersion(), scope,
                 retained.size(), expectedTotal, true, pageSequenceHash,
