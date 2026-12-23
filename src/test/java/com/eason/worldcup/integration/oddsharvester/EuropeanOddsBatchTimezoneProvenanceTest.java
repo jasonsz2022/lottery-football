@@ -65,4 +65,31 @@ class EuropeanOddsBatchTimezoneProvenanceTest {
                         "UTC", "run-1", "evidence/run.json", "not-a-digest", "reviewer",
                         Instant.parse("2026-12-23T00:00:00Z")));
     }
+    @Test void rejectsFixedOffsetAsHistoricTimezoneId() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.CLI_ARGUMENT,
+                        "+01:00", "run-fixed-offset", "evidence/run-fixed-offset.json", SHA,
+                        "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
+    }
+
+    @Test void rejectsGmtFixedOffsetAliasAsHistoricTimezoneId() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new EuropeanOddsBatchTimezoneProvenance(
+                        EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                        EuropeanOddsBatchTimezoneProvenance.TimezoneSource.CLI_ARGUMENT,
+                        "GMT+01:00", "run-gmt-offset", "evidence/run-gmt-offset.json", SHA,
+                        "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
+    }
+
+    @Test void acceptsUtcAndIanaRegionTimezoneIds() {
+        assertDoesNotThrow(() -> new EuropeanOddsBatchTimezoneProvenance(
+                EuropeanOddsBatchTimezoneProvenance.Command.HISTORIC,
+                EuropeanOddsBatchTimezoneProvenance.TimezoneSource.CLI_ARGUMENT,
+                "UTC", "run-utc", "evidence/run-utc.json", SHA,
+                "reviewer", Instant.parse("2026-12-23T00:00:00Z")));
+        assertDoesNotThrow(this::valid);
+    }
+
 }
