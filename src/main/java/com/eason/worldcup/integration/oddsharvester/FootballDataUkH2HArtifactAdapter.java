@@ -275,7 +275,7 @@ public final class FootballDataUkH2HArtifactAdapter {
             byte[] artifactBytes,
             TrustedH2HHistoryImporter.SourceResult result,
             com.fasterxml.jackson.databind.JsonNode node) {
-        if (node == null || !node.isObject()
+        if (result.date() == null || node == null || !node.isObject()
                 || !node.path("sourceId").asText().equals(SOURCE_ID)
                 || !node.path("seasonCode").asText().equals(descriptor.seasonCode())
                 || !node.path("divisionCode").asText().equals(descriptor.divisionCode())
@@ -309,8 +309,9 @@ public final class FootballDataUkH2HArtifactAdapter {
                 || !rawCsvRecord.equals(csvRow.raw())) {
             throw reject("PROJECTED_RESULT_RAW_ROW_DIGEST_INVALID");
         }
-        List<String> header = csvRecordAt(artifactBytes, 1) == null
-                ? List.of() : parseCsv(decodeUtf8(artifactBytes).replaceFirst("^\\uFEFF", "")).get(0).fields();
+        List<CsvRecord> artifactRows = parseCsv(decodeUtf8(artifactBytes).replaceFirst("^\\uFEFF", ""));
+        List<String> header = artifactRows.isEmpty() ? List.of() : artifactRows.get(0).fields();
+        if (!header.containsAll(REQUIRED_COLUMNS)) throw reject("CSV_REQUIRED_COLUMN_MISSING");
         if (!node.path("divisionCode").asText().equals(value(csvRow, header.indexOf("Div")))
                 || !node.path("date").asText().equals(parseDate(value(csvRow, header.indexOf("Date"))).toString())
                 || !node.path("homeTeam").asText().equals(value(csvRow, header.indexOf("HomeTeam")))
