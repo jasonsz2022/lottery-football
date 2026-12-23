@@ -24,8 +24,16 @@ payload containing:
 
 The verifier recomputes SHA-256 from the supplied bytes and rejects a mismatch.
 It then resolves the signer only from an injected trusted-signer registry, checks
-the signer's source authorization and validity interval, and verifies the
-signature. A public key embedded in or supplied alongside an attestation is
+the signer's source authorization and capture-time validity interval, and
+verifies the signature. Key resolution is based on the attestation's capture
+timestamp, not the later wall-clock verification time. A normally retired key
+therefore remains eligible only for attestations captured inside its original
+validity interval; it cannot validate captures at or after its validity end.
+A revoked key is never eligible, including for historical captures, and
+revocation fails closed. A replacement key may begin at the predecessor's
+revocation timestamp, without waiting for the compromised key's former
+validity end. Revocation timestamps outside the key's validity interval are
+rejected. A public key embedded in or supplied alongside an attestation is
 never trusted. Duplicate signer IDs, unknown signers, out-of-validity capture
 times, altered metadata, invalid signatures, non-official URLs and digest
 mismatches fail closed.
@@ -45,9 +53,13 @@ that the declared source version is an official publisher release.
 
 The signer registry is deliberately not populated by this PR. Its public keys,
 authorization, validity, rotation and revocation process must be provisioned
-through a separately reviewed trust-root change. A caller must not be allowed
-to nominate its own signer key as trusted. No private key is stored in the
-repository.
+through a separately reviewed trust-root change. Normal retirement preserves
+verification of already-captured evidence only until the retired key's
+exclusive validity end; revocation invalidates the key for all evidence.
+Rotation lineage is checked against the predecessor's validity end for normal
+retirement and against its explicit revocation timestamp for emergency
+revocation. A caller must not be allowed to nominate its own signer key as
+trusted. No private key is stored in the repository.
 
 ## Version pinning and archive evidence
 
