@@ -93,7 +93,6 @@ public final class EuropeanOddsBatchArchive {
         files.sort(Comparator.comparing(path -> path.getFileName().toString()));
 
         List<EuropeanOddsImportBatch> batches = new ArrayList<>();
-        Set<String> batchIds = new HashSet<>();
         for (Path path : files) {
             String filename = path.getFileName().toString();
             String filenameBatchId = filename.substring(0, filename.length() - ".json".length());
@@ -102,10 +101,18 @@ public final class EuropeanOddsBatchArchive {
             } catch (IllegalArgumentException invalidFilename) {
                 throw new IOException("Archive contains an invalid batch filename: " + filename, invalidFilename);
             }
-            if (!batchIds.add(filenameBatchId)) {
-                throw new IOException("Archive contains a duplicate batch filename identity: " + filenameBatchId);
+            EuropeanOddsImportBatch batch = mapper.readValue(path.toFile(), EuropeanOddsImportBatch.class);
+            if (batch == null) {
+                throw new IOException("Archive entry contains a null batch: " + filename);
             }
-            batches.add(readAndVerify(path, filenameBatchId));
+            if (!batchIds.add(batch.batchId())) {
+                throw new IOException("Archive contains duplicate internal batchId: " + batch.batchId());
+            }
+            if (!filenameBatchId.equals(batch.batchId())) {
+                throw new IOException("Archive filename/batchId mismatch for " + filename
+                        + ": expected " + filenameBatchId + " but found " + batch.batchId());
+            }
+            batches.add(batch);
         }
         return List.copyOf(batches);
     }
