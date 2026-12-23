@@ -57,13 +57,50 @@ public final class TrustedH2HHistoryImporter {
             int pageNumber, String requestCursor, String nextCursor,
             boolean terminal, int reportedTotalCount, String rawPayload, String rawPayloadSha256) { }
 
-    public record ImportResult(
-            VerifiedH2HHistoryEvidence.WindowManifest manifest,
-            Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults,
-            List<RetainedPageEvidence> retainedPages) {
-        public ImportResult {
-            fixtureResults = Map.copyOf(fixtureResults);
-            retainedPages = List.copyOf(retainedPages);
+    /**
+     * Immutable, importer-created evidence store. Its constructor is private so
+     * callers cannot manufacture a trusted store from request-supplied records.
+     * The importer exposes only fully validated results through this type.
+     */
+    public static final class ImportResult implements VerifiedH2HHistoryEvidence.EvidenceStore {
+        private final VerifiedH2HHistoryEvidence.WindowManifest manifest;
+        private final Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults;
+        private final List<RetainedPageEvidence> retainedPages;
+
+        private ImportResult(
+                VerifiedH2HHistoryEvidence.WindowManifest manifest,
+                Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults,
+                List<RetainedPageEvidence> retainedPages) {
+            this.manifest = Objects.requireNonNull(manifest, "manifest");
+            this.fixtureResults = Map.copyOf(fixtureResults);
+            this.retainedPages = List.copyOf(retainedPages);
+        }
+
+        public VerifiedH2HHistoryEvidence.WindowManifest manifest() { return manifest; }
+        public Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults() {
+            return fixtureResults;
+        }
+        public List<RetainedPageEvidence> retainedPages() { return retainedPages; }
+
+        @Override
+        public java.util.Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
+                String currentFixtureId, String competitionId, String homeTeamId, String awayTeamId,
+                LocalDate windowStartInclusive, LocalDate windowEndExclusive) {
+            if (manifest.currentFixtureId().equals(currentFixtureId)
+                    && manifest.competitionId().equals(competitionId)
+                    && manifest.homeTeamId().equals(homeTeamId)
+                    && manifest.awayTeamId().equals(awayTeamId)
+                    && manifest.windowStartInclusive().equals(windowStartInclusive)
+                    && manifest.windowEndExclusive().equals(windowEndExclusive)) {
+                return java.util.Optional.of(manifest);
+            }
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<VerifiedH2HHistoryEvidence.FixtureResultEvidence> findFixtureResult(
+                String fixtureId) {
+            return java.util.Optional.ofNullable(fixtureResults.get(fixtureId));
         }
     }
 
