@@ -2,6 +2,7 @@ package com.eason.worldcup.integration.oddsharvester;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -53,8 +54,8 @@ public final class VerifiedH2HHistoryEvidence {
             String attestedBy,
             java.time.Instant attestedAt) {
         public WindowManifest {
-            expectedFixtureIds = expectedFixtureIds == null ? List.of() : List.copyOf(expectedFixtureIds);
-            observedFixtureIds = observedFixtureIds == null ? List.of() : List.copyOf(observedFixtureIds);
+            expectedFixtureIds = immutableCopyAllowingNulls(expectedFixtureIds);
+            observedFixtureIds = immutableCopyAllowingNulls(observedFixtureIds);
         }
     }
 
@@ -94,8 +95,14 @@ public final class VerifiedH2HHistoryEvidence {
 
         LocalDate from = current.date().minusMonths(24);
         LocalDate to = current.date();
-        Optional<WindowManifest> manifestResult = store.findWindowManifest(
-                current.fixtureId(), current.competitionId(), current.homeTeamId(), current.awayTeamId(), from, to);
+        Optional<WindowManifest> manifestResult;
+        try {
+            manifestResult = store.findWindowManifest(
+                    current.fixtureId(), current.competitionId(), current.homeTeamId(), current.awayTeamId(), from, to);
+        } catch (RuntimeException storeFailure) {
+            return Validation.reject("H2H_EVIDENCE_STORE_UNAVAILABLE");
+        }
+        if (manifestResult == null) return Validation.reject("H2H_EVIDENCE_STORE_UNAVAILABLE");
         if (manifestResult.isEmpty()) return Validation.reject("H2H_WINDOW_MANIFEST_MISSING");
         WindowManifest manifest = manifestResult.get();
         if (manifest.status() != VerificationStatus.VERIFIED
@@ -114,7 +121,7 @@ public final class VerifiedH2HHistoryEvidence {
 
         Set<String> expected = uniqueIds(manifest.expectedFixtureIds());
         Set<String> observed = uniqueIds(manifest.observedFixtureIds());
-        if (expected == null || observed == null || expected.isEmpty() || !expected.equals(observed)) {
+        if (expected == null || observed == null || !expected.equals(observed)) {
             return Validation.reject("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS");
         }
 
@@ -131,7 +138,13 @@ public final class VerifiedH2HHistoryEvidence {
 
         List<HeadToHeadOpeningOddsAnalyzer.Fixture> trusted = new ArrayList<>();
         for (String fixtureId : expected) {
-            Optional<FixtureResultEvidence> evidenceResult = store.findFixtureResult(fixtureId);
+            Optional<FixtureResultEvidence> evidenceResult;
+            try {
+                evidenceResult = store.findFixtureResult(fixtureId);
+            } catch (RuntimeException storeFailure) {
+                return Validation.reject("H2H_EVIDENCE_STORE_UNAVAILABLE");
+            }
+            if (evidenceResult == null) return Validation.reject("H2H_EVIDENCE_STORE_UNAVAILABLE");
             if (evidenceResult.isEmpty()) return Validation.reject("H2H_RESULT_EVIDENCE_MISSING");
             FixtureResultEvidence evidence = evidenceResult.get();
             if (evidence.status() != VerificationStatus.VERIFIED
@@ -166,8 +179,12 @@ public final class VerifiedH2HHistoryEvidence {
         return Validation.accept(trusted);
     }
 
+    private static List<String> immutableCopyAllowingNulls(List<String> values) {
+        return values == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(values));
+    }
+
     private static Set<String> uniqueIds(List<String> ids) {
-        if (ids == null || ids.isEmpty()) return null;
+        if (ids == null) return null;
         Set<String> result = new LinkedHashSet<>();
         for (String id : ids) if (blank(id) || !result.add(id)) return null;
         return result;
