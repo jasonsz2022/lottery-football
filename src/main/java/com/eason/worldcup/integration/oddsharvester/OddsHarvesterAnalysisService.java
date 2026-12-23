@@ -9,6 +9,7 @@ import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsQuot
 import com.eason.worldcup.integration.oddsharvester.persistence.EuropeanOddsMatchAssociationProjection;
 import com.eason.worldcup.model.MatchSchedule;
 import com.eason.worldcup.service.DataRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -36,13 +37,38 @@ public class OddsHarvesterAnalysisService {
     private final DataRepository dataRepository;
     private final OddsMovementAnalyzer movementAnalyzer = new OddsMovementAnalyzer();
     private final HeadToHeadOpeningOddsAnalyzer headToHeadAnalyzer = new HeadToHeadOpeningOddsAnalyzer();
+    private final VerifiedH2HIdentityRegistry identityRegistry;
+    private final VerifiedH2HHistoryEvidence historyEvidence;
 
+    /** Compatibility constructor: both H2H trust boundaries fail closed by default. */
     public OddsHarvesterAnalysisService(
             EuropeanOddsQuoteQueryService queryService,
             DataRepository dataRepository) {
+        this(queryService, dataRepository,
+                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()),
+                new FailClosedH2HHistoryEvidenceStore());
+    }
+
+    /** Compatibility constructor for isolated evidence-store tests; identity remains fail-closed. */
+    public OddsHarvesterAnalysisService(
+            EuropeanOddsQuoteQueryService queryService,
+            DataRepository dataRepository,
+            VerifiedH2HHistoryEvidence.EvidenceStore evidenceStore) {
+        this(queryService, dataRepository,
+                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()), evidenceStore);
+    }
+
+    @Autowired
+    public OddsHarvesterAnalysisService(
+            EuropeanOddsQuoteQueryService queryService,
+            DataRepository dataRepository,
+            VerifiedH2HIdentityRegistry identityRegistry,
+            VerifiedH2HHistoryEvidence.EvidenceStore evidenceStore) {
         this.queryService = queryService;
         this.movementInputAssembler = new EuropeanOddsMovementInputAssembler(queryService);
         this.dataRepository = dataRepository;
+        this.identityRegistry = java.util.Objects.requireNonNull(identityRegistry, "identityRegistry");
+        this.historyEvidence = new VerifiedH2HHistoryEvidence(evidenceStore);
     }
 
     /**
@@ -63,20 +89,37 @@ public class OddsHarvesterAnalysisService {
     }
 
     /**
-     * Fixture IDs in this request are explicit OddsHarvester source event IDs.
-     * Team/competition identities and verified historical results remain caller supplied;
-     * opening prices are rebuilt only from the matching archived full-time 1X2 quotes.
+     * Historical results and the complete rolling 24-month fixture set are
+     * verified against a server-owned evidence store before archive quote hydration.
+     * Caller-supplied scores are discarded by the verifier.
      */
     public HeadToHeadOpeningOddsAnalyzer.Evaluation analyzeHeadToHead(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
             List<HeadToHeadOpeningOddsAnalyzer.Fixture> verifiedHistory) throws IOException {
-        if (current == null || verifiedHistory == null) {
-            return headToHeadAnalyzer.analyze(current, verifiedHistory);
+        VerifiedH2HIdentityRegistry.Validation identity;
+        try {
+            identity = identityRegistry.validate(current, verifiedHistory);
+        } catch (RuntimeException registryFailure) {
+            return new HeadToHeadOpeningOddsAnalyzer.Evaluation(
+                    HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                    null, null, null, null, List.of(), Map.of(), "H2H_IDENTITY_REGISTRY_UNAVAILABLE");
+        }
+        if (!identity.verified()) {
+            return new HeadToHeadOpeningOddsAnalyzer.Evaluation(
+                    HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                    null, null, null, null, List.of(), Map.of(), identity.reason());
+        }
+
+        VerifiedH2HHistoryEvidence.Validation validation = historyEvidence.validate(current, verifiedHistory);
+        if (!validation.valid()) {
+            return new HeadToHeadOpeningOddsAnalyzer.Evaluation(
+                    HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                    null, null, null, null, List.of(), Map.of(), validation.reason());
         }
         HeadToHeadOpeningOddsAnalyzer.Fixture hydratedCurrent = withArchivedOpenings(current);
         List<HeadToHeadOpeningOddsAnalyzer.Fixture> hydratedHistory = new ArrayList<>();
-        for (HeadToHeadOpeningOddsAnalyzer.Fixture fixture : verifiedHistory) {
-            hydratedHistory.add(fixture == null ? null : withArchivedOpenings(fixture));
+        for (HeadToHeadOpeningOddsAnalyzer.Fixture fixture : validation.history()) {
+            hydratedHistory.add(withArchivedOpenings(fixture));
         }
         return headToHeadAnalyzer.analyze(hydratedCurrent, hydratedHistory);
     }
