@@ -163,11 +163,11 @@ public final class FootballDataUkH2HArtifactAdapter {
             String semanticKey = matchDate + "|" + normalize(homeName) + "|" + normalize(awayName);
             if (!semanticKeys.add(semanticKey)) throw reject("CSV_DUPLICATE_MATCH_ROW");
 
-            int physicalRow = i + 1;
+            int recordNumber = i + 1;
             String sourceFixtureId = SOURCE_ID + ":" + descriptor.seasonCode() + ":"
-                    + descriptor.divisionCode() + ":row:" + physicalRow;
-            String sourceRecordId = SOURCE_ID + ":sha256:" + actualHash + ":row:" + physicalRow;
-            matches.add(new SourceMatch(sourceFixtureId, sourceRecordId, physicalRow,
+                    + descriptor.divisionCode() + ":row:" + recordNumber;
+            String sourceRecordId = SOURCE_ID + ":sha256:" + actualHash + ":row:" + recordNumber;
+            matches.add(new SourceMatch(sourceFixtureId, sourceRecordId, recordNumber,
                     descriptor.seasonCode(), rowDivision, matchDate, homeName, awayName, hg, ag, row.raw(),
                     sha256(row.raw().getBytes(StandardCharsets.UTF_8)), actualHash));
         }
@@ -193,7 +193,7 @@ public final class FootballDataUkH2HArtifactAdapter {
             for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
                 if (result == null || blank(result.rawRecordPayload())) throw reject("PROJECTED_RESULT_PAYLOAD_MISSING");
                 var node = JSON.readTree(result.rawRecordPayload());
-                validateProjectedResult(descriptor, result, node);
+                validateProjectedResult(descriptor, artifactBytes, result, node);
                 nodes.add(node);
             }
             var page = JSON.createObjectNode();
@@ -272,6 +272,7 @@ public final class FootballDataUkH2HArtifactAdapter {
 
     private static void validateProjectedResult(
             ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
             TrustedH2HHistoryImporter.SourceResult result,
             com.fasterxml.jackson.databind.JsonNode node) {
         if (node == null || !node.isObject()
@@ -302,10 +303,19 @@ public final class FootballDataUkH2HArtifactAdapter {
         }
         String rawCsvRecord = node.path("rawCsvRecord").asText(null);
         String rawRecordSha256 = node.path("rawRecordSha256").asText(null);
-        if (rawCsvRecord == null || !isSha256(rawRecordSha256)
-                || !sha256(rawCsvRecord.getBytes(StandardCharsets.UTF_8)).equalsIgnoreCase(rawRecordSha256)) {
+        if (result.date() == null || rawCsvRecord == null || !isSha256(rawRecordSha256)
+                || !sha256(rawCsvRecord.getBytes(StandardCharsets.UTF_8)).equalsIgnoreCase(rawRecordSha256)
+                || !rawCsvRecord.equals(rawCsvRecordAt(artifactBytes, rowNumber))) {
             throw reject("PROJECTED_RESULT_RAW_ROW_DIGEST_INVALID");
         }
+    }
+
+    private static String rawCsvRecordAt(byte[] artifactBytes, int rowNumber) {
+        String csv = decodeUtf8(artifactBytes);
+        if (csv.startsWith("\uFEFF")) csv = csv.substring(1);
+        List<CsvRecord> rows = parseCsv(csv);
+        if (rowNumber < 2 || rowNumber > rows.size()) return null;
+        return rows.get(rowNumber - 1).raw();
     }
 
     private static List<CsvRecord> parseCsv(String input) {
