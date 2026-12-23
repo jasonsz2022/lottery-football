@@ -50,6 +50,19 @@ class TrustedH2HHistoryImporterTest {
     }
 
     @Test
+    void pageSequenceDigestSeparatesCursorFieldsContainingDelimiters() {
+        String pageHash = "a".repeat(64);
+        var first = new TrustedH2HHistoryImporter.RetainedPageEvidence(
+                1, "a\\nb", "c", true, 0, "raw", pageHash);
+        var second = new TrustedH2HHistoryImporter.RetainedPageEvidence(
+                1, "a", "b\\nc", true, 0, "raw", pageHash);
+
+        assertNotEquals(
+                TrustedH2HHistoryImporter.pageSequenceSha256(List.of(first)),
+                TrustedH2HHistoryImporter.pageSequenceSha256(List.of(second)));
+    }
+
+    @Test
     void completeEnumerationProducesRetainedTranscriptAndVerifiedEvidence() {
         var imported = importer.importWindow(current, validPages(), START, END);
         assertEquals(List.of("h1", "h2"), imported.manifest().expectedFixtureIds());
