@@ -165,6 +165,13 @@ class TrustedH2HHistoryImporterTest {
         var error = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> rejecting.importWindow(current, validPages(), START, END));
         assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", error.getMessage());
+
+        var wrongSourceFixture = new TrustedH2HHistoryImporter.SourceResult(
+                "provider-for-a-different-fixture", "h1", "r1", "league",
+                D.minusMonths(4), "team-a", "team-b", 2, 1,
+                "{\\"fixtureId\\":\\"h1\\",\\"score\\":[2,1]}");
+        assertReason("SOURCE_RESULT_IDENTITY_NOT_VERIFIED",
+                List.of(page(1, null, null, true, 1, List.of(wrongSourceFixture))));
     }
 
     @Test
