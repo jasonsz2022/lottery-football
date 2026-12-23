@@ -18,7 +18,11 @@ public final class EuropeanOddsTimestampParser {
         if (trustedZones == null || trustedZones.isEmpty())
             throw new IllegalArgumentException("trusted timezone allow-list is required");
         this.trustedZones = Set.copyOf(trustedZones);
-        this.trustedZones.forEach(ZoneId::of);
+        this.trustedZones.forEach(zone -> {
+            if (!"UTC".equals(zone) && !ZoneId.getAvailableZoneIds().contains(zone))
+                throw new IllegalArgumentException("trusted timezone must be an IANA timezone ID or UTC: " + zone);
+            ZoneId.of(zone);
+        });
     }
 
     /**
