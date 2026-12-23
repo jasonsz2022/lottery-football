@@ -98,8 +98,9 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         long readNanos = System.nanoTime() - readStart;
 
         EuropeanOddsQuoteQueryService queryService = new EuropeanOddsQuoteQueryService(archive, mapper);
+        List<MatchSchedule> schedules = schedules();
         long matchQueryNanos = timed(() ->
-                queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY-0")));
+                queryService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-CAPACITY-0"), schedules));
         long bookmakerQueryNanos = timed(() -> queryService.query(new EuropeanOddsQuoteQuery(
                 null, null, "bookmaker:capacity-0", null, null, null, null, null, null)));
         long timeRangeQueryNanos = timed(() ->
@@ -237,7 +238,6 @@ public final class EuropeanOddsArchiveCapacityBenchmark {
         System.out.printf("sqliteBuildMs=%.3f sqliteIndexBytes=%d fullShaAuditMedianMs=%.3f%n",
                 millis(sqliteBuildNanos), sqliteIndexBytes, millis(fullShaAuditNanos));
 
-        List<MatchSchedule> schedules = schedules();
         EuropeanOddsQuoteQuery sourceAssociationQuery =
                 EuropeanOddsQuoteQuery.forSourceMatch("SRC-CAPACITY-0");
         List<EuropeanOddsMatchAssociationProjection.AssociatedObservation> sourceAssociationResults =

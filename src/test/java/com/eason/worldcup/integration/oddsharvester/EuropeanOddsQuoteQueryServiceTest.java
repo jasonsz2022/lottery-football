@@ -51,7 +51,7 @@ class EuropeanOddsQuoteQueryServiceTest {
                 EuropeanOddsQuoteType.OPENING, "2026-01-01T10:00:00Z", captured))));
 
         var restartedService = new EuropeanOddsQuoteQueryService(archive());
-        var result = restartedService.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-1"));
+        var result = restartedService.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"));
 
         assertEquals(1, result.size());
         assertEquals("batch-001", result.get(0).batchId());
@@ -75,7 +75,7 @@ class EuropeanOddsQuoteQueryServiceTest {
         archive().append(batch("batch-002", captured, quotes));
         var service = new EuropeanOddsQuoteQueryService(archive());
 
-        var result = service.query(new EuropeanOddsQuoteQuery("APP-1", "SRC-1",
+        var result = service.query(new EuropeanOddsQuoteQuery(null, "SRC-1",
                 "bookmaker:betclic", OddsMarketType.ONE_X_TWO, OddsPeriod.FULL_TIME,
                 "1", EuropeanOddsQuoteType.OPENING, null, null));
 
@@ -95,8 +95,8 @@ class EuropeanOddsQuoteQueryServiceTest {
         archive().append(batch("batch-003", captured, List.of(unresolved)));
         var service = new EuropeanOddsQuoteQueryService(archive());
 
-        assertEquals(1, service.query(EuropeanOddsQuoteQuery.forApplicationMatch("APP-1")).size());
-        assertTrue(service.query(new EuropeanOddsQuoteQuery("APP-1", null, null, null, null,
+        assertEquals(1, service.query(EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")).size());
+        assertTrue(service.query(new EuropeanOddsQuoteQuery(null, "SRC-1", null, null, null,
                 null, null, Instant.parse("2026-01-01T09:00:00Z"),
                 Instant.parse("2026-01-01T12:00:00Z"))).isEmpty());
     }
@@ -115,7 +115,7 @@ class EuropeanOddsQuoteQueryServiceTest {
         var service = new EuropeanOddsQuoteQueryService(archive());
 
         assertEquals(List.of("q-early", "q-late"), service.query(
-                EuropeanOddsQuoteQuery.forApplicationMatch("APP-1"))
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1"))
                 .stream().map(o -> o.quote().quoteId()).toList());
     }
 
@@ -129,7 +129,14 @@ class EuropeanOddsQuoteQueryServiceTest {
 
         var service = new EuropeanOddsQuoteQueryService(archive());
         assertThrows(Exception.class, () -> service.query(
-                EuropeanOddsQuoteQuery.forApplicationMatch("APP-1")));
+                EuropeanOddsQuoteQuery.forSourceMatch("SRC-1")));
+    }
+
+    @Test
+    void rejectsApplicationMatchFilteringWithoutScheduleEvidence() {
+        var service = new EuropeanOddsQuoteQueryService(archive());
+        assertThrows(IllegalArgumentException.class, () -> service.query(
+                EuropeanOddsQuoteQuery.forApplicationMatch("APP-UNVERIFIED")));
     }
 
     @Test
