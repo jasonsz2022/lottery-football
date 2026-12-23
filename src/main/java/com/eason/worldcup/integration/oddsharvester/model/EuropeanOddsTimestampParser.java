@@ -34,7 +34,8 @@ public final class EuropeanOddsTimestampParser {
     public EuropeanOddsSourceTimestamp parse(String rawValue, String declaredZone) {
         if (rawValue == null || rawValue.isBlank())
             throw new IllegalArgumentException("raw timestamp is required");
-        EuropeanOddsSourceTimestamp offsetValue = parseExplicitOffset(rawValue, declaredZone);
+        EuropeanOddsSourceTimestamp offsetValue = parseExplicitOffset(
+                rawValue, declaredZone != null && trustedZones.contains(declaredZone) ? declaredZone : null);
         return offsetValue != null ? offsetValue
                 : EuropeanOddsSourceTimestamp.unresolved(rawValue, declaredZone);
     }
