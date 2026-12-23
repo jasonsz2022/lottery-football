@@ -23,9 +23,9 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
 
         assertEquals(FootballDataUkH2HTrustedSignerRegistry.CURRENT_SCHEMA_VERSION, registry.schemaVersion());
         assertTrue(registry.keys().isEmpty());
-        assertTrue(registry.activeTrustedSigners(MID, SOURCE).isEmpty());
+        assertTrue(registry.trustedSignersForAttestation(MID, SOURCE).isEmpty());
         assertThrows(IllegalArgumentException.class,
-                () -> new FootballDataUkH2HSourceEvidenceVerifier(registry.activeTrustedSigners(MID, SOURCE)));
+                () -> new FootballDataUkH2HSourceEvidenceVerifier(registry.trustedSignersForAttestation(MID, SOURCE)));
     }
 
     @Test
@@ -79,7 +79,7 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED, MID, null);
         var registry = new FootballDataUkH2HTrustedSignerRegistry.Registry(1, List.of(expired, revoked));
 
-        assertTrue(registry.activeTrustedSigners(MID, SOURCE).isEmpty());
+        assertTrue(registry.trustedSignersForAttestation(MID, SOURCE).isEmpty());
     }
 
     @Test
@@ -91,7 +91,7 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
         var successor = entry("reviewer", "new-key", successorPair, MID, END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "old-key");
         var registry = new FootballDataUkH2HTrustedSignerRegistry.Registry(1, List.of(predecessor, successor));
-        assertEquals(1, registry.activeTrustedSigners(MID, SOURCE).size());
+        assertEquals(1, registry.trustedSignersForAttestation(MID, SOURCE).size());
 
         assertEquals("REGISTRY_REVOKED_KEY_TIMESTAMP_REQUIRED",
                 assertThrows(IllegalArgumentException.class,
@@ -110,6 +110,75 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
         assertEquals("REGISTRY_KEY_ROTATION_PREDECESSOR_MISSING",
                 assertThrows(IllegalArgumentException.class,
                         () -> new FootballDataUkH2HTrustedSignerRegistry.Registry(1, List.of(orphanSuccessor))).getMessage());
+    }
+
+    @Test
+    void retiredKeyVerifiesHistoricalCaptureButNotCaptureAtOrAfterRetirement() throws Exception {
+        KeyPair oldPair = keyPair();
+        var retired = entry("reviewer", "old-key", oldPair, START, MID,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.RETIRED, null, null);
+        var successor = entry("reviewer", "new-key", keyPair(), MID, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "old-key");
+        var registry = new FootballDataUkH2HTrustedSignerRegistry.Registry(1, List.of(retired, successor));
+
+        Instant historicalCapture = MID.minusSeconds(1);
+        var historicalSigners = registry.trustedSignersForAttestation(historicalCapture, SOURCE);
+        assertEquals(1, historicalSigners.size());
+        assertEquals(Base64.getEncoder().encodeToString(oldPair.getPublic().getEncoded()),
+                historicalSigners.get(0).publicKeyX509Base64());
+
+        byte[] bytes = "historical-season-csv".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var unsigned = new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
+                SOURCE, "https://www.football-data.co.uk/mmz4281/2526/E0.csv",
+                "2526", "E0", "reviewed-v1", historicalCapture,
+                FootballDataUkH2HSourceEvidenceVerifier.sha256(bytes), "archive:old",
+                "reviewer", Base64.getEncoder().encodeToString(new byte[]{1}));
+        var signer = java.security.Signature.getInstance("Ed25519");
+        signer.initSign(oldPair.getPrivate());
+        signer.update(FootballDataUkH2HSourceEvidenceVerifier.signingPayload(unsigned));
+        var signed = new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
+                unsigned.sourceId(), unsigned.sourceUrl(), unsigned.seasonCode(), unsigned.divisionCode(),
+                unsigned.sourceVersion(), unsigned.capturedAt(), unsigned.artifactSha256(),
+                unsigned.archiveReference(), unsigned.signerId(),
+                Base64.getEncoder().encodeToString(signer.sign()));
+        var verified = new FootballDataUkH2HSourceEvidenceVerifier(historicalSigners).verify(signed, bytes);
+        assertEquals(historicalCapture, verified.capturedAt());
+
+        assertTrue(registry.trustedSignersForAttestation(MID, SOURCE).stream()
+                .allMatch(candidate -> !candidate.publicKeyX509Base64()
+                        .equals(Base64.getEncoder().encodeToString(oldPair.getPublic().getEncoded()))));
+    }
+
+    @Test
+    void revokedKeyIsNeverProjectedAndSuccessorCanStartAtRevocationBoundary() throws Exception {
+        KeyPair revokedPair = keyPair();
+        var revoked = entry("reviewer", "compromised-key", revokedPair, START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED, MID, null);
+        var successor = entry("reviewer", "replacement-key", keyPair(), MID, END.plusSeconds(1000),
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "compromised-key");
+        var registry = new FootballDataUkH2HTrustedSignerRegistry.Registry(1, List.of(revoked, successor));
+
+        assertEquals(1, registry.trustedSignersForAttestation(MID, SOURCE).size());
+        assertFalse(registry.trustedSignersForAttestation(MID.minusSeconds(1), SOURCE).stream()
+                .anyMatch(candidate -> candidate.publicKeyX509Base64()
+                        .equals(Base64.getEncoder().encodeToString(revokedPair.getPublic().getEncoded()))));
+
+        var earlySuccessor = entry("reviewer", "early-replacement-key", keyPair(),
+                MID.minusSeconds(1), END.plusSeconds(2000),
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "compromised-key");
+        assertEquals("REGISTRY_KEY_ROTATION_LINK_INVALID",
+                assertThrows(IllegalArgumentException.class,
+                        () -> new FootballDataUkH2HTrustedSignerRegistry.Registry(
+                                1, List.of(revoked, earlySuccessor))).getMessage());
+    }
+
+    @Test
+    void rejectsRevocationTimestampOutsideTheKeyValidityInterval() throws Exception {
+        assertEquals("REGISTRY_REVOCATION_TIMESTAMP_OUTSIDE_VALIDITY",
+                assertThrows(IllegalArgumentException.class,
+                        () -> entry("reviewer", "bad-revocation", keyPair(), START, MID,
+                                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED,
+                                MID, null)).getMessage());
     }
 
     private static FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry(
