@@ -192,7 +192,9 @@ public final class FootballDataUkH2HArtifactAdapter {
         try {
             for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
                 if (result == null || blank(result.rawRecordPayload())) throw reject("PROJECTED_RESULT_PAYLOAD_MISSING");
-                nodes.add(JSON.readTree(result.rawRecordPayload()));
+                var node = JSON.readTree(result.rawRecordPayload());
+                validateProjectedResult(descriptor, result, node);
+                nodes.add(node);
             }
             var page = JSON.createObjectNode();
             page.put("sourceId", SOURCE_ID);
@@ -242,6 +244,7 @@ public final class FootballDataUkH2HArtifactAdapter {
                     java.util.Map.entry("sourceId", SOURCE_ID),
                     java.util.Map.entry("sourceFixtureId", source.sourceFixtureId()),
                     java.util.Map.entry("sourceRecordId", source.sourceRecordId()),
+                    java.util.Map.entry("rowNumber", source.rowNumber()),
                     java.util.Map.entry("seasonCode", source.seasonCode()),
                     java.util.Map.entry("divisionCode", source.divisionCode()),
                     java.util.Map.entry("date", source.date().toString()),
@@ -265,6 +268,44 @@ public final class FootballDataUkH2HArtifactAdapter {
                 source.sourceFixtureId(), binding.canonicalFixtureId(), source.sourceRecordId(),
                 binding.canonicalCompetitionId(), source.date(), binding.canonicalHomeTeamId(),
                 binding.canonicalAwayTeamId(), source.homeScore(), source.awayScore(), rawRecord);
+    }
+
+    private static void validateProjectedResult(
+            ArtifactDescriptor descriptor,
+            TrustedH2HHistoryImporter.SourceResult result,
+            com.fasterxml.jackson.databind.JsonNode node) {
+        if (node == null || !node.isObject()
+                || !node.path("sourceId").asText().equals(SOURCE_ID)
+                || !node.path("seasonCode").asText().equals(descriptor.seasonCode())
+                || !node.path("divisionCode").asText().equals(descriptor.divisionCode())
+                || !node.path("artifactSha256").asText().equalsIgnoreCase(descriptor.expectedSha256())
+                || !node.path("sourceFixtureId").asText().equals(result.sourceFixtureId())
+                || !node.path("sourceRecordId").asText().equals(result.sourceRecordId())
+                || !node.path("canonicalFixtureId").asText().equals(result.fixtureId())
+                || !node.path("canonicalCompetitionId").asText().equals(result.competitionId())
+                || !node.path("canonicalHomeTeamId").asText().equals(result.homeTeamId())
+                || !node.path("canonicalAwayTeamId").asText().equals(result.awayTeamId())
+                || !node.path("date").asText().equals(result.date().toString())
+                || !node.path("FTHG").canConvertToInt()
+                || !node.path("FTAG").canConvertToInt()
+                || node.path("FTHG").asInt() != result.homeScore()
+                || node.path("FTAG").asInt() != result.awayScore()) {
+            throw reject("PROJECTED_RESULT_NOT_FROM_ARTIFACT");
+        }
+        int rowNumber = node.path("rowNumber").asInt(-1);
+        if (rowNumber < 2
+                || !result.sourceFixtureId().equals(SOURCE_ID + ":" + descriptor.seasonCode()
+                        + ":" + descriptor.divisionCode() + ":row:" + rowNumber)
+                || !result.sourceRecordId().equals(SOURCE_ID + ":sha256:"
+                        + descriptor.expectedSha256().toLowerCase(Locale.ROOT) + ":row:" + rowNumber)) {
+            throw reject("PROJECTED_RESULT_ROW_LOCATOR_INVALID");
+        }
+        String rawCsvRecord = node.path("rawCsvRecord").asText(null);
+        String rawRecordSha256 = node.path("rawRecordSha256").asText(null);
+        if (rawCsvRecord == null || !isSha256(rawRecordSha256)
+                || !sha256(rawCsvRecord.getBytes(StandardCharsets.UTF_8)).equalsIgnoreCase(rawRecordSha256)) {
+            throw reject("PROJECTED_RESULT_RAW_ROW_DIGEST_INVALID");
+        }
     }
 
     private static List<CsvRecord> parseCsv(String input) {
