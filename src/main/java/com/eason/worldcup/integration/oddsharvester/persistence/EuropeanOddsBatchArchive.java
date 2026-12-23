@@ -69,13 +69,10 @@ public final class EuropeanOddsBatchArchive {
     }
 
     public Optional<EuropeanOddsImportBatch> read(String batchId) throws IOException {
-        requireReadableArchiveDirectory();
-        Path path = resolveBatchPath(batchId);
-        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Archive batch path is not a regular, non-symlink file: " + path.getFileName());
-        }
-        return Optional.of(readAndVerify(path, batchId));
+        resolveBatchPath(batchId);
+        return readAll().stream()
+                .filter(batch -> batch.batchId().equals(batchId))
+                .findFirst();
     }
 
     public List<EuropeanOddsImportBatch> readAll() throws IOException {
@@ -126,16 +123,6 @@ public final class EuropeanOddsBatchArchive {
         if (!Files.isDirectory(archiveDirectory, LinkOption.NOFOLLOW_LINKS)) {
             throw new java.nio.file.NotDirectoryException(archiveDirectory.toString());
         }
-    }
-
-    private EuropeanOddsImportBatch readAndVerify(Path path, String expectedBatchId) throws IOException {
-        EuropeanOddsImportBatch batch = mapper.readValue(path.toFile(), EuropeanOddsImportBatch.class);
-        if (batch == null || !expectedBatchId.equals(batch.batchId())) {
-            throw new IOException("Archive filename/batchId mismatch for " + path.getFileName()
-                    + ": expected " + expectedBatchId + " but found "
-                    + (batch == null ? "null batch" : batch.batchId()));
-        }
-        return batch;
     }
 
     private Path resolveBatchPath(String batchId) {
