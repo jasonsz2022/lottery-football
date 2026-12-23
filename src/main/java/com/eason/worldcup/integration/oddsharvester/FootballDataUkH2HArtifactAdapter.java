@@ -1,0 +1,336 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Offline parser and field-projection boundary for football-data.co.uk season CSV artifacts.
+ *
+ * <p>This adapter never downloads data or authenticates a publisher. It accepts only an
+ * explicitly described official archive URL and verifies the supplied bytes against an
+ * independently recorded SHA-256 before parsing. Canonical fixture/team/competition IDs
+ * must be supplied by a separately reviewed binding; names are never promoted to IDs.</p>
+ */
+public final class FootballDataUkH2HArtifactAdapter {
+    public static final String SOURCE_ID = "football-data.co.uk";
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final DateTimeFormatter FOUR_DIGIT_DATE = new DateTimeFormatterBuilder()
+            .appendPattern("dd/MM/uuuu").toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter TWO_DIGIT_DATE = new DateTimeFormatterBuilder()
+            .appendPattern("dd/MM/")
+            .appendValueReduced(ChronoField.YEAR, 2, 2, 1940)
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    private static final Set<String> REQUIRED_COLUMNS =
+            Set.of("Div", "Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG");
+
+    public record ArtifactDescriptor(
+            String seasonCode,
+            String divisionCode,
+            String sourceUrl,
+            String expectedSha256,
+            String archiveReference,
+            String sourceVersion) {
+        public ArtifactDescriptor {
+            requireText(seasonCode, "seasonCode");
+            requireText(divisionCode, "divisionCode");
+            requireText(sourceUrl, "sourceUrl");
+            requireText(expectedSha256, "expectedSha256");
+            requireText(archiveReference, "archiveReference");
+            requireText(sourceVersion, "sourceVersion");
+            if (!seasonCode.matches("[0-9]{4}")) {
+                throw new IllegalArgumentException("seasonCode must be four digits");
+            }
+            if (!divisionCode.matches("[A-Z][A-Z0-9]{0,2}")) {
+                throw new IllegalArgumentException("divisionCode is invalid");
+            }
+            if (!isSha256(expectedSha256)) {
+                throw new IllegalArgumentException("expectedSha256 must be a 64-character SHA-256");
+            }
+            String base = "https://www.football-data.co.uk/mmz4281/" + seasonCode + "/" + divisionCode + ".csv";
+            String alternate = "https://football-data.co.uk/mmz4281/" + seasonCode + "/" + divisionCode + ".csv";
+            if (!base.equals(sourceUrl) && !alternate.equals(sourceUrl)) {
+                throw new IllegalArgumentException("sourceUrl is not the pinned official season CSV URL");
+            }
+        }
+    }
+
+    /** Source-native row identity and values, before any canonical ID mapping. */
+    public record SourceMatch(
+            String sourceFixtureId,
+            String sourceRecordId,
+            int rowNumber,
+            String divisionCode,
+            LocalDate date,
+            String homeTeamName,
+            String awayTeamName,
+            int homeScore,
+            int awayScore,
+            String rawCsvRecord,
+            String rawRecordSha256,
+            String artifactSha256) { }
+
+    /**
+     * Independently curated binding from one source row to canonical application identities.
+     * The source names, date and score are repeated intentionally so the projection can
+     * detect stale or incorrectly joined mapping evidence.
+     */
+    public record CanonicalFixtureBinding(
+            String sourceFixtureId,
+            String sourceHomeTeamName,
+            String sourceAwayTeamName,
+            LocalDate sourceDate,
+            int sourceHomeScore,
+            int sourceAwayScore,
+            String canonicalFixtureId,
+            String canonicalCompetitionId,
+            String canonicalHomeTeamId,
+            String canonicalAwayTeamId,
+            String evidenceReference,
+            String verifier) { }
+
+    private record CsvRecord(List<String> fields, String raw) { }
+
+    public List<SourceMatch> parse(ArtifactDescriptor descriptor, byte[] artifactBytes) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(artifactBytes, "artifactBytes");
+        String actualHash = sha256(artifactBytes);
+        if (!actualHash.equalsIgnoreCase(descriptor.expectedSha256())) {
+            throw reject("ARTIFACT_SHA256_MISMATCH");
+        }
+        String csv = decodeUtf8(artifactBytes);
+        if (csv.startsWith("\uFEFF")) csv = csv.substring(1);
+        List<CsvRecord> rows = parseCsv(csv);
+        if (rows.isEmpty()) throw reject("CSV_HEADER_MISSING");
+
+        List<String> header = rows.get(0).fields().stream().map(String::trim).toList();
+        if (header.stream().anyMatch(String::isBlank) || new HashSet<>(header).size() != header.size()) {
+            throw reject("CSV_HEADER_INVALID_OR_DUPLICATE");
+        }
+        if (!header.containsAll(REQUIRED_COLUMNS)) throw reject("CSV_REQUIRED_COLUMN_MISSING");
+        int div = header.indexOf("Div");
+        int date = header.indexOf("Date");
+        int home = header.indexOf("HomeTeam");
+        int away = header.indexOf("AwayTeam");
+        int homeGoals = header.indexOf("FTHG");
+        int awayGoals = header.indexOf("FTAG");
+
+        List<SourceMatch> matches = new ArrayList<>();
+        Set<String> semanticKeys = new HashSet<>();
+        int dataRow = 0;
+        for (int i = 1; i < rows.size(); i++) {
+            CsvRecord row = rows.get(i);
+            if (row.fields().size() == 1 && row.fields().get(0).isBlank()) continue;
+            dataRow++;
+            if (row.fields().size() != header.size()) throw reject("CSV_ROW_COLUMN_COUNT_MISMATCH");
+            String rowDivision = value(row, div);
+            if (!descriptor.divisionCode().equals(rowDivision)) throw reject("CSV_DIVISION_MISMATCH");
+            LocalDate matchDate = parseDate(value(row, date));
+            validateSeason(matchDate, descriptor.seasonCode());
+            String homeName = required(value(row, home), "CSV_HOME_TEAM_MISSING");
+            String awayName = required(value(row, away), "CSV_AWAY_TEAM_MISSING");
+            if (homeName.equals(awayName)) throw reject("CSV_TEAM_PAIR_INVALID");
+            int hg = parseScore(value(row, homeGoals));
+            int ag = parseScore(value(row, awayGoals));
+            String semanticKey = matchDate + "|" + normalize(homeName) + "|" + normalize(awayName);
+            if (!semanticKeys.add(semanticKey)) throw reject("CSV_DUPLICATE_MATCH_ROW");
+
+            int physicalRow = i + 1;
+            String sourceFixtureId = SOURCE_ID + ":" + descriptor.seasonCode() + ":"
+                    + descriptor.divisionCode() + ":row:" + physicalRow;
+            String sourceRecordId = SOURCE_ID + ":sha256:" + actualHash + ":row:" + physicalRow;
+            matches.add(new SourceMatch(sourceFixtureId, sourceRecordId, physicalRow,
+                    rowDivision, matchDate, homeName, awayName, hg, ag, row.raw(),
+                    sha256(row.raw().getBytes(StandardCharsets.UTF_8)), actualHash));
+        }
+        return List.copyOf(matches);
+    }
+
+    /**
+     * Projects source fields only when an independently curated row binding repeats
+     * the exact source date, oriented names and score. The JSON payload records every
+     * source field used by the projection for later structural binding to retained evidence.
+     */
+    public TrustedH2HHistoryImporter.SourceResult project(
+            SourceMatch source, CanonicalFixtureBinding binding, String canonicalCompetitionId) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(binding, "binding");
+        requireText(canonicalCompetitionId, "canonicalCompetitionId");
+        if (!source.sourceFixtureId().equals(binding.sourceFixtureId())
+                || !source.homeTeamName().equals(binding.sourceHomeTeamName())
+                || !source.awayTeamName().equals(binding.sourceAwayTeamName())
+                || !source.date().equals(binding.sourceDate())
+                || source.homeScore() != binding.sourceHomeScore()
+                || source.awayScore() != binding.sourceAwayScore()) {
+            throw reject("CANONICAL_BINDING_SOURCE_FIELDS_MISMATCH");
+        }
+        if (blank(binding.evidenceReference()) || blank(binding.verifier())
+                || blank(binding.canonicalFixtureId()) || blank(binding.canonicalCompetitionId())
+                || blank(binding.canonicalHomeTeamId()) || blank(binding.canonicalAwayTeamId())
+                || binding.canonicalHomeTeamId().equals(binding.canonicalAwayTeamId())
+                || !canonicalCompetitionId.equals(binding.canonicalCompetitionId())) {
+            throw reject("CANONICAL_BINDING_INCOMPLETE");
+        }
+        String rawRecord;
+        try {
+            rawRecord = JSON.writeValueAsString(java.util.Map.ofEntries(
+                    java.util.Map.entry("sourceId", SOURCE_ID),
+                    java.util.Map.entry("sourceFixtureId", source.sourceFixtureId()),
+                    java.util.Map.entry("sourceRecordId", source.sourceRecordId()),
+                    java.util.Map.entry("seasonCode", source.artifactSha256().substring(0, 0)),
+                    java.util.Map.entry("divisionCode", source.divisionCode()),
+                    java.util.Map.entry("date", source.date().toString()),
+                    java.util.Map.entry("homeTeam", source.homeTeamName()),
+                    java.util.Map.entry("awayTeam", source.awayTeamName()),
+                    java.util.Map.entry("FTHG", source.homeScore()),
+                    java.util.Map.entry("FTAG", source.awayScore()),
+                    java.util.Map.entry("rawCsvRecord", source.rawCsvRecord()),
+                    java.util.Map.entry("rawRecordSha256", source.rawRecordSha256()),
+                    java.util.Map.entry("artifactSha256", source.artifactSha256()),
+                    java.util.Map.entry("bindingEvidenceReference", binding.evidenceReference()),
+                    java.util.Map.entry("bindingVerifier", binding.verifier())));
+        } catch (JsonProcessingException impossible) {
+            throw new IllegalStateException("Unable to serialize validated source row", impossible);
+        }
+        return new TrustedH2HHistoryImporter.SourceResult(
+                source.sourceFixtureId(), binding.canonicalFixtureId(), source.sourceRecordId(),
+                binding.canonicalCompetitionId(), source.date(), binding.canonicalHomeTeamId(),
+                binding.canonicalAwayTeamId(), source.homeScore(), source.awayScore(), rawRecord);
+    }
+
+    private static List<CsvRecord> parseCsv(String input) {
+        List<CsvRecord> records = new ArrayList<>();
+        List<String> fields = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        boolean afterQuote = false;
+        int recordStart = 0;
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            if (quoted) {
+                if (ch == '"') {
+                    if (i + 1 < input.length() && input.charAt(i + 1) == '"') {
+                        field.append('"');
+                        i++;
+                    } else {
+                        quoted = false;
+                        afterQuote = true;
+                    }
+                } else {
+                    field.append(ch);
+                }
+                continue;
+            }
+            if (afterQuote && ch != ',' && ch != '\r' && ch != '\n') {
+                throw reject("CSV_QUOTED_FIELD_TRAILING_CONTENT");
+            }
+            if (ch == '"' && field.length() == 0 && !afterQuote) {
+                quoted = true;
+            } else if (ch == ',') {
+                fields.add(field.toString());
+                field.setLength(0);
+                afterQuote = false;
+            } else if (ch == '\r' || ch == '\n') {
+                fields.add(field.toString());
+                field.setLength(0);
+                int end = i;
+                if (ch == '\r' && i + 1 < input.length() && input.charAt(i + 1) == '\n') i++;
+                records.add(new CsvRecord(List.copyOf(fields), input.substring(recordStart, end)));
+                fields.clear();
+                afterQuote = false;
+                recordStart = i + 1;
+            } else {
+                field.append(ch);
+            }
+        }
+        if (quoted) throw reject("CSV_UNTERMINATED_QUOTED_FIELD");
+        if (recordStart < input.length() || !fields.isEmpty() || field.length() > 0 || afterQuote) {
+            fields.add(field.toString());
+            records.add(new CsvRecord(List.copyOf(fields), input.substring(recordStart)));
+        }
+        return records;
+    }
+
+    private static String decodeUtf8(byte[] bytes) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException invalid) {
+            throw reject("CSV_INVALID_UTF8");
+        }
+    }
+
+    private static LocalDate parseDate(String raw) {
+        try {
+            if (raw.matches("[0-9]{2}/[0-9]{2}/[0-9]{4}")) return LocalDate.parse(raw, FOUR_DIGIT_DATE);
+            if (raw.matches("[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}")) {
+                String normalized = raw.replaceFirst("^([0-9])/","0$1/")
+                        .replaceFirst("/([0-9])/", "/0$1/");
+                return LocalDate.parse(normalized, TWO_DIGIT_DATE);
+            }
+        } catch (RuntimeException invalid) {
+            throw reject("CSV_DATE_INVALID");
+        }
+        throw reject("CSV_DATE_FORMAT_UNSUPPORTED");
+    }
+
+    private static void validateSeason(LocalDate date, String seasonCode) {
+        int startTwo = Integer.parseInt(seasonCode.substring(0, 2));
+        int startYear = startTwo >= 90 ? 1900 + startTwo : 2000 + startTwo;
+        if (date.getYear() != startYear && date.getYear() != startYear + 1) {
+            throw reject("CSV_DATE_OUTSIDE_SEASON");
+        }
+    }
+
+    private static int parseScore(String raw) {
+        try {
+            if (!raw.matches("[0-9]{1,2}")) throw new NumberFormatException();
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException invalid) {
+            throw reject("CSV_SCORE_INVALID_OR_MISSING");
+        }
+    }
+
+    private static String value(CsvRecord row, int index) { return row.fields().get(index).trim(); }
+    private static String required(String value, String reason) {
+        if (blank(value)) throw reject(reason);
+        return value;
+    }
+    private static String normalize(String value) {
+        return value.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+    private static boolean isSha256(String value) { return value != null && value.matches("(?i)[0-9a-f]{64}"); }
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
+    private static void requireText(String value, String field) {
+        if (blank(value)) throw new IllegalArgumentException(field + " must not be blank");
+    }
+    private static boolean blank(String value) { return value == null || value.isBlank(); }
+    private static IllegalArgumentException reject(String reason) { return new IllegalArgumentException(reason); }
+}
