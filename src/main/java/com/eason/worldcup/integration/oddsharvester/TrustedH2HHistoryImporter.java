@@ -110,7 +110,7 @@ public final class TrustedH2HHistoryImporter {
 
     @FunctionalInterface
     public interface FixtureIdentityVerifier {
-        /** Must resolve the source fixture, competition, and team IDs to the exact canonical fixture binding. */
+        /** Must resolve the source fixture, competition, and team IDs to the exact canonical fixture binding, and the reviewed adapter must ensure every parsed field (including date and score) is faithfully projected from the bound raw source record. */
         boolean verifies(String sourceFixtureId, SourceResult result,
                 HeadToHeadOpeningOddsAnalyzer.Fixture current);
     }
