@@ -11,7 +11,7 @@ The required interval for a current fixture dated D is the rolling 24-calendar-m
 - `SourcePolicy` is an allow-list entry owned by a reviewed source adapter. Its source ID, immutable/API version, enumerator version, and verifier identity must not be derived from the import request.
 - `SourceResult.sourceFixtureId` and `sourceRecordId` preserve source-native fixture and record identifiers; `fixtureId` and its competition/team fields are canonical application IDs. `FixtureIdentityVerifier` receives the source fixture ID explicitly and must resolve source/provider fixture, competition, and team identities to those canonical IDs. The importer rejects a result unless this injected verifier approves the exact fixture binding and competition/team identity.
 - Each page carries its exact request cursor, next cursor, page number, terminal marker, reported total, parsed records, and original raw response payload.
-- Each parsed result carries the exact raw record payload. The importer requires that raw record payload to occur in the retained page payload before hashing it as result evidence.
+- Each parsed result carries its raw JSON record payload. The importer parses both the retained page and each record with strict duplicate-key detection, then requires a one-to-one structural match against the page's top-level `results` array. A substring elsewhere in the page is not sufficient.
 
 The verifier callback and source policy are trusted dependencies, not cryptographic proof supplied by the caller. A production adapter must authenticate the source, pin its API/schema version, validate provider IDs against independently curated identity evidence, and construct the policy only after those checks. This PR intentionally does not provide that live adapter.
 
@@ -25,6 +25,7 @@ Import is rejected unless all of the following hold:
 - Exactly the final page is terminal and a terminal page has no next cursor.
 - Source ID, source version, exact competition/team/window query scope, and reported total remain constant across pages.
 - The number of unique fixture IDs equals the source-reported total; duplicate fixture IDs and duplicate source record IDs are rejected.
+- The retained response is valid JSON with a top-level `results` array; its array length exactly equals the adapter's parsed-result count, and every parsed record matches one previously unconsumed array element structurally. Unparsed page records, detached records, malformed JSON, duplicate object keys, and non-object result payloads are rejected. JSON whitespace and object-member order do not affect structural equality.
 - Every result has a complete identity, a non-negative score, belongs to the exact competition and unordered team pair, and falls inside the 24-month half-open window.
 - The enumeration start/completion timestamps are present and non-decreasing.
 
@@ -32,7 +33,7 @@ The importer retains the raw page payloads and their individual SHA-256 values. 
 
 ## Fail-closed behavior and limits
 
-Missing pages, cursor gaps/repeats (including cross-page cycles), incorrect page order, absent terminal page, a page after terminal, source/version/scope changes, total mismatches, duplicate IDs, detached result payloads, unresolved identities, malformed results, and invalid times all reject the entire import. No partial manifest is returned.
+Missing pages, cursor gaps/repeats (including cross-page cycles), incorrect page order, absent terminal page, a page after terminal, source/version/scope changes, total mismatches, duplicate IDs, invalid or ambiguous JSON, parsed/page result-count mismatches, structurally detached or unparsed result payloads, unresolved identities, malformed results, and invalid times all reject the entire import. No partial manifest is returned.
 
 An empty result set is valid only when at least one source page explicitly terminates, reports total zero, and the source adapter has authenticated the source and query. The retained terminal page is still required.
 
