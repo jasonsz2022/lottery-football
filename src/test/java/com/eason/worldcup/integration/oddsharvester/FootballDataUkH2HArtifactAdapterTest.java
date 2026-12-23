@@ -158,7 +158,7 @@ class FootballDataUkH2HArtifactAdapterTest {
     void retainedPageRejectsProjectedSourceFieldThatDoesNotMatchCsvColumn() {
         var source = parse(descriptor(BYTES), BYTES).get(0);
         var projected = adapter.project(source, binding(source), "league:england-premier-league");
-        String tamperedPayload = projected.rawRecordPayload().replace("\\"homeTeam\\":\\"Fulham\\"", "\\"homeTeam\\":\\"Fakeham\\"");
+        String tamperedPayload = projected.rawRecordPayload().replace("\"homeTeam\":\"Fulham\"", "\"homeTeam\":\"Fakeham\"");
         var tampered = new TrustedH2HHistoryImporter.SourceResult(
                 projected.sourceFixtureId(), projected.fixtureId(), projected.sourceRecordId(),
                 projected.competitionId(), projected.date(), projected.homeTeamId(), projected.awayTeamId(),
