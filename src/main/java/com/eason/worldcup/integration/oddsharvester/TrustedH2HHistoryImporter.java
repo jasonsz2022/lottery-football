@@ -170,6 +170,11 @@ public final class TrustedH2HHistoryImporter {
                 if (i == pages.size() - 1) reject("TERMINAL_PAGE_NOT_REACHED");
             }
 
+            // Validate the complete page/result correspondence once before trusting any record.
+            String payloadBindingFailure = H2HPagePayloadBinding.rejectionReason(
+                    page.rawPayload(), page.results());
+            if (payloadBindingFailure != null) reject(payloadBindingFailure);
+
             for (SourceResult result : page.results()) {
                 if (result == null || blank(result.sourceFixtureId()) || blank(result.fixtureId()) || blank(result.sourceRecordId())
                         || blank(result.competitionId()) || result.date() == null
@@ -178,11 +183,6 @@ public final class TrustedH2HHistoryImporter {
                         || result.homeScore() == null || result.awayScore() == null
                         || result.homeScore() < 0 || result.awayScore() < 0
                         || blank(result.rawRecordPayload())) reject("SOURCE_RESULT_MALFORMED");
-                // Bind parsed records to the page's actual JSON array, not to a substring
-                // that could occur in unrelated text or another field.
-                String payloadBindingFailure = H2HPagePayloadBinding.rejectionReason(
-                        page.rawPayload(), page.results());
-                if (payloadBindingFailure != null) reject(payloadBindingFailure);
                 if (!current.competitionId().equals(result.competitionId())
                         || result.date().isBefore(from) || !result.date().isBefore(to)
                         || !samePair(current.homeTeamId(), current.awayTeamId(),
