@@ -101,7 +101,7 @@ class VerifiedH2HIdentityRegistryTest {
             List<VerifiedH2HIdentityRegistry.TeamMapping> teams,
             List<VerifiedH2HIdentityRegistry.CompetitionMapping> competitions,
             List<VerifiedH2HIdentityRegistry.FixtureBinding> bindings) {
-        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
+        return TrustedH2HTestAccess.identityRegistry(teams, competitions, bindings);
     }
 
     private static List<VerifiedH2HIdentityRegistry.TeamMapping> validTeams() {
