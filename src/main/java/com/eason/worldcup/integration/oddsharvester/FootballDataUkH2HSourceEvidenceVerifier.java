@@ -79,17 +79,48 @@ public final class FootballDataUkH2HSourceEvidenceVerifier {
         }
     }
 
-    public record VerifiedArtifactEvidence(
-            String sourceId,
-            String sourceUrl,
-            String seasonCode,
-            String divisionCode,
-            String sourceVersion,
-            Instant capturedAt,
-            String artifactSha256,
-            String archiveReference,
-            String signerId,
-            String verificationKind) { }
+    /**
+     * Capability proving that this exact artifact was checked by this verifier.
+     * Construction is private so callers cannot manufacture verified evidence.
+     */
+    public static final class VerifiedArtifactEvidence {
+        private final String sourceId;
+        private final String sourceUrl;
+        private final String seasonCode;
+        private final String divisionCode;
+        private final String sourceVersion;
+        private final Instant capturedAt;
+        private final String artifactSha256;
+        private final String archiveReference;
+        private final String signerId;
+        private final String verificationKind;
+
+        private VerifiedArtifactEvidence(String sourceId, String sourceUrl, String seasonCode,
+                String divisionCode, String sourceVersion, Instant capturedAt, String artifactSha256,
+                String archiveReference, String signerId, String verificationKind) {
+            this.sourceId = sourceId;
+            this.sourceUrl = sourceUrl;
+            this.seasonCode = seasonCode;
+            this.divisionCode = divisionCode;
+            this.sourceVersion = sourceVersion;
+            this.capturedAt = capturedAt;
+            this.artifactSha256 = artifactSha256;
+            this.archiveReference = archiveReference;
+            this.signerId = signerId;
+            this.verificationKind = verificationKind;
+        }
+
+        public String sourceId() { return sourceId; }
+        public String sourceUrl() { return sourceUrl; }
+        public String seasonCode() { return seasonCode; }
+        public String divisionCode() { return divisionCode; }
+        public String sourceVersion() { return sourceVersion; }
+        public Instant capturedAt() { return capturedAt; }
+        public String artifactSha256() { return artifactSha256; }
+        public String archiveReference() { return archiveReference; }
+        public String signerId() { return signerId; }
+        public String verificationKind() { return verificationKind; }
+    }
 
     private final List<TrustedSigner> trustedSigners;
 

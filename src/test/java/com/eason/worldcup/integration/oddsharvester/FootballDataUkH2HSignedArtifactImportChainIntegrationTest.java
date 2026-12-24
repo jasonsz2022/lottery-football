@@ -108,6 +108,37 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var loader = load(document(revoked));
 
         assertTrue(loader.verifierForAttestation(CAPTURED_AT, SOURCE).isEmpty());
+        var importer = new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
+                        FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND + ":reviewer-test"),
+                (sourceFixtureId, result, current) -> true);
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer.importWindow(null, null, null, null));
+        assertEquals("VERIFIED_ARTIFACT_EVIDENCE_REQUIRED", rejected.getMessage());
+    }
+
+    @Test
+    void adapterHonorsTheRollingTwentyFourMonthHalfOpenDateBoundaries() {
+        LocalDate from = LocalDate.of(2020, 8, 1);
+        LocalDate to = LocalDate.of(2022, 8, 1);
+        byte[] boundaryCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\\r\\n"
+                + "E0,31/07/20,Before,Arsenal,1,0\\r\\n"
+                + "E0,01/08/20,Fulham,Arsenal,0,3\\r\\n"
+                + "E0,01/05/21,Fulham,Arsenal,1,2\\r\\n"
+                + "E0,01/08/22,After,Arsenal,2,0\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                "2021", "E0", SOURCE_URL,
+                FootballDataUkH2HSourceEvidenceVerifier.sha256(boundaryCsv),
+                ARCHIVE_REFERENCE, SOURCE_VERSION);
+
+        var matches = new FootballDataUkH2HArtifactAdapter().parse(
+                descriptor, boundaryCsv, from, to);
+
+        assertEquals(List.of(from, LocalDate.of(2021, 5, 1)),
+                matches.stream().map(FootballDataUkH2HArtifactAdapter.SourceMatch::date).toList());
+        assertFalse(matches.stream().anyMatch(match -> match.date().equals(to)));
     }
 
     @Test
@@ -178,7 +209,8 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                             result.homeScore(), result.awayScore(), Map.of());
                     return identityRegistry.validate(current, List.of(historicalIdentity)).verified();
                 });
-        return importer.importWindow(currentFixture(), List.of(page),
+        return importer.importVerifiedArtifactWindow(evidence, descriptor, artifact,
+                currentFixture(), List.of(page),
                 Instant.parse("2021-09-14T00:00:00Z"),
                 Instant.parse("2021-09-14T00:01:00Z"));
     }

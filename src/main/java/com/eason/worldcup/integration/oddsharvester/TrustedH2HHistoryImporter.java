@@ -123,7 +123,56 @@ public final class TrustedH2HHistoryImporter {
         this.identityVerifier = Objects.requireNonNull(identityVerifier, "identityVerifier");
     }
 
+    /**
+     * Generic import path for sources other than football-data.co.uk. The latter
+     * must enter through the signed-artifact capability overload below.
+     */
     public ImportResult importWindow(
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            List<SourcePage> pages,
+            Instant enumerationStartedAt,
+            Instant enumerationCompletedAt) {
+        if (FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(policy.sourceId())) {
+            reject("VERIFIED_ARTIFACT_EVIDENCE_REQUIRED");
+        }
+        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt);
+    }
+
+    /**
+     * Trusted entry point for football-data.co.uk. The unforgeable verifier
+     * capability, descriptor, bytes and importer policy must all describe the
+     * same signed artifact before any source page is accepted.
+     */
+    public ImportResult importVerifiedArtifactWindow(
+            FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence evidence,
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            List<SourcePage> pages,
+            Instant enumerationStartedAt,
+            Instant enumerationCompletedAt) {
+        Objects.requireNonNull(evidence, "evidence");
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(artifactBytes, "artifactBytes");
+        if (!FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(evidence.sourceId())
+                || !FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND.equals(evidence.verificationKind())
+                || !evidence.sourceId().equals(policy.sourceId())
+                || !evidence.sourceVersion().equals(policy.sourceVersion())
+                || !(evidence.verificationKind() + ":" + evidence.signerId()).equals(policy.verifier())
+                || !evidence.sourceUrl().equals(descriptor.sourceUrl())
+                || !evidence.seasonCode().equals(descriptor.seasonCode())
+                || !evidence.divisionCode().equals(descriptor.divisionCode())
+                || !evidence.sourceVersion().equals(descriptor.sourceVersion())
+                || !evidence.archiveReference().equals(descriptor.archiveReference())
+                || !evidence.artifactSha256().equalsIgnoreCase(descriptor.expectedSha256())
+                || !evidence.artifactSha256().equalsIgnoreCase(
+                        FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes))) {
+            reject("VERIFIED_ARTIFACT_EVIDENCE_MISMATCH");
+        }
+        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt);
+    }
+
+    private ImportResult importWindowValidated(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
             List<SourcePage> pages,
             Instant enumerationStartedAt,
