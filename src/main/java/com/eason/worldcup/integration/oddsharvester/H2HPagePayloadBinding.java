@@ -74,12 +74,14 @@ final class H2HPagePayloadBinding {
                 return "RAW_RESULT_JSON_INVALID";
             }
             if (parsedRecord == null || !parsedRecord.isObject()) return "RAW_RESULT_JSON_INVALID";
-            try {
-                FootballDataUkH2HArtifactAdapter.verifyProjectedResult(
-                        descriptor, verifiedArtifactBytes, parsed, parsedRecord);
-            } catch (IllegalArgumentException invalidProjection) {
-                return invalidProjection.getMessage() == null
-                        ? "RESULT_NOT_BOUND_TO_VERIFIED_ARTIFACT" : invalidProjection.getMessage();
+            if (descriptor != null) {
+                try {
+                    FootballDataUkH2HArtifactAdapter.verifyProjectedResult(
+                            descriptor, verifiedArtifactBytes, parsed, parsedRecord);
+                } catch (IllegalArgumentException invalidProjection) {
+                    return invalidProjection.getMessage() == null
+                            ? "RESULT_NOT_BOUND_TO_VERIFIED_ARTIFACT" : invalidProjection.getMessage();
+                }
             }
 
             int match = -1;
