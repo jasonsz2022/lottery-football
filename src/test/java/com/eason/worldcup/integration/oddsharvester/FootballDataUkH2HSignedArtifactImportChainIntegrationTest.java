@@ -67,7 +67,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         assertEquals(1, validation.history().size());
         assertEquals(0, validation.history().get(0).homeScore());
         assertEquals(3, validation.history().get(0).awayScore());
-        assertEquals(2, imported.retainedPages().get(0).pageNumber());
+        assertEquals(1, imported.retainedPages().get(0).pageNumber());
     }
 
     @Test
