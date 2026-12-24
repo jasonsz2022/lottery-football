@@ -18,6 +18,8 @@ data-refresh:
 
 football-data:
   historical-matches-path: classpath:data/historical_matches.csv
+  h2h-trusted-signer-registry:
+    location: classpath:oddsharvester/football-data-uk-h2h-trusted-signers.json
 
 worldcup:
   simulation-count: 50000
