@@ -25,7 +25,7 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
         assertTrue(registry.keys().isEmpty());
         assertTrue(registry.trustedSignersForAttestation(MID, SOURCE).isEmpty());
         assertThrows(IllegalArgumentException.class,
-                () -> new FootballDataUkH2HSourceEvidenceVerifier(registry.trustedSignersForAttestation(MID, SOURCE)));
+                () -> new FootballDataUkH2HSourceEvidenceVerifier(registry.trustedSignersForAttestation(MID, SOURCE), new Object()));
     }
 
     @Test
@@ -141,7 +141,7 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
                 unsigned.sourceVersion(), unsigned.capturedAt(), unsigned.artifactSha256(),
                 unsigned.archiveReference(), unsigned.signerId(),
                 Base64.getEncoder().encodeToString(signer.sign()));
-        var verified = new FootballDataUkH2HSourceEvidenceVerifier(historicalSigners).verify(signed, bytes);
+        var verified = new FootballDataUkH2HSourceEvidenceVerifier(historicalSigners, new Object()).verify(signed, bytes);
         assertEquals(historicalCapture, verified.capturedAt());
 
         assertTrue(registry.trustedSignersForAttestation(MID, SOURCE).stream()
