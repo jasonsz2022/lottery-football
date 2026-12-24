@@ -41,7 +41,7 @@ The capture-time signer projection is intentionally narrow and is not an enrollm
 A future separately reviewed trust-root change should:
 1. identify the reviewer through an independently verified administrative process;
 2. assign a new immutable key ID and verify the new public-key fingerprint out of band;
-3. add the successor key with the exact source authorization and a non-overlapping validity interval;
+3. add the successor key with the exact source authorization, starting at or after the retired predecessor's exclusive validity end or, for emergency revocation, at or after the predecessor's `revokedAt`;
 4. mark the predecessor retired and link the successor through `supersedesKeyId`;
 5. review the resulting registry diff and test the old/new boundary before deployment.
 
