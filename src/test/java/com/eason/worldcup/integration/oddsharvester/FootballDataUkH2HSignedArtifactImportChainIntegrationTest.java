@@ -162,7 +162,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 + "E0,01/09/21,After,Arsenal,2,0\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var lastSeason = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
-                "2021", "E0", "https://www.football-data.co.uk/mmz4281/2021/E0.csv",
+                "2122", "E0", "https://www.football-data.co.uk/mmz4281/2122/E0.csv",
                 FootballDataUkH2HSourceEvidenceVerifier.sha256(lastSeasonCsv),
                 ARCHIVE_REFERENCE, SOURCE_VERSION);
         var endMatches = adapter.parse(lastSeason, lastSeasonCsv, from, to);
