@@ -18,15 +18,15 @@ class H2HPagePayloadBindingTest {
     void rejectsMalformedDuplicateKeysAndTrailingTokensInIndividualRecordPayload() {
         assertEquals("RAW_RESULT_JSON_INVALID", H2HPagePayloadBinding.rejectionReason(
                 "{\"results\":[{\"fixtureId\":\"h1\",\"score\":[2,1]}]}",
-                List.of(withRawPayload("{\"fixtureId\":\"h1\",\"fixtureId\":\"h1\",\"score\":[2,1]}"))));
+                List.of(withRawPayload("{\"fixtureId\":\"h1\",\"fixtureId\":\"h1\",\"score\":[2,1]}")), null, null));
 
         assertEquals("RAW_RESULT_JSON_INVALID", H2HPagePayloadBinding.rejectionReason(
                 "{\"results\":[{\"fixtureId\":\"h1\",\"score\":[2,1]}]}",
-                List.of(withRawPayload("{\"fixtureId\":\"h1\",\"score\":[2,1]} {}"))));
+                List.of(withRawPayload("{\"fixtureId\":\"h1\",\"score\":[2,1]} {}")), null, null));
 
         assertEquals("RAW_RESULT_JSON_INVALID", H2HPagePayloadBinding.rejectionReason(
                 "{\"results\":[{\"fixtureId\":\"h1\",\"score\":[2,1]}]}",
-                List.of(withRawPayload("{"))));
+                List.of(withRawPayload("{")), null, null));
     }
 
     @Test
@@ -34,10 +34,10 @@ class H2HPagePayloadBindingTest {
         String page = "{\"results\":[{\"fixtureId\":\"h1\",\"score\":[2,1]}]}";
 
         assertEquals("PAGE_RESULT_NOT_PARSED",
-                H2HPagePayloadBinding.rejectionReason(page, Arrays.asList((TrustedH2HHistoryImporter.SourceResult) null)));
+                H2HPagePayloadBinding.rejectionReason(page, Arrays.asList((TrustedH2HHistoryImporter.SourceResult) null), null, null));
 
         assertEquals("PAGE_RESULT_NOT_PARSED",
-                H2HPagePayloadBinding.rejectionReason(page, List.of(withRawPayload("   "))));
+                H2HPagePayloadBinding.rejectionReason(page, List.of(withRawPayload("   ")), null, null));
     }
 
     private static TrustedH2HHistoryImporter.SourceResult withRawPayload(String rawPayload) {
