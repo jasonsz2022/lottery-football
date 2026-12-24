@@ -92,7 +92,7 @@ public final class VerifiedH2HIdentityRegistry {
     private final List<FixtureBinding> fixtureBindings;
 
     @Autowired
-    VerifiedH2HIdentityRegistry(ResourceLoader resourceLoader, ObjectMapper objectMapper) {
+    private VerifiedH2HIdentityRegistry(ResourceLoader resourceLoader, ObjectMapper objectMapper) {
         Objects.requireNonNull(resourceLoader, "resourceLoader");
         Objects.requireNonNull(objectMapper, "objectMapper");
         Resource resource = resourceLoader.getResource(REGISTRY_RESOURCE);
@@ -110,7 +110,7 @@ public final class VerifiedH2HIdentityRegistry {
     }
 
     /** Constructor for isolated offline tests; production loads the reviewed resource. */
-    VerifiedH2HIdentityRegistry(
+    private VerifiedH2HIdentityRegistry(
             List<TeamMapping> teamMappings,
             List<CompetitionMapping> competitionMappings,
             List<FixtureBinding> fixtureBindings) {
