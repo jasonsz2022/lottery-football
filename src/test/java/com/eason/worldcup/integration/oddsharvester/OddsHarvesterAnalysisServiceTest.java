@@ -645,7 +645,7 @@ class OddsHarvesterAnalysisServiceTest {
                 }
             }
             bindings.add(new VerifiedH2HIdentityRegistry.FixtureBinding(
-                    fixture.fixtureId(), "ESPN", "event-" + fixture.fixtureId(),
+                    fixture.fixtureId(), fixture.fixtureId(), "ESPN", "event-" + fixture.fixtureId(),
                     "provider-competition",
                     providerTeamIds.get(fixture.homeTeamId()), providerTeamIds.get(fixture.awayTeamId()),
                     fixture.date(), VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
