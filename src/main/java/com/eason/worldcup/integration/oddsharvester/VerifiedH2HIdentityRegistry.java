@@ -109,6 +109,14 @@ public final class VerifiedH2HIdentityRegistry {
         }
     }
 
+    /**
+     * Returns an immutable empty registry for production compatibility paths that must fail closed.
+     * This exposes no caller-controlled trust material.
+     */
+    static VerifiedH2HIdentityRegistry failClosedEmpty() {
+        return new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of());
+    }
+
     /** Constructor for isolated offline tests; production loads the reviewed resource. */
     private VerifiedH2HIdentityRegistry(
             List<TeamMapping> teamMappings,
