@@ -49,6 +49,36 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     }
 
     @Test
+    void callerCannotConstructIdentityRegistryFromCallerSelectedMappings() throws Exception {
+        var constructor = VerifiedH2HIdentityRegistry.class.getDeclaredConstructor(
+                List.class, List.class, List.class);
+        assertFalse(Modifier.isPublic(constructor.getModifiers()),
+                "identity registry construction must remain application-controlled");
+    }
+
+    @Test
+    void signedArtifactImportRejectsCallerSuppliedAlwaysTrueIdentityVerifier() throws Exception {
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var attestation = signed(pair, "reviewer-test", CSV);
+        var trustedRegistry = load(document(activeEntry(pair)));
+        var evidence = trustedRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, CSV);
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                evidence.seasonCode(), evidence.divisionCode(), evidence.sourceUrl(),
+                evidence.artifactSha256(), evidence.archiveReference(), evidence.sourceVersion());
+        var callerControlledImporter = new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
+                        evidence.verificationKind() + ":" + evidence.signerId()),
+                (sourceFixtureId, result, current) -> true, trustedRegistry);
+
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> callerControlledImporter.importVerifiedArtifactWindow(
+                        evidence, descriptor, CSV, currentFixture(), List.of(), VERIFIED_AT, VERIFIED_AT));
+        assertEquals("VERIFIED_IDENTITY_REGISTRY_REQUIRED", rejected.getMessage());
+    }
+
+    @Test
     void signedArtifactFlowsThroughAdapterIdentityRegistryImporterAndHistoryValidator() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
