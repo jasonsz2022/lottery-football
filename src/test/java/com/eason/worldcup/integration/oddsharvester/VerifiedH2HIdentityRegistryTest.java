@@ -17,7 +17,7 @@ class VerifiedH2HIdentityRegistryTest {
 
     @Test
     void acceptsOnlyAnExactVerifiedFixtureCompetitionAndOrientedTeamChain() {
-        var result = registry(validTeams(), validCompetitions(), List.of(binding("source-1", "event-1")))
+        var result = registry(validTeams(), validCompetitions(), List.of(binding("source-1", "source-1", "event-1")))
                 .validate(fixture("source-1", "team:home", "team:away"), List.of());
 
         assertTrue(result.verified());
@@ -27,7 +27,7 @@ class VerifiedH2HIdentityRegistryTest {
     @Test
     void rejectsProviderFixtureIdReusedByAnotherSourceFixture() {
         var result = registry(validTeams(), validCompetitions(),
-                List.of(binding("source-1", "event-1"), binding("source-2", "event-1")))
+                List.of(binding("source-1", "source-1", "event-1"), binding("source-2", "source-2", "event-1")))
                 .validate(fixture("source-1", "team:home", "team:away"), List.of());
 
         assertEquals("H2H_IDENTITY_REGISTRY_PROVIDER_FIXTURE_ID_REUSED", result.reason());
@@ -80,6 +80,23 @@ class VerifiedH2HIdentityRegistryTest {
         assertEquals("H2H_CANONICAL_HOME_AWAY_IDENTITY_MISMATCH", result.reason());
     }
 
+    @Test
+    void rejectsCallerSelectedCanonicalFixtureIdNotPresentInReviewedBinding() {
+        var identityRegistry = registry(validTeams(), validCompetitions(), List.of(
+                binding("source-current", "source-current", "event-current"),
+                binding("source-historical", "fixture:reviewed-history", "event-historical")));
+        var current = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "source-current", "competition", FIXTURE_DATE, "team:home", "team:away",
+                null, null, Map.of());
+        var forged = new TrustedH2HHistoryImporter.SourceResult(
+                "source-historical", "fixture:caller-selected", "record-1", "competition",
+                FIXTURE_DATE, "team:home", "team:away", 2, 1, "{}");
+
+        var result = identityRegistry.validateSourceResult(current, "source-historical", forged);
+
+        assertEquals("H2H_CANONICAL_FIXTURE_ID_MISMATCH", result.reason());
+    }
+
     private static VerifiedH2HIdentityRegistry registry(
             List<VerifiedH2HIdentityRegistry.TeamMapping> teams,
             List<VerifiedH2HIdentityRegistry.CompetitionMapping> competitions,
@@ -115,9 +132,9 @@ class VerifiedH2HIdentityRegistryTest {
     }
 
     private static VerifiedH2HIdentityRegistry.FixtureBinding binding(
-            String sourceFixtureId, String providerFixtureId) {
+            String sourceFixtureId, String canonicalFixtureId, String providerFixtureId) {
         return new VerifiedH2HIdentityRegistry.FixtureBinding(
-                sourceFixtureId, "ESPN", providerFixtureId, "provider-competition",
+                sourceFixtureId, canonicalFixtureId, "ESPN", providerFixtureId, "provider-competition",
                 "provider-home", "provider-away", FIXTURE_DATE,
                 VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                 "evidence:" + providerFixtureId, CAPTURED_AT, VERIFIED_AT, "offline-review");
