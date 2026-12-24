@@ -40,7 +40,7 @@ class VerifiedH2HIdentityRegistryTest {
                         LocalDate.of(2000, 1, 1), null, CAPTURED_AT, VERIFIED_AT),
                 team("ESPN", "provider-away", "team:away", VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                         LocalDate.of(2000, 1, 1), null, CAPTURED_AT, VERIFIED_AT));
-        var result = registry(teams, validCompetitions(), List.of(binding("source-1", "event-1")))
+        var result = registry(teams, validCompetitions(), List.of(binding("source-1", "source-1", "event-1")))
                 .validate(fixture("source-1", "team:home", "team:away"), List.of());
 
         assertEquals("H2H_IDENTITY_REGISTRY_HOME_TEAM_MAPPING_MISSING_OR_AMBIGUOUS", result.reason());
@@ -53,7 +53,7 @@ class VerifiedH2HIdentityRegistryTest {
                         LocalDate.of(2000, 1, 1), FIXTURE_DATE, CAPTURED_AT, VERIFIED_AT),
                 team("ESPN", "provider-away", "team:away", VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                         LocalDate.of(2000, 1, 1), null, CAPTURED_AT, VERIFIED_AT));
-        var result = registry(teams, validCompetitions(), List.of(binding("source-1", "event-1")))
+        var result = registry(teams, validCompetitions(), List.of(binding("source-1", "source-1", "event-1")))
                 .validate(fixture("source-1", "team:home", "team:away"), List.of());
 
         assertEquals("H2H_IDENTITY_REGISTRY_HOME_TEAM_MAPPING_MISSING_OR_AMBIGUOUS", result.reason());
@@ -66,7 +66,7 @@ class VerifiedH2HIdentityRegistryTest {
                         LocalDate.of(2000, 1, 1), null, VERIFIED_AT.plusSeconds(60), VERIFIED_AT),
                 team("ESPN", "provider-away", "team:away", VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                         LocalDate.of(2000, 1, 1), null, CAPTURED_AT, VERIFIED_AT));
-        var result = registry(teams, validCompetitions(), List.of(binding("source-1", "event-1")))
+        var result = registry(teams, validCompetitions(), List.of(binding("source-1", "source-1", "event-1")))
                 .validate(fixture("source-1", "team:home", "team:away"), List.of());
 
         assertEquals("H2H_IDENTITY_REGISTRY_HOME_TEAM_EVIDENCE_INCOMPLETE", result.reason());
@@ -74,7 +74,7 @@ class VerifiedH2HIdentityRegistryTest {
 
     @Test
     void rejectsCallerSuppliedReversedHomeAwayCanonicalIds() {
-        var result = registry(validTeams(), validCompetitions(), List.of(binding("source-1", "event-1")))
+        var result = registry(validTeams(), validCompetitions(), List.of(binding("source-1", "source-1", "event-1")))
                 .validate(fixture("source-1", "team:away", "team:home"), List.of());
 
         assertEquals("H2H_CANONICAL_HOME_AWAY_IDENTITY_MISMATCH", result.reason());
