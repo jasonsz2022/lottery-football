@@ -60,7 +60,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     void importerRejectsCanonicalIdentityThatIndependentVerifierDoesNotApprove() {
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importArtifact(emptyIdentityRegistry()));
-        assertEquals("H2H_IDENTITY_REGISTRY_FIXTURE_BINDING_MISSING", rejected.getMessage());
+        assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
     }
 
     @Test
