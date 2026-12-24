@@ -124,7 +124,7 @@ public final class FootballDataUkH2HSourceEvidenceVerifier {
 
     private final List<TrustedSigner> trustedSigners;
 
-    public FootballDataUkH2HSourceEvidenceVerifier(List<TrustedSigner> trustedSigners) {
+    FootballDataUkH2HSourceEvidenceVerifier(List<TrustedSigner> trustedSigners) {
         if (trustedSigners == null || trustedSigners.isEmpty()) {
             throw reject("TRUSTED_SIGNER_REGISTRY_EMPTY");
         }

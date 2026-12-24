@@ -81,6 +81,27 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     }
 
     @Test
+    void importerRejectsArtifactBytesDifferentFromVerifiedCapability() throws Exception {
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var attestation = signed(pair, "reviewer-test", CSV);
+        var evidence = verify(pair, attestation, CSV, activeEntry(pair));
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                evidence.seasonCode(), evidence.divisionCode(), evidence.sourceUrl(),
+                evidence.artifactSha256(), evidence.archiveReference(), evidence.sourceVersion());
+        var importer = new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
+                        evidence.verificationKind() + ":" + evidence.signerId()),
+                (sourceFixtureId, result, current) -> true);
+
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer.importVerifiedArtifactWindow(
+                        evidence, descriptor, "tampered".getBytes(StandardCharsets.UTF_8),
+                        null, null, null, null));
+        assertEquals("VERIFIED_ARTIFACT_EVIDENCE_MISMATCH", rejected.getMessage());
+    }
+
+    @Test
     void rejectsSignedMetadataChangedAfterAttestation() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
