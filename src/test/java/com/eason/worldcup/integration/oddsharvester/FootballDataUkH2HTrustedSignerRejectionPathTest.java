@@ -81,6 +81,20 @@ class FootballDataUkH2HTrustedSignerRejectionPathTest {
     }
 
     @Test
+    void validButUntrustedPublicKeyCannotProduceVerifiedEvidence() throws Exception {
+        KeyPair trustedPair = keyPair();
+        KeyPair untrustedPair = keyPair();
+        var loader = load(document(encoded(trustedPair), fingerprint(trustedPair), SOURCE,
+                START, END, "ACTIVE", null));
+        var verifier = loader.verifierForAttestation(CAPTURED, SOURCE).orElseThrow();
+        var signedByDifferentPrivateKey = signed(untrustedPair, CAPTURED);
+
+        assertEquals("ATTESTATION_SIGNATURE_INVALID",
+                assertThrows(IllegalArgumentException.class,
+                        () -> verifier.verify(signedByDifferentPrivateKey, ARTIFACT)).getMessage());
+    }
+
+    @Test
     void activeAuthorizedSignerCanProduceEvidenceAsPositiveControl() throws Exception {
         KeyPair pair = keyPair();
         var loader = load(document(encoded(pair), fingerprint(pair), SOURCE,
