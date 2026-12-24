@@ -72,6 +72,53 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     }
 
     @Test
+    void importerRejectsCallerForgedScoreEvenWhenPageMatchesSignedArtifactEnvelope() throws Exception {
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var attestation = signed(pair, "reviewer-test", CSV);
+        var trustedRegistry = load(document(activeEntry(pair)));
+        var evidence = trustedRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, CSV);
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                evidence.seasonCode(), evidence.divisionCode(), evidence.sourceUrl(),
+                evidence.artifactSha256(), evidence.archiveReference(), evidence.sourceVersion());
+        var adapter = new FootballDataUkH2HArtifactAdapter();
+        var source = adapter.parse(descriptor, CSV, CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        var binding = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), HISTORY_FIXTURE_ID, COMPETITION, HOME, AWAY,
+                "offline-identity-review:fixture-row-2", "offline-identity-reviewer");
+        var genuine = adapter.project(source, binding, COMPETITION);
+        String genuinePayload = adapter.retainedPagePayload(descriptor, CSV, List.of(genuine));
+
+        var pageJson = (com.fasterxml.jackson.databind.node.ObjectNode) MAPPER.readTree(genuinePayload);
+        var forgedRecord = (com.fasterxml.jackson.databind.node.ObjectNode) pageJson.path("results").get(0);
+        forgedRecord.put("FTHG", 9);
+        String forgedRecordPayload = MAPPER.writeValueAsString(forgedRecord);
+        var forgedResult = new TrustedH2HHistoryImporter.SourceResult(
+                genuine.sourceFixtureId(), genuine.fixtureId(), genuine.sourceRecordId(),
+                genuine.competitionId(), genuine.date(), genuine.homeTeamId(), genuine.awayTeamId(),
+                9, genuine.awayScore(), forgedRecordPayload);
+        String scope = "competition=" + COMPETITION + "\\n"
+                + "home=" + HOME + "\\n"
+                + "away=" + AWAY + "\\n"
+                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\\n"
+                + "toExclusive=" + CURRENT_DATE;
+        var page = new TrustedH2HHistoryImporter.SourcePage(
+                SOURCE, SOURCE_VERSION, scope, 1, null, null, true, 1,
+                List.of(forgedResult), MAPPER.writeValueAsString(pageJson));
+        var importer = new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
+                        evidence.verificationKind() + ":" + evidence.signerId()),
+                (sourceFixtureId, result, current) -> true, trustedRegistry);
+
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer.importVerifiedArtifactWindow(evidence, descriptor, CSV,
+                        currentFixture(), List.of(page), VERIFIED_AT, VERIFIED_AT));
+        assertEquals("PROJECTED_RESULT_SOURCE_FIELD_MAPPING_MISMATCH", rejected.getMessage());
+    }
+
+    @Test
     void rejectsArtifactBytesChangedAfterReviewerAttestation() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
