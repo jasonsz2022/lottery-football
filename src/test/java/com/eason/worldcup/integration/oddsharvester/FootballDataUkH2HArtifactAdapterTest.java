@@ -152,7 +152,7 @@ class FootballDataUkH2HArtifactAdapterTest {
         String pagePayload = adapter.retainedPagePayload(
                 descriptor(BYTES), BYTES, List.of(projected));
 
-        assertNull(H2HPagePayloadBinding.rejectionReason(pagePayload, List.of(projected)));
+        assertNull(H2HPagePayloadBinding.rejectionReason(pagePayload, List.of(projected), descriptor(BYTES), BYTES));
         var page = new ObjectMapper().readTree(pagePayload);
         byte[] retained = java.util.Base64.getDecoder().decode(page.get("rawArtifactBase64").asText());
         assertArrayEquals(BYTES, retained);
