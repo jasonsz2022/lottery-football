@@ -201,9 +201,9 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 "review:competition", capturedAt, verifiedAt, "offline-review",
                 LocalDate.of(2000, 1, 1), null));
         var bindings = List.of(
-                fixtureBinding("fixture:current", "fixture:current", "provider-current-event", capturedAt, verifiedAt),
+                fixtureBinding("fixture:current", "fixture:current", "provider-current-event", CURRENT_DATE, capturedAt, verifiedAt),
                 fixtureBinding("football-data.co.uk:2021:E0:row:2",
-                        "fixture:fulham-arsenal-20200912", "provider-historical-event", capturedAt, verifiedAt));
+                        "fixture:fulham-arsenal-20200912", "provider-historical-event", CURRENT_DATE.minusMonths(12), capturedAt, verifiedAt));
         return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
     }
 
@@ -212,11 +212,11 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     private static VerifiedH2HIdentityRegistry.FixtureBinding fixtureBinding(
-            String sourceFixtureId, String canonicalFixtureId, String providerFixtureId,
+            String sourceFixtureId, String canonicalFixtureId, String providerFixtureId, LocalDate matchDate,
             Instant capturedAt, Instant verifiedAt) {
         return new VerifiedH2HIdentityRegistry.FixtureBinding(
                 sourceFixtureId, canonicalFixtureId, "REVIEWED_FIXTURE_CATALOG", providerFixtureId,
-                "provider-competition", "provider-home", "provider-away", CURRENT_DATE.minusMonths(12),
+                "provider-competition", "provider-home", "provider-away", matchDate,
                 VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                 "review:" + providerFixtureId, capturedAt, verifiedAt, "offline-review");
     }
