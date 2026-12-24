@@ -195,7 +195,7 @@ public final class FootballDataUkH2HArtifactAdapter {
             for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
                 if (result == null || blank(result.rawRecordPayload())) throw reject("PROJECTED_RESULT_PAYLOAD_MISSING");
                 var node = JSON.readTree(result.rawRecordPayload());
-                validateProjectedResult(descriptor, artifactBytes, result, node);
+                verifyProjectedResult(descriptor, artifactBytes, result, node);
                 nodes.add(node);
             }
             var page = JSON.createObjectNode();
