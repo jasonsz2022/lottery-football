@@ -152,7 +152,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 new TrustedH2HHistoryImporter.SourcePolicy(
                         SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
                         evidence.verificationKind() + ":" + evidence.signerId()),
-                (sourceFixtureId, result, current) -> true, trustedRegistry);
+                verifiedIdentityRegistry(), trustedRegistry);
 
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importer.importVerifiedArtifactWindow(
@@ -212,7 +212,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 new TrustedH2HHistoryImporter.SourcePolicy(
                         SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
                         attackerEvidence.verificationKind() + ":" + attackerEvidence.signerId()),
-                (sourceFixtureId, result, current) -> true, applicationRegistry);
+                verifiedIdentityRegistry(), applicationRegistry);
         var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
                 attackerEvidence.seasonCode(), attackerEvidence.divisionCode(), attackerEvidence.sourceUrl(),
                 attackerEvidence.artifactSha256(), attackerEvidence.archiveReference(), attackerEvidence.sourceVersion());
