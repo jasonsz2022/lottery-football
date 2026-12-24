@@ -4,9 +4,13 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HexFormat;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -46,9 +50,10 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         String tampered = prepared.pagePayload().replace("\"homeTeam\":\"Fulham\"",
                 "\"homeTeam\":\"Fakeham\"");
         var page = sourcePage(prepared.projected(), tampered);
-        var importer = importer((sourceId, source, current) -> true);
+        var setup = setup((sourceId, source, current) -> true);
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
-                () -> importer.importWindow(currentFixture(), List.of(page),
+                () -> setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
+                        currentFixture(), List.of(page),
                         Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
         assertEquals("RESULT_PAYLOAD_NOT_STRUCTURALLY_BOUND", rejected.getMessage());
     }
@@ -68,8 +73,9 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 completePage.sourceId(), completePage.sourceVersion(), completePage.queryScope(),
                 completePage.pageNumber(), completePage.requestCursor(), completePage.nextCursor(),
                 completePage.terminal(), 2, completePage.results(), completePage.rawPayload());
+        var setup = setup((sourceId, source, current) -> true);
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
-                () -> importer((sourceId, source, current) -> true).importWindow(
+                () -> setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
                         currentFixture(), List.of(incomplete),
                         Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
         assertEquals("SOURCE_TOTAL_COUNT_MISMATCH", rejected.getMessage());
@@ -94,8 +100,9 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     private static TrustedH2HHistoryImporter.ImportResult importArtifact(
             TrustedH2HHistoryImporter.FixtureIdentityVerifier verifier) {
         var prepared = prepare();
-        return importer(verifier).importWindow(currentFixture(),
-                List.of(sourcePage(prepared.projected(), prepared.pagePayload())),
+        var setup = setup(verifier);
+        return setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
+                currentFixture(), List.of(sourcePage(prepared.projected(), prepared.pagePayload())),
                 Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z"));
     }
 
@@ -113,14 +120,41 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         return new Prepared(projected, payload);
     }
 
-    private static TrustedH2HHistoryImporter importer(
-            TrustedH2HHistoryImporter.FixtureIdentityVerifier verifier) {
-        return new TrustedH2HHistoryImporter(
-                new TrustedH2HHistoryImporter.SourcePolicy(
-                        FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1",
-                        "offline-single-artifact-enumerator-v1", "offline-integration-test-verifier"),
-                verifier);
+    private static ImportSetup setup(TrustedH2HHistoryImporter.FixtureIdentityVerifier identityVerifier) {
+        try {
+            KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            Instant capturedAt = Instant.parse("2021-09-13T00:00:00Z");
+            var unsigned = new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
+                    FootballDataUkH2HArtifactAdapter.SOURCE_ID, descriptor().sourceUrl(), "2021", "E0",
+                    "football-data-csv-v1", capturedAt,
+                    FootballDataUkH2HSourceEvidenceVerifier.sha256(ARTIFACT),
+                    "archive:offline-test", "bridge-test-signer", Base64.getEncoder().encodeToString(new byte[]{1}));
+            Signature signature = Signature.getInstance("Ed25519");
+            signature.initSign(pair.getPrivate());
+            signature.update(FootballDataUkH2HSourceEvidenceVerifier.signingPayload(unsigned));
+            var attestation = new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
+                    unsigned.sourceId(), unsigned.sourceUrl(), unsigned.seasonCode(), unsigned.divisionCode(),
+                    unsigned.sourceVersion(), unsigned.capturedAt(), unsigned.artifactSha256(),
+                    unsigned.archiveReference(), unsigned.signerId(), Base64.getEncoder().encodeToString(signature.sign()));
+            var signer = new FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner(
+                    "bridge-test-signer", Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+                    FootballDataUkH2HArtifactAdapter.SOURCE_ID,
+                    Instant.parse("2021-01-01T00:00:00Z"), Instant.parse("2022-01-01T00:00:00Z"));
+            var evidence = new FootballDataUkH2HSourceEvidenceVerifier(List.of(signer)).verify(attestation, ARTIFACT);
+            var importer = new TrustedH2HHistoryImporter(
+                    new TrustedH2HHistoryImporter.SourcePolicy(
+                            FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1",
+                            "offline-single-artifact-enumerator-v1",
+                            evidence.verificationKind() + ":" + evidence.signerId()),
+                    identityVerifier);
+            return new ImportSetup(importer, evidence);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Unable to create offline signed H2H fixture", failure);
+        }
     }
+
+    private record ImportSetup(TrustedH2HHistoryImporter importer,
+            FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence evidence) { }
 
     private static TrustedH2HHistoryImporter.SourcePage sourcePage(
             TrustedH2HHistoryImporter.SourceResult result, String rawPayload) {

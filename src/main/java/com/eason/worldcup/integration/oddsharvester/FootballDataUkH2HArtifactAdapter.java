@@ -151,12 +151,12 @@ public final class FootballDataUkH2HArtifactAdapter {
             String rowDivision = value(row, div);
             if (!descriptor.divisionCode().equals(rowDivision)) throw reject("CSV_DIVISION_MISMATCH");
             LocalDate matchDate = parseDate(value(row, date));
-            // Rows outside the requested half-open window are irrelevant, even if
-            // they belong to an adjacent season in the same retained CSV transcript.
+            // Every row in the pinned season artifact must belong to that season,
+            // including rows later excluded by the requested H2H observation window.
+            validateSeason(matchDate, descriptor.seasonCode());
             if (matchDate.isBefore(windowStartInclusive) || !matchDate.isBefore(windowEndExclusive)) {
                 continue;
             }
-            validateSeason(matchDate, descriptor.seasonCode());
             String homeName = required(value(row, home), "CSV_HOME_TEAM_MISSING");
             String awayName = required(value(row, away), "CSV_AWAY_TEAM_MISSING");
             if (homeName.equals(awayName)) throw reject("CSV_TEAM_PAIR_INVALID");
