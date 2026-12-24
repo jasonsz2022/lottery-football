@@ -29,12 +29,12 @@ The verifier continues to trust only keys injected from application policy. An a
 - The only permitted source authorization in this H2H registry is `football-data.co.uk`. Unknown/other source IDs are rejected rather than ignored.
 - A key interval must be non-empty. Non-revoked key versions for the same reviewer cannot overlap.
 - A revoked key requires a revocation timestamp and is never emitted as a trusted signer, even for a historical capture timestamp.
-- Retired keys are not emitted as active trust roots.
-- Rotation lineage must point to a different key version for the same reviewer; the successor validity must not overlap the predecessor validity.
-- At verification time, only active, source-authorized keys whose validity interval contains that time are projected to the existing verifier trust input.
-- Empty, expired, revoked, retired, unauthorized, malformed, or ambiguous trust state never degrades into permissive verification.
+- A retired key cannot validate captures at or after its exclusive `validToExclusive` boundary, but it remains eligible for attestations captured inside its original validity interval. The retirement boundary is represented by that exclusive end timestamp.
+- Rotation lineage must point to a different key version for the same reviewer. Non-revoked predecessor/successor validity intervals must not overlap; an emergency successor to a revoked predecessor may begin at or after the predecessor's `revokedAt` timestamp.
+- Projection is resolved against the attestation's `capturedAt`, not the later wall-clock verification time. Only source-authorized, non-revoked keys whose validity interval contains `capturedAt` are projected to the existing verifier trust input. This permits historical verification after normal retirement while preserving fail-closed revocation.
+- Empty, expired, revoked, retired-out-of-window, unauthorized, malformed, or ambiguous trust state never degrades into permissive verification.
 
-The active signer projection is intentionally narrow and is not an enrollment or registry mutation API.
+The capture-time signer projection is intentionally narrow and is not an enrollment or registry mutation API.
 
 ## Rotation and revocation operations
 
