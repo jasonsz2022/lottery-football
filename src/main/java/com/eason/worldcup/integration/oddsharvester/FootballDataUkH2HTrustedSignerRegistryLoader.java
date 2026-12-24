@@ -32,7 +32,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
     private final Object trustAnchor = new Object();
 
     @Autowired
-    public FootballDataUkH2HTrustedSignerRegistryLoader(
+    FootballDataUkH2HTrustedSignerRegistryLoader(
             ResourceLoader resourceLoader, ObjectMapper objectMapper,
             @Value("${football-data.h2h-trusted-signer-registry.location:" + DEFAULT_LOCATION + "}") String location) {
         if (resourceLoader == null || objectMapper == null || location == null || location.isBlank()) {
