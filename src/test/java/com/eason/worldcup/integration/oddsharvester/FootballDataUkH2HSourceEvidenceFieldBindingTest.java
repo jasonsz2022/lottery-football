@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FootballDataUkH2HSourceEvidenceFieldBindingTest {
@@ -52,6 +53,17 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
 
         assertRejected(trusted, changedSeason, ARTIFACT, "ATTESTATION_SIGNATURE_INVALID");
         assertRejected(trusted, changedDivision, ARTIFACT, "ATTESTATION_SIGNATURE_INVALID");
+
+        var seasonOnly = copy(valid, valid.sourceUrl(), "2020", valid.divisionCode(),
+                valid.sourceVersion(), valid.artifactSha256());
+        var divisionOnly = copy(valid, valid.sourceUrl(), valid.seasonCode(), "E1",
+                valid.sourceVersion(), valid.artifactSha256());
+        assertFalse(java.util.Arrays.equals(
+                FootballDataUkH2HSourceEvidenceVerifier.signingPayload(valid),
+                FootballDataUkH2HSourceEvidenceVerifier.signingPayload(seasonOnly)));
+        assertFalse(java.util.Arrays.equals(
+                FootballDataUkH2HSourceEvidenceVerifier.signingPayload(valid),
+                FootballDataUkH2HSourceEvidenceVerifier.signingPayload(divisionOnly)));
     }
 
     @Test
