@@ -149,7 +149,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                     """.formatted(Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
                     HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded())),
                     FootballDataUkH2HArtifactAdapter.SOURCE_ID);
-            var trustedRegistry = new FootballDataUkH2HTrustedSignerRegistryLoader(
+            var trustedRegistry = TrustedH2HTestAccess.signerLoader(
                     new ByteArrayInputStream(registryJson.getBytes(StandardCharsets.UTF_8)),
                     new ObjectMapper().findAndRegisterModules());
             var evidence = trustedRegistry.verifierForAttestation(capturedAt,
@@ -204,11 +204,11 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 fixtureBinding("fixture:current", "fixture:current", "provider-current-event", CURRENT_DATE, capturedAt, verifiedAt),
                 fixtureBinding("football-data.co.uk:2021:E0:row:2",
                         "fixture:fulham-arsenal-20200912", "provider-historical-event", CURRENT_DATE.minusMonths(12), capturedAt, verifiedAt));
-        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
+        return TrustedH2HTestAccess.identityRegistry(teams, competitions, bindings);
     }
 
     private static VerifiedH2HIdentityRegistry emptyIdentityRegistry() {
-        return new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of());
+        return TrustedH2HTestAccess.identityRegistry(List.of(), List.of(), List.of());
     }
 
     private static VerifiedH2HIdentityRegistry.FixtureBinding fixtureBinding(
