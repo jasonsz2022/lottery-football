@@ -30,12 +30,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
 
     @Test
     void verifiedOfflineArtifactFlowsThroughAdapterIntoImporterCreatedEvidenceStore() {
-        var result = importArtifact((sourceId, source, current) ->
-                sourceId.equals(source.sourceFixtureId())
-                        && source.fixtureId().equals("fixture:fulham-arsenal-20200912")
-                        && source.competitionId().equals(current.competitionId())
-                        && source.homeTeamId().equals(HOME)
-                        && source.awayTeamId().equals(AWAY));
+        var result = importArtifact(verifiedIdentityRegistry());
 
         assertEquals(LocalDate.of(2019, 9, 12), result.manifest().windowStartInclusive());
         assertEquals(CURRENT_DATE, result.manifest().windowEndExclusive());
@@ -53,7 +48,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         String tampered = prepared.pagePayload().replace("\"homeTeam\":\"Fulham\"",
                 "\"homeTeam\":\"Fakeham\"");
         var page = sourcePage(prepared.projected(), tampered);
-        var setup = setup((sourceId, source, current) -> true);
+        var setup = setup(verifiedIdentityRegistry());
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
                         currentFixture(), List.of(page),
@@ -64,8 +59,8 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     @Test
     void importerRejectsCanonicalIdentityThatIndependentVerifierDoesNotApprove() {
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
-                () -> importArtifact((sourceId, source, current) -> false));
-        assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
+                () -> importArtifact(emptyIdentityRegistry()));
+        assertEquals("H2H_IDENTITY_REGISTRY_FIXTURE_BINDING_MISSING", rejected.getMessage());
     }
 
     @Test
@@ -76,7 +71,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 completePage.sourceId(), completePage.sourceVersion(), completePage.queryScope(),
                 completePage.pageNumber(), completePage.requestCursor(), completePage.nextCursor(),
                 completePage.terminal(), 2, completePage.results(), completePage.rawPayload());
-        var setup = setup((sourceId, source, current) -> true);
+        var setup = setup(verifiedIdentityRegistry());
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
                         currentFixture(), List.of(incomplete),
@@ -100,10 +95,9 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         assertEquals(LocalDate.of(2020, 5, 29), rows.get(0).date());
     }
 
-    private static TrustedH2HHistoryImporter.ImportResult importArtifact(
-            TrustedH2HHistoryImporter.FixtureIdentityVerifier verifier) {
+    private static TrustedH2HHistoryImporter.ImportResult importArtifact(VerifiedH2HIdentityRegistry identityRegistry) {
         var prepared = prepare();
-        var setup = setup(verifier);
+        var setup = setup(identityRegistry);
         return setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
                 currentFixture(), List.of(sourcePage(prepared.projected(), prepared.pagePayload())),
                 Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z"));
@@ -123,7 +117,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         return new Prepared(projected, payload);
     }
 
-    private static ImportSetup setup(TrustedH2HHistoryImporter.FixtureIdentityVerifier identityVerifier) {
+    private static ImportSetup setup(VerifiedH2HIdentityRegistry identityRegistry) {
         try {
             KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
             Instant capturedAt = Instant.parse("2021-09-13T00:00:00Z");
@@ -165,7 +159,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                             FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1",
                             "offline-single-artifact-enumerator-v1",
                             evidence.verificationKind() + ":" + evidence.signerId()),
-                    identityVerifier, trustedRegistry);
+                    identityRegistry, trustedRegistry);
             return new ImportSetup(importer, evidence);
         } catch (Exception failure) {
             throw new IllegalStateException("Unable to create offline signed H2H fixture", failure);
@@ -185,6 +179,46 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         return new TrustedH2HHistoryImporter.SourcePage(
                 FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1", scope,
                 1, null, null, true, 1, List.of(result), rawPayload);
+    }
+
+    private static VerifiedH2HIdentityRegistry verifiedIdentityRegistry() {
+        Instant capturedAt = Instant.parse("2021-09-13T00:00:00Z");
+        Instant verifiedAt = Instant.parse("2021-09-14T00:00:00Z");
+        var teams = List.of(
+                new VerifiedH2HIdentityRegistry.TeamMapping(
+                        "REVIEWED_FIXTURE_CATALOG", "provider-home", HOME,
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "review:home", capturedAt, verifiedAt, "offline-review",
+                        LocalDate.of(2000, 1, 1), null),
+                new VerifiedH2HIdentityRegistry.TeamMapping(
+                        "REVIEWED_FIXTURE_CATALOG", "provider-away", AWAY,
+                        VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                        "review:away", capturedAt, verifiedAt, "offline-review",
+                        LocalDate.of(2000, 1, 1), null));
+        var competitions = List.of(new VerifiedH2HIdentityRegistry.CompetitionMapping(
+                "REVIEWED_FIXTURE_CATALOG", "provider-competition", COMPETITION,
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:competition", capturedAt, verifiedAt, "offline-review",
+                LocalDate.of(2000, 1, 1), null));
+        var bindings = List.of(
+                fixtureBinding("fixture:current", "fixture:current", "provider-current-event", capturedAt, verifiedAt),
+                fixtureBinding("football-data.co.uk:2021:E0:row:2",
+                        "fixture:fulham-arsenal-20200912", "provider-historical-event", capturedAt, verifiedAt));
+        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
+    }
+
+    private static VerifiedH2HIdentityRegistry emptyIdentityRegistry() {
+        return new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of());
+    }
+
+    private static VerifiedH2HIdentityRegistry.FixtureBinding fixtureBinding(
+            String sourceFixtureId, String canonicalFixtureId, String providerFixtureId,
+            Instant capturedAt, Instant verifiedAt) {
+        return new VerifiedH2HIdentityRegistry.FixtureBinding(
+                sourceFixtureId, canonicalFixtureId, "REVIEWED_FIXTURE_CATALOG", providerFixtureId,
+                "provider-competition", "provider-home", "provider-away", CURRENT_DATE.minusMonths(12),
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:" + providerFixtureId, capturedAt, verifiedAt, "offline-review");
     }
 
     private static HeadToHeadOpeningOddsAnalyzer.Fixture currentFixture() {
