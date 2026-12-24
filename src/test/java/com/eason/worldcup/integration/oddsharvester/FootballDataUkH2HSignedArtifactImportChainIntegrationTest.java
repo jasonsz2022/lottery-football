@@ -145,9 +145,9 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         LocalDate to = LocalDate.of(2021, 9, 1);
         var adapter = new FootballDataUkH2HArtifactAdapter();
 
-        byte[] firstSeasonCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\\r\\n"
-                + "E0,31/08/19,Before,Arsenal,1,0\\r\\n"
-                + "E0,01/09/19,Fulham,Arsenal,0,3\\r\\n")
+        byte[] firstSeasonCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\r\n"
+                + "E0,31/08/19,Before,Arsenal,1,0\r\n"
+                + "E0,01/09/19,Fulham,Arsenal,0,3\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var firstSeason = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
                 "2020", "E0", "https://www.football-data.co.uk/mmz4281/2020/E0.csv",
@@ -157,9 +157,9 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         assertEquals(List.of(from),
                 startMatches.stream().map(FootballDataUkH2HArtifactAdapter.SourceMatch::date).toList());
 
-        byte[] lastSeasonCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\\r\\n"
-                + "E0,31/08/21,Fulham,Arsenal,1,2\\r\\n"
-                + "E0,01/09/21,After,Arsenal,2,0\\r\\n")
+        byte[] lastSeasonCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\r\n"
+                + "E0,31/08/21,Fulham,Arsenal,1,2\r\n"
+                + "E0,01/09/21,After,Arsenal,2,0\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var lastSeason = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
                 "2021", "E0", "https://www.football-data.co.uk/mmz4281/2021/E0.csv",
