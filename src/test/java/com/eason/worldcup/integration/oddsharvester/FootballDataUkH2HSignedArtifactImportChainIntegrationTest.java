@@ -35,8 +35,8 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     private static final String CURRENT_FIXTURE_ID = "fixture:current";
     private static final String HISTORY_FIXTURE_ID = "fixture:fulham-arsenal-20200912";
     private static final String ARCHIVE_REFERENCE = "offline-test-archive:season-2021:E0";
-    private static final byte[] CSV = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n"
-            + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n")
+    private static final byte[] CSV = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
+            + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n")
             .getBytes(StandardCharsets.UTF_8);
 
     @Test
@@ -157,10 +157,10 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 "offline-identity-review:fixture-row-2", "offline-identity-reviewer");
         var projected = adapter.project(source, binding, COMPETITION);
         String pagePayload = adapter.retainedPagePayload(descriptor, artifact, List.of(projected));
-        String scope = "competition=" + COMPETITION + "\\n"
-                + "home=" + HOME + "\\n"
-                + "away=" + AWAY + "\\n"
-                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\\n"
+        String scope = "competition=" + COMPETITION + "\n"
+                + "home=" + HOME + "\n"
+                + "away=" + AWAY + "\n"
+                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\n"
                 + "toExclusive=" + CURRENT_DATE;
         var page = new TrustedH2HHistoryImporter.SourcePage(
                 evidence.sourceId(), evidence.sourceVersion(), scope,
