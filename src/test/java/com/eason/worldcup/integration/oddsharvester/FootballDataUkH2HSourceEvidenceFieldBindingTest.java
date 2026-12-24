@@ -67,6 +67,18 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
     }
 
     @Test
+    void signerIdIsCryptographicallyBoundAcrossTrustedSigners() throws Exception {
+        KeyPair originalSigner = keyPair();
+        KeyPair alternateSigner = keyPair();
+        var valid = signed(originalSigner, ARTIFACT);
+        var changedSignerId = copySigner(valid, "offline-field-binding-alternate");
+
+        var verifier = loader(originalSigner, alternateSigner)
+                .verifierForAttestation(valid.capturedAt(), SOURCE).orElseThrow();
+        assertRejected(verifier, changedSignerId, ARTIFACT, "ATTESTATION_SIGNATURE_INVALID");
+    }
+
+    @Test
     void sourceVersionIsCryptographicallyBound() throws Exception {
         KeyPair trusted = keyPair();
         var valid = signed(trusted, ARTIFACT);
@@ -104,6 +116,12 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
             byte[] artifact, String expectedReason) throws Exception {
         var verifier = loader(trusted)
                 .verifierForAttestation(attestation.capturedAt(), SOURCE).orElseThrow();
+        assertRejected(verifier, attestation, artifact, expectedReason);
+    }
+
+    private static void assertRejected(FootballDataUkH2HSourceEvidenceVerifier verifier,
+            FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation attestation,
+            byte[] artifact, String expectedReason) {
         var rejected = assertThrows(IllegalArgumentException.class,
                 () -> verifier.verify(attestation, artifact));
         assertEquals(expectedReason, rejected.getMessage());
@@ -121,6 +139,15 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
         return copy(unsigned, unsigned.sourceUrl(), unsigned.seasonCode(), unsigned.divisionCode(),
                 unsigned.sourceVersion(), unsigned.artifactSha256(),
                 Base64.getEncoder().encodeToString(signature.sign()));
+    }
+
+    private static FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation copySigner(
+            FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation source,
+            String signerId) {
+        return new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
+                source.sourceId(), source.sourceUrl(), source.seasonCode(), source.divisionCode(),
+                source.sourceVersion(), source.capturedAt(), source.artifactSha256(),
+                source.archiveReference(), signerId, source.signatureBase64());
     }
 
     private static FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation copy(
@@ -152,6 +179,31 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                 }]}
                 """.formatted(SIGNER, publicKey, fingerprint, SOURCE, KEY_START, KEY_END);
+        return TrustedH2HTestAccess.signerLoader(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
+    }
+
+    private static FootballDataUkH2HTrustedSignerRegistryLoader loader(
+            KeyPair first, KeyPair second) throws Exception {
+        String firstPublicKey = Base64.getEncoder().encodeToString(first.getPublic().getEncoded());
+        String firstFingerprint = sha256(first.getPublic().getEncoded());
+        String secondPublicKey = Base64.getEncoder().encodeToString(second.getPublic().getEncoded());
+        String secondFingerprint = sha256(second.getPublic().getEncoded());
+        String json = """
+                {"schemaVersion":1,"keys":[
+                  {"signerId":"%s","keyId":"offline-field-binding-key-1",
+                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                   "authorizedSourceIds":["%s"],
+                   "validFromInclusive":"%s","validToExclusive":"%s",
+                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null},
+                  {"signerId":"offline-field-binding-alternate","keyId":"offline-field-binding-key-2",
+                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                   "authorizedSourceIds":["%s"],
+                   "validFromInclusive":"%s","validToExclusive":"%s",
+                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null}
+                ]}
+                """.formatted(SIGNER, firstPublicKey, firstFingerprint, SOURCE, KEY_START, KEY_END,
+                secondPublicKey, secondFingerprint, SOURCE, KEY_START, KEY_END);
         return TrustedH2HTestAccess.signerLoader(
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
     }
