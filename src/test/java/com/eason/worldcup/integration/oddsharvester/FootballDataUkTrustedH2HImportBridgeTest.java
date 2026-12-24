@@ -1,6 +1,9 @@
 package com.eason.worldcup.integration.oddsharvester;
 
 import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.ByteArrayInputStream;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -140,13 +143,29 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                     "bridge-test-signer", Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
                     FootballDataUkH2HArtifactAdapter.SOURCE_ID,
                     Instant.parse("2021-01-01T00:00:00Z"), Instant.parse("2022-01-01T00:00:00Z"));
-            var evidence = new FootballDataUkH2HSourceEvidenceVerifier(List.of(signer)).verify(attestation, ARTIFACT);
+            String registryJson = """
+                    {"schemaVersion":1,"keys":[{
+                      "signerId":"bridge-test-signer","keyId":"bridge-test-key",
+                      "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                      "authorizedSourceIds":["%s"],
+                      "validFromInclusive":"2021-01-01T00:00:00Z",
+                      "validToExclusive":"2022-01-01T00:00:00Z",
+                      "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
+                    }]}
+                    """.formatted(Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded())),
+                    FootballDataUkH2HArtifactAdapter.SOURCE_ID);
+            var trustedRegistry = new FootballDataUkH2HTrustedSignerRegistryLoader(
+                    new ByteArrayInputStream(registryJson.getBytes(StandardCharsets.UTF_8)),
+                    new ObjectMapper().findAndRegisterModules());
+            var evidence = trustedRegistry.verifierForAttestation(capturedAt,
+                    FootballDataUkH2HArtifactAdapter.SOURCE_ID).orElseThrow().verify(attestation, ARTIFACT);
             var importer = new TrustedH2HHistoryImporter(
                     new TrustedH2HHistoryImporter.SourcePolicy(
                             FootballDataUkH2HArtifactAdapter.SOURCE_ID, "football-data-csv-v1",
                             "offline-single-artifact-enumerator-v1",
                             evidence.verificationKind() + ":" + evidence.signerId()),
-                    identityVerifier);
+                    identityVerifier, trustedRegistry);
             return new ImportSetup(importer, evidence);
         } catch (Exception failure) {
             throw new IllegalStateException("Unable to create offline signed H2H fixture", failure);

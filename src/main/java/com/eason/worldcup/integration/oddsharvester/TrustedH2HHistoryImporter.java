@@ -117,10 +117,17 @@ public final class TrustedH2HHistoryImporter {
 
     private final SourcePolicy policy;
     private final FixtureIdentityVerifier identityVerifier;
+    private final FootballDataUkH2HTrustedSignerRegistryLoader trustedSignerRegistry;
 
     public TrustedH2HHistoryImporter(SourcePolicy policy, FixtureIdentityVerifier identityVerifier) {
+        this(policy, identityVerifier, null);
+    }
+
+    public TrustedH2HHistoryImporter(SourcePolicy policy, FixtureIdentityVerifier identityVerifier,
+            FootballDataUkH2HTrustedSignerRegistryLoader trustedSignerRegistry) {
         this.policy = Objects.requireNonNull(policy, "policy");
         this.identityVerifier = Objects.requireNonNull(identityVerifier, "identityVerifier");
+        this.trustedSignerRegistry = trustedSignerRegistry;
     }
 
     /**
@@ -154,6 +161,9 @@ public final class TrustedH2HHistoryImporter {
         Objects.requireNonNull(evidence, "evidence");
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(artifactBytes, "artifactBytes");
+        if (trustedSignerRegistry == null || !trustedSignerRegistry.owns(evidence)) {
+            reject("VERIFIED_ARTIFACT_TRUST_ROOT_MISMATCH");
+        }
         if (!FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(evidence.sourceId())
                 || !FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND.equals(evidence.verificationKind())
                 || !evidence.sourceId().equals(policy.sourceId())

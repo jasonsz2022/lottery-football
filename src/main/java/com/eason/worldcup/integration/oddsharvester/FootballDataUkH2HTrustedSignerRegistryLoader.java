@@ -29,6 +29,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
             "authorizedSourceIds", "validFromInclusive", "validToExclusive",
             "status", "revokedAt", "supersedesKeyId");
     private final FootballDataUkH2HTrustedSignerRegistry.Registry registry;
+    private final Object trustAnchor = new Object();
 
     @Autowired
     public FootballDataUkH2HTrustedSignerRegistryLoader(
@@ -46,7 +47,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
         }
     }
 
-    public FootballDataUkH2HTrustedSignerRegistryLoader(InputStream input, ObjectMapper objectMapper) {
+    FootballDataUkH2HTrustedSignerRegistryLoader(InputStream input, ObjectMapper objectMapper) {
         if (input == null || objectMapper == null) {
             throw new IllegalArgumentException("H2H trusted signer registry input and mapper are required");
         }
@@ -59,6 +60,10 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
 
     public FootballDataUkH2HTrustedSignerRegistry.Registry registry() { return registry; }
 
+    boolean owns(FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence evidence) {
+        return evidence != null && evidence.wasVerifiedBy(trustAnchor);
+    }
+
     public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> trustedSignersForAttestation(
             Instant capturedAt, String requiredSourceId) {
         return registry.trustedSignersForAttestation(capturedAt, requiredSourceId);
@@ -69,7 +74,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
         List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> signers =
                 trustedSignersForAttestation(capturedAt, requiredSourceId);
         return signers.isEmpty() ? java.util.Optional.empty()
-                : java.util.Optional.of(new FootballDataUkH2HSourceEvidenceVerifier(signers));
+                : java.util.Optional.of(new FootballDataUkH2HSourceEvidenceVerifier(signers, trustAnchor));
     }
 
     private static FootballDataUkH2HTrustedSignerRegistry.Registry parse(

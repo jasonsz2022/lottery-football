@@ -43,11 +43,13 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     void signedArtifactFlowsThroughAdapterIdentityRegistryImporterAndHistoryValidator() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
-        var verifiedArtifact = verify(pair, attestation, CSV, activeEntry(pair));
+        var trustedRegistry = load(document(activeEntry(pair)));
+        var verifiedArtifact = trustedRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, CSV);
         assertEquals(FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND,
                 verifiedArtifact.verificationKind());
 
-        var imported = importVerifiedArtifact(verifiedArtifact, CSV, verifiedIdentityRegistry());
+        var imported = importVerifiedArtifact(verifiedArtifact, trustedRegistry, CSV, verifiedIdentityRegistry());
         assertEquals(CURRENT_DATE.minusMonths(24), imported.manifest().windowStartInclusive());
         assertEquals(CURRENT_DATE, imported.manifest().windowEndExclusive());
         assertEquals(List.of(HISTORY_FIXTURE_ID), imported.manifest().expectedFixtureIds());
@@ -84,7 +86,9 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     void importerRejectsArtifactBytesDifferentFromVerifiedCapability() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
-        var evidence = verify(pair, attestation, CSV, activeEntry(pair));
+        var trustedRegistry = load(document(activeEntry(pair)));
+        var evidence = trustedRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, CSV);
         var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
                 evidence.seasonCode(), evidence.divisionCode(), evidence.sourceUrl(),
                 evidence.artifactSha256(), evidence.archiveReference(), evidence.sourceVersion());
@@ -92,7 +96,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 new TrustedH2HHistoryImporter.SourcePolicy(
                         SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
                         evidence.verificationKind() + ":" + evidence.signerId()),
-                (sourceFixtureId, result, current) -> true);
+                (sourceFixtureId, result, current) -> true, trustedRegistry);
 
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importer.importVerifiedArtifactWindow(
@@ -133,10 +137,34 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 new TrustedH2HHistoryImporter.SourcePolicy(
                         SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
                         FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND + ":reviewer-test"),
-                (sourceFixtureId, result, current) -> true);
+                (sourceFixtureId, result, current) -> true, loader);
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importer.importWindow(null, null, null, null));
         assertEquals("VERIFIED_ARTIFACT_EVIDENCE_REQUIRED", rejected.getMessage());
+    }
+
+    @Test
+    void callerSuppliedRegistryAndSelfSignedAttestationCannotPassTrustedImporter() throws Exception {
+        KeyPair attackerPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var attackerRegistry = load(document(activeEntry(attackerPair)));
+        var attestation = signed(attackerPair, "reviewer-test", CSV);
+        var attackerEvidence = attackerRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, CSV);
+
+        var applicationRegistry = load("{\"schemaVersion\":1,\"keys\":[]}");
+        var importer = new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
+                        attackerEvidence.verificationKind() + ":" + attackerEvidence.signerId()),
+                (sourceFixtureId, result, current) -> true, applicationRegistry);
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                attackerEvidence.seasonCode(), attackerEvidence.divisionCode(), attackerEvidence.sourceUrl(),
+                attackerEvidence.artifactSha256(), attackerEvidence.archiveReference(), attackerEvidence.sourceVersion());
+
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importer.importVerifiedArtifactWindow(attackerEvidence, descriptor, CSV,
+                        currentFixture(), List.of(), VERIFIED_AT, VERIFIED_AT));
+        assertEquals("VERIFIED_ARTIFACT_TRUST_ROOT_MISMATCH", rejected.getMessage());
     }
 
     @Test
@@ -175,20 +203,13 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     void importerRejectsArtifactRowsWithoutIndependentCanonicalIdentityEvidence() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
-        var verifiedArtifact = verify(pair, attestation, CSV, activeEntry(pair));
+        var trustedRegistry = load(document(activeEntry(pair)));
+        var verifiedArtifact = trustedRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, CSV);
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
-                () -> importVerifiedArtifact(verifiedArtifact, CSV,
+                () -> importVerifiedArtifact(verifiedArtifact, trustedRegistry, CSV,
                         new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of())));
         assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
-    }
-
-    private static FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence verify(
-            KeyPair pair,
-            FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation attestation,
-            byte[] artifact,
-            FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry) {
-        return load(document(entry)).verifierForAttestation(CAPTURED_AT, SOURCE)
-                .orElseThrow().verify(attestation, artifact);
     }
 
     private static FootballDataUkH2HSourceEvidenceVerifier verifier(
@@ -198,6 +219,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
 
     private static TrustedH2HHistoryImporter.ImportResult importVerifiedArtifact(
             FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence evidence,
+            FootballDataUkH2HTrustedSignerRegistryLoader trustedRegistry,
             byte[] artifact,
             VerifiedH2HIdentityRegistry identityRegistry) {
         assertEquals(SOURCE, evidence.sourceId());
@@ -238,7 +260,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                             result.homeTeamId(), result.awayTeamId(),
                             result.homeScore(), result.awayScore(), Map.of());
                     return identityRegistry.validate(current, List.of(historicalIdentity)).verified();
-                });
+                }, trustedRegistry);
         return importer.importVerifiedArtifactWindow(evidence, descriptor, artifact,
                 currentFixture(), List.of(page),
                 Instant.parse("2021-09-14T00:00:00Z"),
