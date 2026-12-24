@@ -272,7 +272,7 @@ public final class FootballDataUkH2HArtifactAdapter {
                 binding.canonicalAwayTeamId(), source.homeScore(), source.awayScore(), rawRecord);
     }
 
-    private static void validateProjectedResult(
+    static void verifyProjectedResult(
             ArtifactDescriptor descriptor,
             byte[] artifactBytes,
             TrustedH2HHistoryImporter.SourceResult result,
