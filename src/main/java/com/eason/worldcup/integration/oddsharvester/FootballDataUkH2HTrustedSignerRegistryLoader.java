@@ -32,7 +32,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
     private final Object trustAnchor = new Object();
 
     @Autowired
-    FootballDataUkH2HTrustedSignerRegistryLoader(
+    private FootballDataUkH2HTrustedSignerRegistryLoader(
             ResourceLoader resourceLoader, ObjectMapper objectMapper,
             @Value("${football-data.h2h-trusted-signer-registry.location:" + DEFAULT_LOCATION + "}") String location) {
         if (resourceLoader == null || objectMapper == null || location == null || location.isBlank()) {
@@ -47,7 +47,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
         }
     }
 
-    FootballDataUkH2HTrustedSignerRegistryLoader(InputStream input, ObjectMapper objectMapper) {
+    private FootballDataUkH2HTrustedSignerRegistryLoader(InputStream input, ObjectMapper objectMapper) {
         if (input == null || objectMapper == null) {
             throw new IllegalArgumentException("H2H trusted signer registry input and mapper are required");
         }
