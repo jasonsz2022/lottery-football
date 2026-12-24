@@ -79,25 +79,61 @@ public final class FootballDataUkH2HSourceEvidenceVerifier {
         }
     }
 
-    public record VerifiedArtifactEvidence(
-            String sourceId,
-            String sourceUrl,
-            String seasonCode,
-            String divisionCode,
-            String sourceVersion,
-            Instant capturedAt,
-            String artifactSha256,
-            String archiveReference,
-            String signerId,
-            String verificationKind) { }
+    /**
+     * Capability proving that this exact artifact was checked by this verifier.
+     * Construction is private so callers cannot manufacture verified evidence.
+     */
+    public static final class VerifiedArtifactEvidence {
+        private final String sourceId;
+        private final String sourceUrl;
+        private final String seasonCode;
+        private final String divisionCode;
+        private final String sourceVersion;
+        private final Instant capturedAt;
+        private final String artifactSha256;
+        private final String archiveReference;
+        private final String signerId;
+        private final String verificationKind;
+        private final Object trustAnchor;
+
+        private VerifiedArtifactEvidence(String sourceId, String sourceUrl, String seasonCode,
+                String divisionCode, String sourceVersion, Instant capturedAt, String artifactSha256,
+                String archiveReference, String signerId, String verificationKind, Object trustAnchor) {
+            this.sourceId = sourceId;
+            this.sourceUrl = sourceUrl;
+            this.seasonCode = seasonCode;
+            this.divisionCode = divisionCode;
+            this.sourceVersion = sourceVersion;
+            this.capturedAt = capturedAt;
+            this.artifactSha256 = artifactSha256;
+            this.archiveReference = archiveReference;
+            this.signerId = signerId;
+            this.verificationKind = verificationKind;
+            this.trustAnchor = Objects.requireNonNull(trustAnchor, "trustAnchor");
+        }
+
+        public String sourceId() { return sourceId; }
+        public String sourceUrl() { return sourceUrl; }
+        public String seasonCode() { return seasonCode; }
+        public String divisionCode() { return divisionCode; }
+        public String sourceVersion() { return sourceVersion; }
+        public Instant capturedAt() { return capturedAt; }
+        public String artifactSha256() { return artifactSha256; }
+        public String archiveReference() { return archiveReference; }
+        public String signerId() { return signerId; }
+        public String verificationKind() { return verificationKind; }
+        boolean wasVerifiedBy(Object expectedTrustAnchor) { return trustAnchor == expectedTrustAnchor; }
+    }
 
     private final List<TrustedSigner> trustedSigners;
+    private final Object trustAnchor;
 
-    public FootballDataUkH2HSourceEvidenceVerifier(List<TrustedSigner> trustedSigners) {
+    FootballDataUkH2HSourceEvidenceVerifier(List<TrustedSigner> trustedSigners, Object trustAnchor) {
         if (trustedSigners == null || trustedSigners.isEmpty()) {
             throw reject("TRUSTED_SIGNER_REGISTRY_EMPTY");
         }
         this.trustedSigners = List.copyOf(trustedSigners);
+        this.trustAnchor = Objects.requireNonNull(trustAnchor, "trustAnchor");
         if (this.trustedSigners.stream().map(TrustedSigner::signerId).distinct().count()
                 != this.trustedSigners.size()) {
             throw reject("TRUSTED_SIGNER_ID_DUPLICATE");
@@ -149,7 +185,7 @@ public final class FootballDataUkH2HSourceEvidenceVerifier {
         return new VerifiedArtifactEvidence(attestation.sourceId(), attestation.sourceUrl(),
                 attestation.seasonCode(), attestation.divisionCode(), attestation.sourceVersion(),
                 attestation.capturedAt(), actualDigest, attestation.archiveReference(),
-                attestation.signerId(), VERIFICATION_KIND);
+                attestation.signerId(), VERIFICATION_KIND, trustAnchor);
     }
 
     /**

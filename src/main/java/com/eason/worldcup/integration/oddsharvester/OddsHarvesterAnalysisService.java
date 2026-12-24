@@ -45,7 +45,7 @@ public class OddsHarvesterAnalysisService {
             EuropeanOddsQuoteQueryService queryService,
             DataRepository dataRepository) {
         this(queryService, dataRepository,
-                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()),
+                VerifiedH2HIdentityRegistry.failClosedEmpty(),
                 new FailClosedH2HHistoryEvidenceStore());
     }
 
@@ -55,7 +55,7 @@ public class OddsHarvesterAnalysisService {
             DataRepository dataRepository,
             VerifiedH2HHistoryEvidence.EvidenceStore evidenceStore) {
         this(queryService, dataRepository,
-                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()), evidenceStore);
+                VerifiedH2HIdentityRegistry.failClosedEmpty(), evidenceStore);
     }
 
     @Autowired

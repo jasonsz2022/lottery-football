@@ -24,7 +24,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
         try (var input = getClass().getClassLoader().getResourceAsStream(
                 "oddsharvester/football-data-uk-h2h-trusted-signers.json")) {
             assertNotNull(input);
-            var loader = new FootballDataUkH2HTrustedSignerRegistryLoader(input, MAPPER);
+            var loader = TrustedH2HTestAccess.signerLoader(input, MAPPER);
             assertTrue(loader.registry().keys().isEmpty());
             assertTrue(loader.trustedSignersForAttestation(START, SOURCE).isEmpty());
             assertTrue(loader.verifierForAttestation(START, SOURCE).isEmpty());
@@ -124,7 +124,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
     }
 
     private static FootballDataUkH2HTrustedSignerRegistryLoader load(String json) {
-        return new FootballDataUkH2HTrustedSignerRegistryLoader(
+        return TrustedH2HTestAccess.signerLoader(
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
     }
 

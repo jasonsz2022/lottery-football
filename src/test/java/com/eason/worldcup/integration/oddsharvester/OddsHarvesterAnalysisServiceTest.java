@@ -484,7 +484,7 @@ class OddsHarvesterAnalysisServiceTest {
         var evidenceStore = mock(VerifiedH2HHistoryEvidence.EvidenceStore.class);
         var isolatedService = new OddsHarvesterAnalysisService(
                 queryService, dataRepository,
-                new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of()), evidenceStore);
+                TrustedH2HTestAccess.identityRegistry(List.of(), List.of(), List.of()), evidenceStore);
 
         var result = isolatedService.analyzeHeadToHead(current, List.of(callerHistory));
 
@@ -645,7 +645,7 @@ class OddsHarvesterAnalysisServiceTest {
                 }
             }
             bindings.add(new VerifiedH2HIdentityRegistry.FixtureBinding(
-                    fixture.fixtureId(), "ESPN", "event-" + fixture.fixtureId(),
+                    fixture.fixtureId(), fixture.fixtureId(), "ESPN", "event-" + fixture.fixtureId(),
                     "provider-competition",
                     providerTeamIds.get(fixture.homeTeamId()), providerTeamIds.get(fixture.awayTeamId()),
                     fixture.date(), VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
@@ -657,6 +657,6 @@ class OddsHarvesterAnalysisServiceTest {
                         VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                         "test-evidence:competition", capturedAt, verifiedAt, "offline-test",
                         validFrom, null));
-        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
+        return TrustedH2HTestAccess.identityRegistry(teams, competitions, bindings);
     }
 }

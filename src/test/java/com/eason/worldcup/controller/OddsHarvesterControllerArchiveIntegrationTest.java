@@ -333,16 +333,23 @@ class OddsHarvesterControllerArchiveIntegrationTest {
                 "offline-test:league", capturedAt, verifiedAt, "offline-test", validFrom, null));
         var bindings = List.of(
                 new VerifiedH2HIdentityRegistry.FixtureBinding(
-                        "current-event", "ESPN", "provider-current-event", "provider-league",
+                        "current-event", "current-event", "ESPN", "provider-current-event", "provider-league",
                         "provider-home", "provider-away", LocalDate.of(2026, 1, 4),
                         VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                         "offline-test:current-event", capturedAt, verifiedAt, "offline-test"),
                 new VerifiedH2HIdentityRegistry.FixtureBinding(
-                        "history-event", "ESPN", "provider-history-event", "provider-league",
+                        "history-event", "history-event", "ESPN", "provider-history-event", "provider-league",
                         "provider-home", "provider-away", LocalDate.of(2025, 6, 4),
                         VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                         "offline-test:history-event", capturedAt, verifiedAt, "offline-test"));
-        return new VerifiedH2HIdentityRegistry(teams, competitions, bindings);
+        try {
+            var constructor = VerifiedH2HIdentityRegistry.class.getDeclaredConstructor(
+                    List.class, List.class, List.class);
+            constructor.setAccessible(true);
+            return constructor.newInstance(teams, competitions, bindings);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Unable to construct isolated identity registry fixture", failure);
+        }
     }
 
     private static VerifiedH2HHistoryEvidence.EvidenceStore verifiedHistoryEvidenceStore() {

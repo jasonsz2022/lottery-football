@@ -1,6 +1,9 @@
 package com.eason.worldcup.integration.oddsharvester;
 
 import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.ByteArrayInputStream;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -13,6 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FootballDataUkH2HSourceEvidenceVerifierTest {
+    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private static final Instant CAPTURED = Instant.parse("2026-12-20T12:00:00Z");
     private static final byte[] CSV = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n"
             + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n").getBytes(StandardCharsets.UTF_8);
@@ -62,14 +66,10 @@ class FootballDataUkH2HSourceEvidenceVerifierTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> unknownVerifier.verify(attestation, CSV)).getMessage());
 
-        var expiredVerifier = new FootballDataUkH2HSourceEvidenceVerifier(List.of(
-                new FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner(
-                        "unknown-reviewer", Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
-                        FootballDataUkH2HArtifactAdapter.SOURCE_ID,
-                        Instant.parse("2025-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z"))));
-        assertEquals("ATTESTATION_SIGNER_OUTSIDE_VALIDITY",
-                assertThrows(IllegalArgumentException.class,
-                        () -> expiredVerifier.verify(attestation, CSV)).getMessage());
+        var expiredRegistry = registry(pair, "unknown-reviewer",
+                Instant.parse("2025-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z"));
+        assertTrue(expiredRegistry.verifierForAttestation(CAPTURED,
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID).isEmpty());
     }
 
     @Test
@@ -92,11 +92,33 @@ class FootballDataUkH2HSourceEvidenceVerifierTest {
     }
 
     private static FootballDataUkH2HSourceEvidenceVerifier verifier(KeyPair pair, String signerId) {
-        return new FootballDataUkH2HSourceEvidenceVerifier(List.of(
-                new FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner(
-                        signerId, Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
-                        FootballDataUkH2HArtifactAdapter.SOURCE_ID,
-                        Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2027-01-01T00:00:00Z"))));
+        return registry(pair, signerId, Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2027-01-01T00:00:00Z"))
+                .verifierForAttestation(CAPTURED, FootballDataUkH2HArtifactAdapter.SOURCE_ID)
+                .orElseThrow();
+    }
+
+    private static FootballDataUkH2HTrustedSignerRegistryLoader registry(
+            KeyPair pair, String signerId, Instant validFrom, Instant validTo) {
+        try {
+            String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+            String digest = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded()));
+            String json = """
+                    {"schemaVersion":1,"keys":[{
+                      "signerId":"%s","keyId":"test-key",
+                      "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                      "authorizedSourceIds":["%s"],
+                      "validFromInclusive":"%s","validToExclusive":"%s",
+                      "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
+                    }]}
+                    """.formatted(signerId, publicKey, digest,
+                    FootballDataUkH2HArtifactAdapter.SOURCE_ID, validFrom, validTo);
+            return TrustedH2HTestAccess.signerLoader(
+                    new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Unable to build offline trusted signer registry", failure);
+        }
     }
 
     private static KeyPair keyPair() throws Exception {

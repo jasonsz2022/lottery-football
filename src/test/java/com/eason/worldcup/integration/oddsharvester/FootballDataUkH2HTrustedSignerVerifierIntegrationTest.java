@@ -61,7 +61,7 @@ class FootballDataUkH2HTrustedSignerVerifierIntegrationTest {
     }
 
     private static FootballDataUkH2HTrustedSignerRegistryLoader load(String json) {
-        return new FootballDataUkH2HTrustedSignerRegistryLoader(
+        return TrustedH2HTestAccess.signerLoader(
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
     }
 

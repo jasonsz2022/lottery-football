@@ -151,6 +151,8 @@ public final class FootballDataUkH2HArtifactAdapter {
             String rowDivision = value(row, div);
             if (!descriptor.divisionCode().equals(rowDivision)) throw reject("CSV_DIVISION_MISMATCH");
             LocalDate matchDate = parseDate(value(row, date));
+            // Every row in the pinned season artifact must belong to that season,
+            // including rows later excluded by the requested H2H observation window.
             validateSeason(matchDate, descriptor.seasonCode());
             if (matchDate.isBefore(windowStartInclusive) || !matchDate.isBefore(windowEndExclusive)) {
                 continue;
@@ -193,7 +195,7 @@ public final class FootballDataUkH2HArtifactAdapter {
             for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
                 if (result == null || blank(result.rawRecordPayload())) throw reject("PROJECTED_RESULT_PAYLOAD_MISSING");
                 var node = JSON.readTree(result.rawRecordPayload());
-                validateProjectedResult(descriptor, artifactBytes, result, node);
+                verifyProjectedResult(descriptor, artifactBytes, result, node);
                 nodes.add(node);
             }
             var page = JSON.createObjectNode();
@@ -270,7 +272,7 @@ public final class FootballDataUkH2HArtifactAdapter {
                 binding.canonicalAwayTeamId(), source.homeScore(), source.awayScore(), rawRecord);
     }
 
-    private static void validateProjectedResult(
+    static void verifyProjectedResult(
             ArtifactDescriptor descriptor,
             byte[] artifactBytes,
             TrustedH2HHistoryImporter.SourceResult result,
