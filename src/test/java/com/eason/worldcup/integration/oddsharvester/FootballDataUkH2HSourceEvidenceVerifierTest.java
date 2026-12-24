@@ -114,7 +114,7 @@ class FootballDataUkH2HSourceEvidenceVerifierTest {
                     }]}
                     """.formatted(signerId, publicKey, digest,
                     FootballDataUkH2HArtifactAdapter.SOURCE_ID, validFrom, validTo);
-            return new FootballDataUkH2HTrustedSignerRegistryLoader(
+            return TrustedH2HTestAccess.signerLoader(
                     new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
         } catch (Exception failure) {
             throw new IllegalStateException("Unable to build offline trusted signer registry", failure);
