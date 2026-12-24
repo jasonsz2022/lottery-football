@@ -15,11 +15,20 @@ public final class TrustedH2HTestAccess {
             List<VerifiedH2HIdentityRegistry.TeamMapping> teams,
             List<VerifiedH2HIdentityRegistry.CompetitionMapping> competitions,
             List<VerifiedH2HIdentityRegistry.FixtureBinding> bindings) {
+        return identityRegistry(teams, competitions, bindings, List.of());
+    }
+
+    public static VerifiedH2HIdentityRegistry identityRegistry(
+            List<VerifiedH2HIdentityRegistry.TeamMapping> teams,
+            List<VerifiedH2HIdentityRegistry.CompetitionMapping> competitions,
+            List<VerifiedH2HIdentityRegistry.FixtureBinding> bindings,
+            List<VerifiedH2HIdentityRegistry.ArtifactRowBinding> artifactRows) {
         try {
             Constructor<VerifiedH2HIdentityRegistry> constructor =
-                    VerifiedH2HIdentityRegistry.class.getDeclaredConstructor(List.class, List.class, List.class);
+                    VerifiedH2HIdentityRegistry.class.getDeclaredConstructor(
+                            List.class, List.class, List.class, List.class);
             constructor.setAccessible(true);
-            return constructor.newInstance(teams, competitions, bindings);
+            return constructor.newInstance(teams, competitions, bindings, artifactRows);
         } catch (InvocationTargetException failure) {
             throw propagateConstructorFailure(
                     "Unable to construct isolated identity registry fixture", failure);

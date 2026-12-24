@@ -81,15 +81,31 @@ public final class VerifiedH2HIdentityRegistry {
         }
     }
 
+    /**
+     * Binds one exact source row in one exact artifact to independently reviewed,
+     * oriented provider names and canonical team IDs. Row number alone is never trusted.
+     */
+    public record ArtifactRowBinding(
+            String sourceFixtureId,
+            String artifactSha256,
+            String sourceRecordId,
+            String rawRecordSha256,
+            String sourceHomeTeamName,
+            String sourceAwayTeamName,
+            String canonicalHomeTeamId,
+            String canonicalAwayTeamId) { }
+
     public record RegistryDocument(
             int schemaVersion,
             List<TeamMapping> teamMappings,
             List<CompetitionMapping> competitionMappings,
-            List<FixtureBinding> fixtureBindings) { }
+            List<FixtureBinding> fixtureBindings,
+            List<ArtifactRowBinding> artifactRowBindings) { }
 
     private final List<TeamMapping> teamMappings;
     private final List<CompetitionMapping> competitionMappings;
     private final List<FixtureBinding> fixtureBindings;
+    private final List<ArtifactRowBinding> artifactRowBindings;
 
     @Autowired
     private VerifiedH2HIdentityRegistry(ResourceLoader resourceLoader, ObjectMapper objectMapper) {
@@ -104,6 +120,7 @@ public final class VerifiedH2HIdentityRegistry {
             this.teamMappings = immutable(document.teamMappings());
             this.competitionMappings = immutable(document.competitionMappings());
             this.fixtureBindings = immutable(document.fixtureBindings());
+            this.artifactRowBindings = immutable(document.artifactRowBindings());
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to load trusted H2H identity registry", exception);
         }
@@ -122,9 +139,19 @@ public final class VerifiedH2HIdentityRegistry {
             List<TeamMapping> teamMappings,
             List<CompetitionMapping> competitionMappings,
             List<FixtureBinding> fixtureBindings) {
+        this(teamMappings, competitionMappings, fixtureBindings, List.of());
+    }
+
+    /** Constructor for isolated offline tests with explicit artifact-row identity evidence. */
+    private VerifiedH2HIdentityRegistry(
+            List<TeamMapping> teamMappings,
+            List<CompetitionMapping> competitionMappings,
+            List<FixtureBinding> fixtureBindings,
+            List<ArtifactRowBinding> artifactRowBindings) {
         this.teamMappings = immutable(teamMappings);
         this.competitionMappings = immutable(competitionMappings);
         this.fixtureBindings = immutable(fixtureBindings);
+        this.artifactRowBindings = immutable(artifactRowBindings);
     }
 
     public Validation validate(
@@ -162,7 +189,52 @@ public final class VerifiedH2HIdentityRegistry {
                 result.fixtureId(), result.competitionId(), result.date(),
                 result.homeTeamId(), result.awayTeamId(),
                 result.homeScore(), result.awayScore(), java.util.Map.of());
-        return validateFixture(historical, sourceFixtureId);
+        Validation fixtureValidation = validateFixture(historical, sourceFixtureId);
+        if (!fixtureValidation.verified()) return fixtureValidation;
+        return validateArtifactRowBinding(result);
+    }
+
+    private Validation validateArtifactRowBinding(TrustedH2HHistoryImporter.SourceResult result) {
+        final com.fasterxml.jackson.databind.JsonNode raw;
+        try {
+            raw = new ObjectMapper().readTree(result.rawRecordPayload());
+        } catch (IOException | RuntimeException invalidPayload) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_ARTIFACT_ROW_PAYLOAD_INVALID");
+        }
+        if (raw == null || !raw.isObject()) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_ARTIFACT_ROW_PAYLOAD_INVALID");
+        }
+        List<ArtifactRowBinding> matches = artifactRowBindings.stream()
+                .filter(binding -> binding != null
+                        && equal(result.sourceFixtureId(), binding.sourceFixtureId())
+                        && equal(result.sourceRecordId(), binding.sourceRecordId()))
+                .toList();
+        if (matches.isEmpty()) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_ARTIFACT_ROW_BINDING_MISSING");
+        }
+        if (matches.size() != 1) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_ARTIFACT_ROW_BINDING_AMBIGUOUS");
+        }
+        ArtifactRowBinding binding = matches.get(0);
+        if (!isSha256(binding.artifactSha256()) || !isSha256(binding.rawRecordSha256())
+                || !equal(raw.path("artifactSha256").asText(null), binding.artifactSha256())
+                || !equal(raw.path("rawRecordSha256").asText(null), binding.rawRecordSha256())
+                || !equal(raw.path("sourceRecordId").asText(null), binding.sourceRecordId())
+                || !equal(raw.path("homeTeam").asText(null), binding.sourceHomeTeamName())
+                || !equal(raw.path("awayTeam").asText(null), binding.sourceAwayTeamName())) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_ARTIFACT_ROW_SOURCE_MISMATCH");
+        }
+        if (!equal(result.homeTeamId(), binding.canonicalHomeTeamId())
+                || !equal(result.awayTeamId(), binding.canonicalAwayTeamId())
+                || blank(binding.canonicalHomeTeamId()) || blank(binding.canonicalAwayTeamId())
+                || binding.canonicalHomeTeamId().equals(binding.canonicalAwayTeamId())) {
+            return Validation.rejected("H2H_IDENTITY_REGISTRY_ARTIFACT_ROW_CANONICAL_IDENTITY_MISMATCH");
+        }
+        return Validation.accepted();
+    }
+
+    private static boolean isSha256(String value) {
+        return value != null && value.matches("(?i)[0-9a-f]{64}");
     }
 
     private Validation validateFixture(

@@ -289,6 +289,41 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         assertFalse(endMatches.stream().anyMatch(match -> match.date().equals(to)));
     }
 
+
+    @Test
+    void rejectsCsvHomeAwayReversalAgainstReviewedArtifactRowIdentity() throws Exception {
+        byte[] reversed = (HEADER_CSV + "E0,12/09/20,Arsenal,Fulham,3,0,H\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertArtifactRowIdentityRejected(reversed);
+    }
+
+    @Test
+    void rejectsCsvTeamNamesThatDoNotMatchReviewedArtifactRowIdentity() throws Exception {
+        byte[] renamed = (HEADER_CSV + "E0,12/09/20,Fakeham,Arsenal,0,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertArtifactRowIdentityRejected(renamed);
+    }
+
+    @Test
+    void rejectsOldReviewedRowBindingWhenArtifactDigestChanges() throws Exception {
+        byte[] changedArtifact = (HEADER_CSV + "E0,12/09/20,Fulham,Arsenal,1,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertArtifactRowIdentityRejected(changedArtifact);
+    }
+
+    private static final String HEADER_CSV = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n";
+
+    private static void assertArtifactRowIdentityRejected(byte[] artifact) throws Exception {
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var attestation = signed(pair, "reviewer-test", artifact);
+        var trustedRegistry = load(document(activeEntry(pair)));
+        var evidence = trustedRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(attestation, artifact);
+        var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
+                () -> importVerifiedArtifact(evidence, trustedRegistry, artifact, verifiedIdentityRegistry()));
+        assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
+    }
+
     @Test
     void importerRejectsArtifactRowsWithoutIndependentCanonicalIdentityEvidence() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
@@ -363,7 +398,16 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 fixtureBinding(CURRENT_FIXTURE_ID, CURRENT_FIXTURE_ID, "provider-current-event", CURRENT_DATE),
                 fixtureBinding(SOURCE + ":2021:E0:row:2", HISTORY_FIXTURE_ID,
                         "provider-historical-event", HISTORY_DATE));
-        return TrustedH2HTestAccess.identityRegistry(teams, List.of(competition), bindings);
+        var source = new FootballDataUkH2HArtifactAdapter().parse(
+                new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                        "2021", "E0", SOURCE_URL, FootballDataUkH2HSourceEvidenceVerifier.sha256(CSV),
+                        ARCHIVE_REFERENCE, SOURCE_VERSION),
+                CSV, CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        var rowBinding = new VerifiedH2HIdentityRegistry.ArtifactRowBinding(
+                source.sourceFixtureId(), source.artifactSha256(), source.sourceRecordId(),
+                source.rawRecordSha256(), source.homeTeamName(), source.awayTeamName(), HOME, AWAY);
+        return TrustedH2HTestAccess.identityRegistry(
+                teams, List.of(competition), bindings, List.of(rowBinding));
     }
 
     private static VerifiedH2HIdentityRegistry.TeamMapping team(String providerId, String canonicalId) {
