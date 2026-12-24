@@ -2,6 +2,7 @@ package com.eason.worldcup.integration.oddsharvester;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
@@ -36,6 +37,7 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
 
     private final FootballDataUkH2HTrustedSignerRegistry.Registry registry;
 
+    @Autowired
     public FootballDataUkH2HTrustedSignerRegistryLoader(
             ResourceLoader resourceLoader,
             ObjectMapper objectMapper,
