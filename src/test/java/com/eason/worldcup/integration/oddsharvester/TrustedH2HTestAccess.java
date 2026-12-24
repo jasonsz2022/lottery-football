@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 
 /** Reflection-only fixtures for exercising otherwise application-private trust roots. */
@@ -19,8 +20,11 @@ public final class TrustedH2HTestAccess {
                     VerifiedH2HIdentityRegistry.class.getDeclaredConstructor(List.class, List.class, List.class);
             constructor.setAccessible(true);
             return constructor.newInstance(teams, competitions, bindings);
+        } catch (InvocationTargetException failure) {
+            throw propagateConstructorFailure(
+                    "Unable to construct isolated identity registry fixture", failure);
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Unable to construct isolated identity registry fixture", failure);
+            throw new IllegalStateException("Unable to access isolated identity registry fixture constructor", failure);
         }
     }
 
@@ -32,8 +36,22 @@ public final class TrustedH2HTestAccess {
                             InputStream.class, ObjectMapper.class);
             constructor.setAccessible(true);
             return constructor.newInstance(input, mapper);
+        } catch (InvocationTargetException failure) {
+            throw propagateConstructorFailure(
+                    "Unable to construct isolated signer registry fixture", failure);
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Unable to construct isolated signer registry fixture", failure);
+            throw new IllegalStateException("Unable to access isolated signer registry fixture constructor", failure);
         }
+    }
+
+    private static RuntimeException propagateConstructorFailure(String message, InvocationTargetException failure) {
+        Throwable cause = failure.getCause();
+        if (cause instanceof RuntimeException runtimeFailure) {
+            return runtimeFailure;
+        }
+        if (cause instanceof Error error) {
+            throw error;
+        }
+        return new IllegalStateException(message, cause == null ? failure : cause);
     }
 }
