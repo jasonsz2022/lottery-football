@@ -52,10 +52,9 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         assertEquals(CURRENT_DATE, imported.manifest().windowEndExclusive());
         assertEquals(List.of(HISTORY_FIXTURE_ID), imported.manifest().expectedFixtureIds());
         assertEquals(ARCHIVE_REFERENCE, verifiedArtifact.archiveReference());
-        assertEquals(FootballDataUkH2HSourceEvidenceVerifier.sha256(CSV),
-                imported.retainedPages().get(0).rawPayload().contains(
-                        Base64.getEncoder().encodeToString(CSV))
-                        ? verifiedArtifact.artifactSha256() : "artifact-not-retained");
+        String retainedPayload = imported.retainedPages().get(0).rawPayload();
+        assertTrue(retainedPayload.contains(verifiedArtifact.artifactSha256()));
+        assertTrue(retainedPayload.contains(Base64.getEncoder().encodeToString(CSV)));
 
         var callerHistory = List.of(new HeadToHeadOpeningOddsAnalyzer.Fixture(
                 HISTORY_FIXTURE_ID, COMPETITION, HISTORY_DATE, HOME, AWAY,
