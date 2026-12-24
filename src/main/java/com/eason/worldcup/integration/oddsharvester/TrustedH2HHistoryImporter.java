@@ -117,6 +117,7 @@ public final class TrustedH2HHistoryImporter {
 
     private final SourcePolicy policy;
     private final FixtureIdentityVerifier identityVerifier;
+    private final VerifiedH2HIdentityRegistry identityRegistry;
     private final FootballDataUkH2HTrustedSignerRegistryLoader trustedSignerRegistry;
 
     public TrustedH2HHistoryImporter(SourcePolicy policy, FixtureIdentityVerifier identityVerifier) {
@@ -127,7 +128,22 @@ public final class TrustedH2HHistoryImporter {
             FootballDataUkH2HTrustedSignerRegistryLoader trustedSignerRegistry) {
         this.policy = Objects.requireNonNull(policy, "policy");
         this.identityVerifier = Objects.requireNonNull(identityVerifier, "identityVerifier");
+        this.identityRegistry = null;
         this.trustedSignerRegistry = trustedSignerRegistry;
+    }
+
+    /**
+     * Signed football-data.co.uk imports use only the application-owned identity registry.
+     * Callers cannot inject an arbitrary predicate in place of reviewed identity evidence.
+     */
+    public TrustedH2HHistoryImporter(
+            SourcePolicy policy,
+            VerifiedH2HIdentityRegistry identityRegistry,
+            FootballDataUkH2HTrustedSignerRegistryLoader trustedSignerRegistry) {
+        this.policy = Objects.requireNonNull(policy, "policy");
+        this.identityVerifier = null;
+        this.identityRegistry = Objects.requireNonNull(identityRegistry, "identityRegistry");
+        this.trustedSignerRegistry = Objects.requireNonNull(trustedSignerRegistry, "trustedSignerRegistry");
     }
 
     /**
@@ -163,6 +179,9 @@ public final class TrustedH2HHistoryImporter {
         Objects.requireNonNull(artifactBytes, "artifactBytes");
         if (trustedSignerRegistry == null || !trustedSignerRegistry.owns(evidence)) {
             reject("VERIFIED_ARTIFACT_TRUST_ROOT_MISMATCH");
+        }
+        if (identityRegistry == null) {
+            reject("VERIFIED_IDENTITY_REGISTRY_REQUIRED");
         }
         if (!FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(evidence.sourceId())
                 || !FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND.equals(evidence.verificationKind())
@@ -249,8 +268,10 @@ public final class TrustedH2HHistoryImporter {
                         || result.date().isBefore(from) || !result.date().isBefore(to)
                         || !samePair(current.homeTeamId(), current.awayTeamId(),
                                 result.homeTeamId(), result.awayTeamId())) reject("SOURCE_RESULT_OUTSIDE_QUERY_SCOPE");
-                if (!identityVerifier.verifies(result.sourceFixtureId(), result, current))
-                    reject("SOURCE_RESULT_IDENTITY_NOT_VERIFIED");
+                boolean identityVerified = verifiedArtifactDescriptor != null
+                        ? identityRegistry.validateSourceResult(current, result.sourceFixtureId(), result).verified()
+                        : identityVerifier != null && identityVerifier.verifies(result.sourceFixtureId(), result, current);
+                if (!identityVerified) reject("SOURCE_RESULT_IDENTITY_NOT_VERIFIED");
                 if (!sourceRecordIds.add(result.sourceRecordId())) reject("SOURCE_RECORD_ID_DUPLICATE");
                 String payloadHash = sha256(result.rawRecordPayload());
                 var evidence = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
