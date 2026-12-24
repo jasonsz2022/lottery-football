@@ -122,11 +122,11 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     void adapterHonorsTheRollingTwentyFourMonthHalfOpenDateBoundaries() {
         LocalDate from = LocalDate.of(2020, 8, 1);
         LocalDate to = LocalDate.of(2022, 8, 1);
-        byte[] boundaryCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\\r\\n"
-                + "E0,31/07/20,Before,Arsenal,1,0\\r\\n"
-                + "E0,01/08/20,Fulham,Arsenal,0,3\\r\\n"
-                + "E0,01/05/21,Fulham,Arsenal,1,2\\r\\n"
-                + "E0,01/08/22,After,Arsenal,2,0\\r\\n")
+        byte[] boundaryCsv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\r\n"
+                + "E0,31/07/20,Before,Arsenal,1,0\r\n"
+                + "E0,01/08/20,Fulham,Arsenal,0,3\r\n"
+                + "E0,01/05/21,Fulham,Arsenal,1,2\r\n"
+                + "E0,01/08/22,After,Arsenal,2,0\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
                 "2021", "E0", SOURCE_URL,
