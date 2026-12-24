@@ -109,7 +109,7 @@ class FootballDataUkH2HTrustedSignerRejectionPathTest {
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"%s","revokedAt":%s,"supersedesKeyId":null
                 }]}
-                """.formatted(publicKey.isBlank() ? " " : SIGNER, publicKey, fingerprint,
+                """.formatted(SIGNER, publicKey, fingerprint,
                 source, from, to, status, revokedAt == null ? "null" : "\"" + revokedAt + "\"");
     }
 
