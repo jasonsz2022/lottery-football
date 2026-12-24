@@ -58,6 +58,7 @@ public final class VerifiedH2HIdentityRegistry {
      */
     public record FixtureBinding(
             String sourceFixtureId,
+            String canonicalFixtureId,
             String provider,
             String providerFixtureId,
             String providerCompetitionId,
@@ -91,7 +92,7 @@ public final class VerifiedH2HIdentityRegistry {
     private final List<FixtureBinding> fixtureBindings;
 
     @Autowired
-    public VerifiedH2HIdentityRegistry(ResourceLoader resourceLoader, ObjectMapper objectMapper) {
+    VerifiedH2HIdentityRegistry(ResourceLoader resourceLoader, ObjectMapper objectMapper) {
         Objects.requireNonNull(resourceLoader, "resourceLoader");
         Objects.requireNonNull(objectMapper, "objectMapper");
         Resource resource = resourceLoader.getResource(REGISTRY_RESOURCE);
@@ -109,7 +110,7 @@ public final class VerifiedH2HIdentityRegistry {
     }
 
     /** Constructor for isolated offline tests; production loads the reviewed resource. */
-    public VerifiedH2HIdentityRegistry(
+    VerifiedH2HIdentityRegistry(
             List<TeamMapping> teamMappings,
             List<CompetitionMapping> competitionMappings,
             List<FixtureBinding> fixtureBindings) {
@@ -124,18 +125,40 @@ public final class VerifiedH2HIdentityRegistry {
         if (current == null) return Validation.rejected("H2H_CURRENT_FIXTURE_MISSING");
         if (history == null) return Validation.rejected("H2H_HISTORY_MISSING");
 
-        Validation currentResult = validateFixture(current);
+        Validation currentResult = validateFixture(current, current.fixtureId());
         if (!currentResult.verified()) return currentResult;
 
         for (HeadToHeadOpeningOddsAnalyzer.Fixture fixture : history) {
             if (fixture == null) return Validation.rejected("H2H_HISTORY_FIXTURE_NULL");
-            Validation result = validateFixture(fixture);
+            Validation result = validateFixture(fixture, fixture.fixtureId());
             if (!result.verified()) return result;
         }
         return Validation.accepted();
     }
 
-    private Validation validateFixture(HeadToHeadOpeningOddsAnalyzer.Fixture fixture) {
+    /** Validates a projected source row against the server-owned binding keyed by its source ID. */
+    public Validation validateSourceResult(
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            String sourceFixtureId,
+            TrustedH2HHistoryImporter.SourceResult result) {
+        if (current == null) return Validation.rejected("H2H_CURRENT_FIXTURE_MISSING");
+        if (result == null || blank(sourceFixtureId) || !sourceFixtureId.equals(result.sourceFixtureId())
+                || blank(result.fixtureId()) || result.date() == null || blank(result.competitionId())
+                || blank(result.homeTeamId()) || blank(result.awayTeamId())
+                || result.homeScore() == null || result.awayScore() == null) {
+            return Validation.rejected("H2H_SOURCE_RESULT_IDENTITY_INCOMPLETE");
+        }
+        Validation currentResult = validateFixture(current, current.fixtureId());
+        if (!currentResult.verified()) return currentResult;
+        var historical = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                result.fixtureId(), result.competitionId(), result.date(),
+                result.homeTeamId(), result.awayTeamId(),
+                result.homeScore(), result.awayScore(), java.util.Map.of());
+        return validateFixture(historical, sourceFixtureId);
+    }
+
+    private Validation validateFixture(
+            HeadToHeadOpeningOddsAnalyzer.Fixture fixture, String sourceFixtureId) {
         if (blank(fixture.fixtureId()) || fixture.date() == null
                 || blank(fixture.competitionId())
                 || blank(fixture.homeTeamId()) || blank(fixture.awayTeamId())) {
@@ -144,7 +167,7 @@ public final class VerifiedH2HIdentityRegistry {
 
         List<FixtureBinding> bindings = fixtureBindings.stream()
                 .filter(binding -> binding != null
-                        && fixture.fixtureId().equals(binding.sourceFixtureId()))
+                        && sourceFixtureId.equals(binding.sourceFixtureId()))
                 .toList();
         if (bindings.isEmpty()) {
             return Validation.rejected("H2H_IDENTITY_REGISTRY_FIXTURE_BINDING_MISSING");
@@ -154,6 +177,10 @@ public final class VerifiedH2HIdentityRegistry {
         }
 
         FixtureBinding binding = bindings.get(0);
+        if (blank(binding.canonicalFixtureId())
+                || !fixture.fixtureId().equals(binding.canonicalFixtureId())) {
+            return Validation.rejected("H2H_CANONICAL_FIXTURE_ID_MISMATCH");
+        }
         if (binding.status() != VerificationStatus.VERIFIED) {
             return Validation.rejected("H2H_IDENTITY_REGISTRY_FIXTURE_NOT_VERIFIED");
         }
