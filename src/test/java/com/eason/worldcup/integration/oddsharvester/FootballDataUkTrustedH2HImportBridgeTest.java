@@ -204,7 +204,13 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 fixtureBinding("fixture:current", "fixture:current", "provider-current-event", CURRENT_DATE, capturedAt, verifiedAt),
                 fixtureBinding("football-data.co.uk:2021:E0:row:2",
                         "fixture:fulham-arsenal-20200912", "provider-historical-event", CURRENT_DATE.minusMonths(12), capturedAt, verifiedAt));
-        return TrustedH2HTestAccess.identityRegistry(teams, competitions, bindings);
+        var source = new FootballDataUkH2HArtifactAdapter().parse(
+                descriptor(), ARTIFACT, CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        var artifactRowBinding = new VerifiedH2HIdentityRegistry.ArtifactRowBinding(
+                source.sourceFixtureId(), source.artifactSha256(), source.sourceRecordId(),
+                source.rawRecordSha256(), source.homeTeamName(), source.awayTeamName(), HOME, AWAY);
+        return TrustedH2HTestAccess.identityRegistry(
+                teams, competitions, bindings, List.of(artifactRowBinding));
     }
 
     private static VerifiedH2HIdentityRegistry emptyIdentityRegistry() {
