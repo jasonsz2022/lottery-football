@@ -44,16 +44,20 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     void callerCannotConstructTrustedRegistryLoaderFromCallerSelectedResourceLoader() throws Exception {
         var constructor = FootballDataUkH2HTrustedSignerRegistryLoader.class.getDeclaredConstructor(
                 org.springframework.core.io.ResourceLoader.class, ObjectMapper.class, String.class);
-        assertFalse(Modifier.isPublic(constructor.getModifiers()),
-                "trusted signer registry construction must remain application-controlled");
+        assertTrue(Modifier.isPrivate(constructor.getModifiers()),
+                "trusted signer registry construction must be private");
+        var inputConstructor = FootballDataUkH2HTrustedSignerRegistryLoader.class.getDeclaredConstructor(
+                java.io.InputStream.class, ObjectMapper.class);
+        assertTrue(Modifier.isPrivate(inputConstructor.getModifiers()),
+                "caller-supplied signer registry streams must not be constructible");
     }
 
     @Test
     void callerCannotConstructIdentityRegistryFromCallerSelectedMappings() throws Exception {
         var constructor = VerifiedH2HIdentityRegistry.class.getDeclaredConstructor(
                 List.class, List.class, List.class);
-        assertFalse(Modifier.isPublic(constructor.getModifiers()),
-                "identity registry construction must remain application-controlled");
+        assertTrue(Modifier.isPrivate(constructor.getModifiers()),
+                "identity registry construction must be private");
     }
 
     @Test
@@ -294,7 +298,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 .orElseThrow().verify(attestation, CSV);
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importVerifiedArtifact(verifiedArtifact, trustedRegistry, CSV,
-                        new VerifiedH2HIdentityRegistry(List.of(), List.of(), List.of())));
+                        TrustedH2HTestAccess.identityRegistry(List.of(), List.of(), List.of())));
         assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
     }
 
@@ -359,7 +363,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 fixtureBinding(CURRENT_FIXTURE_ID, CURRENT_FIXTURE_ID, "provider-current-event", CURRENT_DATE),
                 fixtureBinding(SOURCE + ":2021:E0:row:2", HISTORY_FIXTURE_ID,
                         "provider-historical-event", HISTORY_DATE));
-        return new VerifiedH2HIdentityRegistry(teams, List.of(competition), bindings);
+        return TrustedH2HTestAccess.identityRegistry(teams, List.of(competition), bindings);
     }
 
     private static VerifiedH2HIdentityRegistry.TeamMapping team(String providerId, String canonicalId) {
@@ -411,7 +415,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     }
 
     private static FootballDataUkH2HTrustedSignerRegistryLoader load(String json) {
-        return new FootballDataUkH2HTrustedSignerRegistryLoader(
+        return TrustedH2HTestAccess.signerLoader(
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), MAPPER);
     }
 
