@@ -39,24 +39,15 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                 "reviewer-1", "key-1", publicKey, Set.of(SOURCE), START, END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
         String json = """
-                {
-                  "schemaVersion": 1,
-                  "keys": [{
-                    "signerId": "reviewer-1",
-                    "keyId": "key-1",
-                    "publicKeyX509Base64": "%s",
-                    "publicKeySha256": "%s",
-                    "authorizedSourceIds": ["%s"],
-                    "validFromInclusive": "%s",
-                    "validToExclusive": "%s",
-                    "status": "ACTIVE",
-                    "revokedAt": null,
-                    "supersedesKeyId": null
-                  }]
-                }
+                {"schemaVersion":1,"keys":[{
+                  "signerId":"reviewer-1","keyId":"key-1",
+                  "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                  "authorizedSourceIds":["%s"],
+                  "validFromInclusive":"%s","validToExclusive":"%s",
+                  "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
+                }]}
                 """.formatted(publicKey, entry.publicKeySha256(), SOURCE, START, END);
         var loader = load(json);
-
         assertEquals(1, loader.registry().keys().size());
         assertEquals("key-1", loader.registry().keys().get(0).keyId());
         assertTrue(loader.verifierForAttestation(START, SOURCE).isPresent());
@@ -67,12 +58,46 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
     void rejectsUnknownOrMissingFieldsRatherThanSilentlyIgnoringThem() {
         assertEquals("REGISTRY_DOCUMENT_FIELDS_INVALID",
                 assertThrows(IllegalArgumentException.class,
-                        () -> load("{\"schemaVersion\":1,\"keys\":[],\"unexpected\":true}"))
-                        .getMessage());
+                        () -> load("{\"schemaVersion\":1,\"keys\":[],\"unexpected\":true}")).getMessage());
         assertEquals("REGISTRY_KEY_FIELDS_INVALID",
                 assertThrows(IllegalArgumentException.class,
-                        () -> load("{\"schemaVersion\":1,\"keys\":[{\"keyId\":\"x\"}]}"))
-                        .getMessage());
+                        () -> load("{\"schemaVersion\":1,\"keys\":[{\"keyId\":\"x\"}]}")).getMessage());
+    }
+
+    @Test
+    void rejectsDuplicateJsonFieldsAtEveryObjectLevel() {
+        assertThrows(Exception.class, () -> load("{\"schemaVersion\":1,\"schemaVersion\":1,\"keys\":[]}"));
+        assertThrows(Exception.class, () -> load("{\"schemaVersion\":1,\"keys\":[{\"signerId\":\"a\",\"signerId\":\"b\"}]}"));
+    }
+
+    @Test
+    void rejectsTrailingJsonDocumentsAndNonJsonContent() {
+        assertEquals("REGISTRY_TRAILING_CONTENT",
+                assertThrows(IllegalArgumentException.class,
+                        () -> load("{\"schemaVersion\":1,\"keys\":[]} {}")).getMessage());
+        assertEquals("REGISTRY_TRAILING_CONTENT",
+                assertThrows(IllegalArgumentException.class,
+                        () -> load("{\"schemaVersion\":1,\"keys\":[]} trailing")).getMessage());
+    }
+
+    @Test
+    void rejectsDuplicateAuthorizedSourceIds() throws Exception {
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        var entry = FootballDataUkH2HTrustedSignerRegistry.keyEntry(
+                "reviewer-1", "key-1", publicKey, Set.of(SOURCE), START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
+        String json = """
+                {"schemaVersion":1,"keys":[{
+                  "signerId":"reviewer-1","keyId":"key-1",
+                  "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                  "authorizedSourceIds":["%s","%s"],
+                  "validFromInclusive":"%s","validToExclusive":"%s",
+                  "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
+                }]}
+                """.formatted(publicKey, entry.publicKeySha256(), SOURCE, SOURCE, START, END);
+        assertEquals("REGISTRY_SOURCE_AUTHORIZATION_DUPLICATE",
+                assertThrows(IllegalArgumentException.class, () -> load(json)).getMessage());
     }
 
     @Test
@@ -91,7 +116,6 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
         String wrongSource = document(publicKey, "0".repeat(64), "other-source");
         assertEquals("REGISTRY_PUBLIC_KEY_FINGERPRINT_MISMATCH",
                 assertThrows(IllegalArgumentException.class, () -> load(wrongSource)).getMessage());
-
         var valid = FootballDataUkH2HTrustedSignerRegistry.keyEntry(
                 "reviewer-1", "key-1", publicKey, Set.of(SOURCE), START, END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
