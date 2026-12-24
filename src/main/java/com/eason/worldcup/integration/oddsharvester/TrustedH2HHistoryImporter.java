@@ -142,7 +142,7 @@ public final class TrustedH2HHistoryImporter {
         if (FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(policy.sourceId())) {
             reject("VERIFIED_ARTIFACT_EVIDENCE_REQUIRED");
         }
-        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt);
+        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt, null, null);
     }
 
     /**
@@ -179,14 +179,17 @@ public final class TrustedH2HHistoryImporter {
                         FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes))) {
             reject("VERIFIED_ARTIFACT_EVIDENCE_MISMATCH");
         }
-        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt);
+        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt,
+                descriptor, artifactBytes);
     }
 
     private ImportResult importWindowValidated(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
             List<SourcePage> pages,
             Instant enumerationStartedAt,
-            Instant enumerationCompletedAt) {
+            Instant enumerationCompletedAt,
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor verifiedArtifactDescriptor,
+            byte[] verifiedArtifactBytes) {
         if (current == null || blank(current.fixtureId()) || blank(current.competitionId())
                 || current.date() == null || blank(current.homeTeamId()) || blank(current.awayTeamId())
                 || current.homeTeamId().equals(current.awayTeamId())) reject("CURRENT_FIXTURE_IDENTITY_INVALID");
@@ -231,7 +234,7 @@ public final class TrustedH2HHistoryImporter {
 
             // Validate the complete page/result correspondence once before trusting any record.
             String payloadBindingFailure = H2HPagePayloadBinding.rejectionReason(
-                    page.rawPayload(), page.results());
+                    page.rawPayload(), page.results(), verifiedArtifactDescriptor, verifiedArtifactBytes);
             if (payloadBindingFailure != null) reject(payloadBindingFailure);
 
             for (SourceResult result : page.results()) {
