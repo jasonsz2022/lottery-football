@@ -98,10 +98,10 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 genuine.sourceFixtureId(), genuine.fixtureId(), genuine.sourceRecordId(),
                 genuine.competitionId(), genuine.date(), genuine.homeTeamId(), genuine.awayTeamId(),
                 9, genuine.awayScore(), forgedRecordPayload);
-        String scope = "competition=" + COMPETITION + "\\n"
-                + "home=" + HOME + "\\n"
-                + "away=" + AWAY + "\\n"
-                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\\n"
+        String scope = "competition=" + COMPETITION + "\n"
+                + "home=" + HOME + "\n"
+                + "away=" + AWAY + "\n"
+                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\n"
                 + "toExclusive=" + CURRENT_DATE;
         var page = new TrustedH2HHistoryImporter.SourcePage(
                 SOURCE, SOURCE_VERSION, scope, 1, null, null, true, 1,
