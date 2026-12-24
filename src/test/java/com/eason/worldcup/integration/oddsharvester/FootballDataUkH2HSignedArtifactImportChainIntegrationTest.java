@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -38,6 +39,14 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     private static final byte[] CSV = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n"
             + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n")
             .getBytes(StandardCharsets.UTF_8);
+
+    @Test
+    void callerCannotConstructTrustedRegistryLoaderFromCallerSelectedResourceLoader() throws Exception {
+        var constructor = FootballDataUkH2HTrustedSignerRegistryLoader.class.getDeclaredConstructor(
+                org.springframework.core.io.ResourceLoader.class, ObjectMapper.class, String.class);
+        assertFalse(Modifier.isPublic(constructor.getModifiers()),
+                "trusted signer registry construction must remain application-controlled");
+    }
 
     @Test
     void signedArtifactFlowsThroughAdapterIdentityRegistryImporterAndHistoryValidator() throws Exception {
