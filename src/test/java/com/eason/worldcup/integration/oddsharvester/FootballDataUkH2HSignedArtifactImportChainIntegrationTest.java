@@ -292,26 +292,26 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
 
     @Test
     void rejectsCsvHomeAwayReversalAgainstReviewedArtifactRowIdentity() throws Exception {
-        byte[] reversed = (HEADER_CSV + "E0,12/09/20,Arsenal,Fulham,3,0,H\\r\\n")
+        byte[] reversed = (HEADER_CSV + "E0,12/09/20,Arsenal,Fulham,3,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         assertArtifactRowIdentityRejected(reversed);
     }
 
     @Test
     void rejectsCsvTeamNamesThatDoNotMatchReviewedArtifactRowIdentity() throws Exception {
-        byte[] renamed = (HEADER_CSV + "E0,12/09/20,Fakeham,Arsenal,0,3,A\\r\\n")
+        byte[] renamed = (HEADER_CSV + "E0,12/09/20,Fakeham,Arsenal,0,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         assertArtifactRowIdentityRejected(renamed);
     }
 
     @Test
     void rejectsOldReviewedRowBindingWhenArtifactDigestChanges() throws Exception {
-        byte[] changedArtifact = (HEADER_CSV + "E0,12/09/20,Fulham,Arsenal,1,3,A\\r\\n")
+        byte[] changedArtifact = (HEADER_CSV + "E0,12/09/20,Fulham,Arsenal,1,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         assertArtifactRowIdentityRejected(changedArtifact);
     }
 
-    private static final String HEADER_CSV = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\\r\\n";
+    private static final String HEADER_CSV = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\r\n";
 
     private static void assertArtifactRowIdentityRejected(byte[] artifact) throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
