@@ -108,3 +108,30 @@ This stage supplies a cryptographic reviewer-attestation primitive. A later,
 separately reviewed stage must establish the operational trust-root lifecycle
 and durable archive implementation before this evidence can be considered
 for production use.
+
+
+## Application-pinned registry loading (offline)
+
+The application now loads a versioned JSON trust-root document through
+`FootballDataUkH2HTrustedSignerRegistryLoader`. The default location is
+`classpath:oddsharvester/football-data-uk-h2h-trusted-signers.json`, and may
+be overridden with
+`football-data.h2h-trusted-signer-registry.location` to point at another
+locally provisioned Spring resource. The committed default document contains
+schema version 1 and an empty `keys` array: it trusts nobody.
+
+The loader accepts only the exact schema fields, parses timestamps as ISO-8601
+instants, and delegates fingerprint, source authorization, key lifecycle and
+rotation validation to `FootballDataUkH2HTrustedSignerRegistry`. Unknown or
+missing fields, unsupported schema versions, malformed timestamps, invalid
+key material, fingerprint mismatches and unauthorized sources fail closed.
+Only X.509-encoded Ed25519 public keys are represented; private-key fields are
+not part of the schema.
+
+Callers may resolve eligible signers using the attestation capture timestamp.
+The loader returns no verifier when the registry is empty or no key is eligible.
+This loader is not wired to the production H2H EvidenceStore and does not
+trigger downloads, archive writes, identity mapping, historical imports,
+recommendations, scheduling or deployment. A non-empty trust-root document
+must be supplied through a separately reviewed configuration change; this PR
+does not add signer identities or keys.
