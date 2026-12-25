@@ -184,9 +184,43 @@ public final class FootballDataUkH2HArtifactAdapter {
     public String retainedPagePayload(
             ArtifactDescriptor descriptor, byte[] artifactBytes,
             List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
+        return retainedPagePayload(descriptor, artifactBytes, null, null, projectedResults);
+    }
+
+    /**
+     * Creates a retained page and proves that its projected rows cover every played
+     * source row in the requested half-open observation window. The explicit window
+     * is required because a season artifact normally contains rows outside the H2H
+     * observation window.
+     */
+    public String retainedPagePayload(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive,
+            List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(artifactBytes, "artifactBytes");
         Objects.requireNonNull(projectedResults, "projectedResults");
+        if ((windowStartInclusive == null) != (windowEndExclusive == null)) {
+            throw reject("HISTORY_WINDOW_INVALID");
+        }
+        if (windowStartInclusive != null) {
+            List<SourceMatch> expectedRows = parse(
+                    descriptor, artifactBytes, windowStartInclusive, windowEndExclusive);
+            Set<String> expectedFixtureIds = new HashSet<>();
+            expectedRows.forEach(row -> expectedFixtureIds.add(row.sourceFixtureId()));
+            if (expectedFixtureIds.size() != expectedRows.size()
+                    || projectedResults.size() != expectedRows.size()) {
+                throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
+            }
+            for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
+                if (result == null || !expectedFixtureIds.remove(result.sourceFixtureId())) {
+                    throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
+                }
+            }
+            if (!expectedFixtureIds.isEmpty()) {
+                throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
+            }
+        }
         if (!sha256(artifactBytes).equalsIgnoreCase(descriptor.expectedSha256())) {
             throw reject("ARTIFACT_SHA256_MISMATCH");
         }
