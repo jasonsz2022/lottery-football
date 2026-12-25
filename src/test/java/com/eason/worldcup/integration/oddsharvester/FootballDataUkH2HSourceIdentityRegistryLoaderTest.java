@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import 
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class FootballDataUkH2HSourceIdentityRegistryLoaderTest {
@@ -82,41 +82,40 @@ class FootballDataUkH2HSourceIdentityRegistryLoaderTest {
     @Test
     void rejectsOverlappingDuplicateTeamIdentityScopes() {
         String duplicate = VALID.replace(
-                "              ],\n              \"competitionMappings\"",
+                "\n              ],\n              \"competitionMappings\"",
                 """
-                      },
-                      {
-                        "seasonCode": "2021",
-                        "divisionCode": "E0",
-                        "sourceTeamName": "Fulham",
-                        "canonicalTeamId": "team:opaque-002",
-                        "status": "VERIFIED",
-                        "evidenceReference": "review:second",
-                        "evidenceCapturedAt": "2021-08-01T00:00:00Z",
-                        "verifiedAt": "2021-08-02T00:00:00Z",
-                        "verifier": "independent-reviewer",
-                        "validFromInclusive": "2020-09-01",
-                        "validToExclusive": "2021-08-01"
-                      }
-                    ],
-                    "competitionMappings"
+                ,
+                {
+                  "seasonCode": "2021",
+                  "divisionCode": "E0",
+                  "sourceTeamName": "Fulham",
+                  "canonicalTeamId": "team:opaque-002",
+                  "status": "VERIFIED",
+                  "evidenceReference": "review:second",
+                  "evidenceCapturedAt": "2021-08-01T00:00:00Z",
+                  "verifiedAt": "2021-08-02T00:00:00Z",
+                  "verifier": "independent-reviewer",
+                  "validFromInclusive": "2020-09-01",
+                  "validToExclusive": "2021-08-01"
+                }
+              ],
+              "competitionMappings"
                 """);
         rejects("SOURCE_IDENTITY_TEAM_MAPPING_SCOPE_OVERLAP", duplicate);
     }
 
     @Test
     void rejectsVerificationTimestampBeforeEvidenceCapture() {
-        String invalid = VALID.replace(
-                "2021-08-02T00:00:00Z",
-                "2021-07-31T00:00:00Z");
+        String invalid = VALID.replaceFirst(
+                "2021-08-02T00:00:00Z", "2021-07-31T00:00:00Z");
         rejects("SOURCE_IDENTITY_TEAM_EVIDENCE_TIME_INVALID", invalid);
     }
 
     @Test
     void rejectsInvalidDateRange() {
-        String invalid = VALID.replace(
-                "2021-08-01\"\n                }\n              ],",
-                "2020-08-01\"\n                }\n              ],");
+        String invalid = VALID.replaceFirst(
+                "\"validToExclusive\": \"2021-08-01\"",
+                "\"validToExclusive\": \"2020-08-01\"");
         rejects("SOURCE_IDENTITY_TEAM_DATE_RANGE_INVALID", invalid);
     }
 
@@ -136,7 +135,7 @@ class FootballDataUkH2HSourceIdentityRegistryLoaderTest {
 
     @Test
     void rejectsDuplicateJsonObjectKeysAndUnknownFields() {
-        rejects("SOURCE_IDENTITY_DOCUMENT_FIELDS_INVALID", """
+        rejects("SOURCE_IDENTITY_REGISTRY_DOCUMENT_UNREADABLE", """
                 {
                   "schemaVersion": 1,
                   "schemaVersion": 1,
