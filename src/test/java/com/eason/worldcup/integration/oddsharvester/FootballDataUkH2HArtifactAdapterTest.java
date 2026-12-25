@@ -150,7 +150,8 @@ class FootballDataUkH2HArtifactAdapterTest {
         var source = parse(descriptor(BYTES), BYTES).get(0);
         var projected = adapter.project(source, binding(source), "league:england-premier-league");
         String pagePayload = adapter.retainedPagePayload(
-                descriptor(BYTES), BYTES, List.of(projected));
+                descriptor(BYTES), BYTES,
+                LocalDate.of(2020, 9, 12), LocalDate.of(2020, 9, 13), List.of(projected));
 
         assertNull(H2HPagePayloadBinding.rejectionReason(pagePayload, List.of(projected), descriptor(BYTES), BYTES));
         var page = new ObjectMapper().readTree(pagePayload);
@@ -173,7 +174,8 @@ class FootballDataUkH2HArtifactAdapterTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> adapter.retainedPagePayload(
-                        descriptor, BYTES, List.of(projected)));
+                        descriptor, BYTES,
+                        LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1), List.of(projected)));
     }
     @Test
     void retainedPageRejectsProjectedSourceFieldThatDoesNotMatchCsvColumn() {
