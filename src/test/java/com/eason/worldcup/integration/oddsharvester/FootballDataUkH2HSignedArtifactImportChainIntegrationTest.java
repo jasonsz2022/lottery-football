@@ -135,10 +135,10 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 descriptor, CSV, currentFixture(), sourceIdentityRegistry(), List.of(binding));
         assertEquals(1, projectedArtifact.results().size());
 
-        String scope = "competition=" + COMPETITION + "\\n"
-                + "home=" + HOME + "\\n"
-                + "away=" + AWAY + "\\n"
-                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\\n"
+        String scope = "competition=" + COMPETITION + "\n"
+                + "home=" + HOME + "\n"
+                + "away=" + AWAY + "\n"
+                + "fromInclusive=" + CURRENT_DATE.minusMonths(24) + "\n"
                 + "toExclusive=" + CURRENT_DATE;
         var page = new TrustedH2HHistoryImporter.SourcePage(
                 SOURCE, SOURCE_VERSION, scope, 1, null, null, true, 1,
