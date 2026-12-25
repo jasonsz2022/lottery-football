@@ -70,7 +70,7 @@ class FootballDataUkH2HSourceIdentityRegistryLoaderTest {
 
     @Test
     void rejectsPendingTeamAndCompetitionMappingsAtLookupTime() {
-        String pending = VALID.replaceFirst("\"status\": \"VERIFIED\"", "\"status\": \"PENDING\"");
+        String pending = VALID.replace("\"status\": \"VERIFIED\"", "\"status\": \"PENDING\"");
         var registry = load(pending).registry();
         var date = LocalDate.parse("2020-09-12");
 
