@@ -96,11 +96,40 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     private static TrustedH2HHistoryImporter.ImportResult importArtifact(VerifiedH2HIdentityRegistry identityRegistry) {
-        var prepared = prepare();
+        var adapter = new FootballDataUkH2HArtifactAdapter();
+        var source = adapter.parse(descriptor(), ARTIFACT,
+                CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        var binding = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), "fixture:fulham-arsenal-20200912",
+                COMPETITION, HOME, AWAY, "review:offline-fixture-2020-09-12", "test-reviewer-v1");
         var setup = setup(identityRegistry);
-        return setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
-                currentFixture(), List.of(sourcePage(prepared.projected(), prepared.pagePayload())),
-                Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z"));
+        var bridge = new FootballDataUkTrustedH2HImportBridge(
+                adapter, setup.importer(), sourceIdentityRegistry());
+        return bridge.importArtifact(setup.evidence(), descriptor(), ARTIFACT, currentFixture(),
+                List.of(binding), Instant.parse("2021-09-13T00:00:00Z"),
+                Instant.parse("2021-09-13T00:01:00Z"));
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry() {
+        Instant capturedAt = Instant.parse("2021-09-13T00:00:00Z");
+        Instant verifiedAt = Instant.parse("2021-09-14T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(2000, 1, 1);
+        var teams = List.of(
+                new FootballDataUkH2HSourceIdentityRegistry.TeamMapping(
+                        "2021", "E0", "Fulham", HOME,
+                        FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                        "review:source-fulham", capturedAt, verifiedAt, "offline-review", validFrom, null),
+                new FootballDataUkH2HSourceIdentityRegistry.TeamMapping(
+                        "2021", "E0", "Arsenal", AWAY,
+                        FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                        "review:source-arsenal", capturedAt, verifiedAt, "offline-review", validFrom, null));
+        var competitions = List.of(new FootballDataUkH2HSourceIdentityRegistry.CompetitionMapping(
+                "2021", "E0", COMPETITION,
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:source-competition", capturedAt, verifiedAt, "offline-review", validFrom, null));
+        return new FootballDataUkH2HSourceIdentityRegistry(
+                FootballDataUkH2HSourceIdentityRegistry.CURRENT_SCHEMA_VERSION, teams, competitions);
     }
 
     private static Prepared prepare() {
