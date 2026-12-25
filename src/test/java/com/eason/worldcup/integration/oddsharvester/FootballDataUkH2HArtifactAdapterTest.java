@@ -210,9 +210,9 @@ class FootballDataUkH2HArtifactAdapterTest {
     @Test
     void projectsOnlyCanonicalTargetPairAndAcceptsReversedHistoricalOrientation() {
         byte[] csv = (HEADER
-                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
-                + "E0,13/09/20,Arsenal,Fulham,2,1,H\\r\\n"
-                + "E0,14/09/20,West Brom,Leicester,0,3,A\\r\\n")
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,Arsenal,Fulham,2,1,H\r\n"
+                + "E0,14/09/20,West Brom,Leicester,0,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("2021", "E0", csv);
         var rows = adapter.parse(descriptor, csv, LocalDate.of(2019, 9, 12), LocalDate.of(2021, 9, 12));
@@ -236,8 +236,8 @@ class FootballDataUkH2HArtifactAdapterTest {
     @Test
     void requiresIdentityMappingsForUnrelatedRowsInsideTheObservationWindow() {
         byte[] csv = (HEADER
-                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
-                + "E0,13/09/20,West Brom,Leicester,0,3,A\\r\\n")
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,West Brom,Leicester,0,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("2021", "E0", csv);
         var rows = adapter.parse(descriptor, csv, LocalDate.of(2019, 9, 12), LocalDate.of(2021, 9, 12));
