@@ -138,10 +138,11 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                     FootballDataUkH2HArtifactAdapter.SOURCE_ID,
                     Instant.parse("2021-01-01T00:00:00Z"), Instant.parse("2022-01-01T00:00:00Z"));
             String registryJson = """
-                    {"schemaVersion":1,"keys":[{
+                    {"schemaVersion":2,"keys":[{
                       "signerId":"bridge-test-signer","keyId":"bridge-test-key",
                       "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                       "authorizedSourceIds":["%s"],
+                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                       "validFromInclusive":"2021-01-01T00:00:00Z",
                       "validToExclusive":"2022-01-01T00:00:00Z",
                       "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
