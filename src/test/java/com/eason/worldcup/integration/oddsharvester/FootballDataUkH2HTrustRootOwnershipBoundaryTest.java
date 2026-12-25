@@ -38,7 +38,7 @@ class FootballDataUkH2HTrustRootOwnershipBoundaryTest {
         var callerRegistry = new FootballDataUkH2HTrustedSignerRegistry.Registry(
                 FootballDataUkH2HTrustedSignerRegistry.CURRENT_SCHEMA_VERSION,
                 List.of(FootballDataUkH2HTrustedSignerRegistry.keyEntry(
-                        SIGNER, "caller-created-key", encoded(pair), Set.of(SOURCE),
+                        SIGNER, "caller-created-key", encoded(pair), Set.of(SOURCE), Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE),
                         VALID_FROM, VALID_TO, FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE,
                         null, null)));
         var callerVerifier = new FootballDataUkH2HSourceEvidenceVerifier(
@@ -85,7 +85,7 @@ class FootballDataUkH2HTrustRootOwnershipBoundaryTest {
     }
 
     private static FootballDataUkH2HTrustedSignerRegistryLoader emptyApplicationLoader() {
-        return load("{\"schemaVersion\":1,\"keys\":[]}");
+        return load("{\"schemaVersion\":2,\"keys\":[]}");
     }
 
     private static FootballDataUkH2HTrustedSignerRegistryLoader load(String json) {
@@ -95,10 +95,10 @@ class FootballDataUkH2HTrustRootOwnershipBoundaryTest {
 
     private static String registryDocument(KeyPair pair) throws Exception {
         return """
-                {"schemaVersion":1,"keys":[{
+                {"schemaVersion":2,"keys":[{
                   "signerId":"%s","keyId":"application-pinned-test-key",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
-                  "authorizedSourceIds":["%s"],
+                  "authorizedSourceIds":["%s"],\n                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                 }]}
