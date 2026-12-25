@@ -90,7 +90,8 @@ public class OddsHarvesterController {
 
     /**
      * Caller submits fixture references only. The analysis service independently
-     * verifies result evidence and the complete rolling 24-month history window
+     * verifies fixture identity against the server-owned identity registry, then
+     * verifies result provenance and the complete rolling 24-month history window
      * against a server-owned evidence store before classification.
      */
     @PostMapping("/analysis/head-to-head")

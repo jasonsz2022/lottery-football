@@ -16,6 +16,7 @@ on:
       - prototype/oddsharvester-bookmaker-index-replacement-20261217
       - prototype/oddsharvester-epoch-index-20261218
     paths:
+      - "docs/**"
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
@@ -27,6 +28,7 @@ on:
     branches:
       - main
     paths:
+      - "docs/**"
       - .github/workflows/oddsharvester-adapter-unit-tests.yml
       - src/main/java/com/eason/worldcup/integration/oddsharvester/**
       - src/test/java/com/eason/worldcup/integration/oddsharvester/**
@@ -66,6 +68,6 @@ jobs:
       - name: Run league coverage analyzer tests
         run: python -m unittest tests/test_oddsharvester_league_coverage.py -v
       - name: Run focused adapter, query and association regression tests
-        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,VerifiedEuropeanOddsSqliteIndexTest,VerifiedH2HHistoryEvidenceTest,OddsHarvesterAnalysisServiceTest test
+        run: mvn -B -Dtest=OddsHarvesterJsonAdapterTest,OddsHarvesterMatchMatcherTest,BookmakerCoverageEvaluatorTest,EuropeanOddsSourceTimestampTest,EuropeanOddsQuoteRecordTest,EuropeanOddsBatchArchiveTest,EuropeanOddsImportBatchIntegrityTest,EuropeanBookmakerIdentityRegistryTest,EuropeanOddsTimestampParserTest,EuropeanOddsBatchTimezoneProvenanceTest,EuropeanOddsBatchArchiveConcurrencyTest,EuropeanOddsQuoteQueryServiceTest,EuropeanOddsMatchAssociationProjectionTest,VerifiedEuropeanOddsSqliteIndexTest,VerifiedH2HIdentityRegistryTest,VerifiedH2HHistoryEvidenceTest,TrustedH2HHistoryImporterTest,FootballDataUkH2HTrustedSignerVerifierIntegrationTest,FootballDataUkH2HSignedArtifactImportChainIntegrationTest,OddsHarvesterAnalysisServiceTest test
       - name: Run full Maven test suite
         run: mvn -B test

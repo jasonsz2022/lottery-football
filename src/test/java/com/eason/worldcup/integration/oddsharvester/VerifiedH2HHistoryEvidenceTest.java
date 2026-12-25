@@ -31,7 +31,16 @@ class VerifiedH2HHistoryEvidenceTest {
                 "current", "league", "team-a", "team-b",
                 CURRENT_DATE.minusMonths(24), CURRENT_DATE,
                 expected, observed, HASH, VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
-                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"));
+                "window-auditor", Instant.parse("2026-12-01T00:00:00Z"),
+                new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
+                        "trusted-results-feed", "provider-api-v3", "h2h-enumerator-v1",
+                        "competition=league\n"
+                                + "home=team-a\n"
+                                + "away=team-b\nfromInclusive=" + CURRENT_DATE.minusMonths(24)
+                                + "\ntoExclusive=" + CURRENT_DATE,
+                        1, expected == null ? 0 : expected.size(), true, HASH,
+                        Instant.parse("2026-12-01T00:00:00Z"),
+                        Instant.parse("2026-12-01T00:01:00Z")));
     }
 
     private VerifiedH2HHistoryEvidence verifier(
@@ -333,4 +342,39 @@ class VerifiedH2HHistoryEvidenceTest {
         assertFalse(result.valid());
         assertEquals("H2H_WINDOW_MANIFEST_MISSING", result.reason());
     }
+    @Test void enumerationProvenanceMustProveScopePaginationAndCount() {
+        var good = manifest(List.of(), List.of());
+        var p = good.enumerationProvenance();
+        var missingTerminalPage = new VerifiedH2HHistoryEvidence.WindowManifest(
+                good.currentFixtureId(), good.competitionId(), good.homeTeamId(), good.awayTeamId(),
+                good.windowStartInclusive(), good.windowEndExclusive(), good.expectedFixtureIds(),
+                good.observedFixtureIds(), good.sourceSnapshotSha256(), good.status(), good.attestedBy(),
+                good.attestedAt(), new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
+                        p.sourceId(), p.sourceVersion(), p.enumeratorVersion(), p.queryScope(),
+                        2, 0, false, HASH, p.enumerationStartedAt(), p.enumerationCompletedAt()));
+        var result = verifier(missingTerminalPage, Map.of()).validate(CURRENT, List.of());
+        assertFalse(result.valid());
+        assertEquals("H2H_WINDOW_ENUMERATION_PROVENANCE_INVALID", result.reason());
+
+        var wrongScope = new VerifiedH2HHistoryEvidence.WindowManifest(
+                good.currentFixtureId(), good.competitionId(), good.homeTeamId(), good.awayTeamId(),
+                good.windowStartInclusive(), good.windowEndExclusive(), good.expectedFixtureIds(),
+                good.observedFixtureIds(), good.sourceSnapshotSha256(), good.status(), good.attestedBy(),
+                good.attestedAt(), new VerifiedH2HHistoryEvidence.WindowEnumerationProvenance(
+                        p.sourceId(), p.sourceVersion(), p.enumeratorVersion(), "competition=other",
+                        1, 0, true, HASH, p.enumerationStartedAt(), p.enumerationCompletedAt()));
+        var scopeResult = verifier(wrongScope, Map.of()).validate(CURRENT, List.of());
+        assertFalse(scopeResult.valid());
+        assertEquals("H2H_WINDOW_ENUMERATION_PROVENANCE_INVALID", scopeResult.reason());
+
+        var missing = new VerifiedH2HHistoryEvidence.WindowManifest(
+                good.currentFixtureId(), good.competitionId(), good.homeTeamId(), good.awayTeamId(),
+                good.windowStartInclusive(), good.windowEndExclusive(), good.expectedFixtureIds(),
+                good.observedFixtureIds(), good.sourceSnapshotSha256(), good.status(), good.attestedBy(),
+                good.attestedAt());
+        var missingResult = verifier(missing, Map.of()).validate(CURRENT, List.of());
+        assertFalse(missingResult.valid());
+        assertEquals("H2H_WINDOW_ENUMERATION_PROVENANCE_INVALID", missingResult.reason());
+    }
+
 }

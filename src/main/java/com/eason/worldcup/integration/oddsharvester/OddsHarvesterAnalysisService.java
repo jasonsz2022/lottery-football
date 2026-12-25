@@ -37,23 +37,37 @@ public class OddsHarvesterAnalysisService {
     private final DataRepository dataRepository;
     private final OddsMovementAnalyzer movementAnalyzer = new OddsMovementAnalyzer();
     private final HeadToHeadOpeningOddsAnalyzer headToHeadAnalyzer = new HeadToHeadOpeningOddsAnalyzer();
+    private final VerifiedH2HIdentityRegistry identityRegistry;
     private final VerifiedH2HHistoryEvidence historyEvidence;
 
-    /** Compatibility constructor: absent an explicit evidence store, H2H fails closed. */
+    /** Compatibility constructor: both H2H trust boundaries fail closed by default. */
     public OddsHarvesterAnalysisService(
             EuropeanOddsQuoteQueryService queryService,
             DataRepository dataRepository) {
-        this(queryService, dataRepository, new FailClosedH2HHistoryEvidenceStore());
+        this(queryService, dataRepository,
+                VerifiedH2HIdentityRegistry.failClosedEmpty(),
+                new FailClosedH2HHistoryEvidenceStore());
+    }
+
+    /** Compatibility constructor for isolated evidence-store tests; identity remains fail-closed. */
+    public OddsHarvesterAnalysisService(
+            EuropeanOddsQuoteQueryService queryService,
+            DataRepository dataRepository,
+            VerifiedH2HHistoryEvidence.EvidenceStore evidenceStore) {
+        this(queryService, dataRepository,
+                VerifiedH2HIdentityRegistry.failClosedEmpty(), evidenceStore);
     }
 
     @Autowired
     public OddsHarvesterAnalysisService(
             EuropeanOddsQuoteQueryService queryService,
             DataRepository dataRepository,
+            VerifiedH2HIdentityRegistry identityRegistry,
             VerifiedH2HHistoryEvidence.EvidenceStore evidenceStore) {
         this.queryService = queryService;
         this.movementInputAssembler = new EuropeanOddsMovementInputAssembler(queryService);
         this.dataRepository = dataRepository;
+        this.identityRegistry = java.util.Objects.requireNonNull(identityRegistry, "identityRegistry");
         this.historyEvidence = new VerifiedH2HHistoryEvidence(evidenceStore);
     }
 
@@ -82,6 +96,20 @@ public class OddsHarvesterAnalysisService {
     public HeadToHeadOpeningOddsAnalyzer.Evaluation analyzeHeadToHead(
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
             List<HeadToHeadOpeningOddsAnalyzer.Fixture> verifiedHistory) throws IOException {
+        VerifiedH2HIdentityRegistry.Validation identity;
+        try {
+            identity = identityRegistry.validate(current, verifiedHistory);
+        } catch (RuntimeException registryFailure) {
+            return new HeadToHeadOpeningOddsAnalyzer.Evaluation(
+                    HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                    null, null, null, null, List.of(), Map.of(), "H2H_IDENTITY_REGISTRY_UNAVAILABLE");
+        }
+        if (!identity.verified()) {
+            return new HeadToHeadOpeningOddsAnalyzer.Evaluation(
+                    HeadToHeadOpeningOddsAnalyzer.Status.INSUFFICIENT_HISTORICAL_DATA,
+                    null, null, null, null, List.of(), Map.of(), identity.reason());
+        }
+
         VerifiedH2HHistoryEvidence.Validation validation = historyEvidence.validate(current, verifiedHistory);
         if (!validation.valid()) {
             return new HeadToHeadOpeningOddsAnalyzer.Evaluation(

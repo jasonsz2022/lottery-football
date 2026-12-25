@@ -1,0 +1,426 @@
+
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FootballDataUkH2HInventoryRegistryLoaderTest {
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private static final String VALID_INVENTORY = """
+            {
+              "schemaVersion": 2,
+              "inventoryVersion": "test-inventory-v2",
+              "evidenceReference": "test-review-reference",
+              "reviewer": "test-reviewer",
+              "seasons": [
+                {
+                  "seasonCode": "2526",
+                  "seasonStartInclusive": "2025-08-01",
+                  "seasonEndExclusive": "2026-08-01",
+                  "divisions": ["E0", "E1"]
+                },
+                {
+                  "seasonCode": "2024",
+                  "seasonStartInclusive": "2024-08-01",
+                  "seasonEndExclusive": "2025-08-01",
+                  "divisions": ["SC0"]
+                }
+              ]
+            }
+            """;
+
+    private FootballDataUkH2HInventoryRegistryLoader load(String json) {
+        return TrustedH2HTestAccess.inventoryLoader(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)),
+                mapper);
+    }
+
+    private void assertRejects(String expectedCode, String json) {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> load(json));
+
+        assertEquals(expectedCode, exception.getMessage());
+    }
+
+    @Test
+    void loadsReviewedInventoryAndCreatesOwnedEvidence() {
+        var loader = load(VALID_INVENTORY);
+        var registry = loader.registry();
+
+        assertEquals(2, registry.schemaVersion());
+        assertEquals(2, registry.seasons().size());
+
+        var first = registry.seasons().get(0);
+        assertEquals("2526", first.seasonCode());
+        assertEquals(LocalDate.parse("2025-08-01"),
+                first.seasonStartInclusive());
+        assertEquals(LocalDate.parse("2026-08-01"),
+                first.seasonEndExclusive());
+        assertEquals(List.of("E0", "E1"), first.divisions());
+
+        var second = registry.seasons().get(1);
+        assertEquals("2024", second.seasonCode());
+        assertEquals(List.of("SC0"), second.divisions());
+
+        var evidence = loader.verifiedInventoryEvidence().orElseThrow();
+
+        assertSame(registry, evidence.registry());
+        assertTrue(loader.owns(evidence));
+    }
+
+    @Test
+    void emptyInventoryLoadsWithoutVerifiedEvidence() {
+        var loader = load("""
+                {
+                  "schemaVersion": 2,
+                  "inventoryVersion": "reviewed-season-division-inventory-v2",
+                  "evidenceReference": "REQUIRES_INDEPENDENT_REVIEW",
+                  "reviewer": "REQUIRES_INDEPENDENT_REVIEW",
+                  "seasons": []
+                }
+                """);
+
+        assertTrue(loader.registry().isEmpty());
+        assertTrue(loader.verifiedInventoryEvidence().isEmpty());
+    }
+
+    @Test
+    void preservesOriginalSeasonCodesAndPerSeasonDivisions() {
+        var registry = load(VALID_INVENTORY).registry();
+
+        assertEquals("2526", registry.seasons().get(0).seasonCode());
+        assertEquals("2024", registry.seasons().get(1).seasonCode());
+        assertEquals(List.of("E0", "E1"),
+                registry.seasons().get(0).divisions());
+        assertEquals(List.of("SC0"),
+                registry.seasons().get(1).divisions());
+    }
+
+    @Test
+    void allowsAdjacentHalfOpenSeasonDateRanges() {
+        assertDoesNotThrow(() -> load(VALID_INVENTORY));
+    }
+
+    @Test
+    void rejectsOverlappingSeasonDateRanges() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonEndExclusive\": \"2025-08-01\"",
+                "\"seasonEndExclusive\": \"2025-10-01\"");
+
+        assertRejects(
+                "INVENTORY_SEASON_DATE_RANGES_OVERLAP",
+                json);
+    }
+
+    @Test
+    void rejectsEqualSeasonStartAndEndDates() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonEndExclusive\": \"2026-08-01\"",
+                "\"seasonEndExclusive\": \"2025-08-01\"");
+
+        assertRejects(
+                "INVENTORY_SEASON_DATE_RANGE_INVALID",
+                json);
+    }
+
+    @Test
+    void rejectsSeasonStartAfterEndDate() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonStartInclusive\": \"2025-08-01\"",
+                "\"seasonStartInclusive\": \"2026-09-01\"");
+
+        assertRejects(
+                "INVENTORY_SEASON_DATE_RANGE_INVALID",
+                json);
+    }
+
+    @Test
+    void rejectsInvalidDateFormat() {
+        String json = VALID_INVENTORY.replace(
+                "\"2025-08-01\"",
+                "\"2025/08/01\"");
+
+        assertRejects(
+                "INVENTORY_SEASON_START_DATE_INVALID",
+                json);
+    }
+
+    @Test
+    void rejectsImpossibleCalendarDate() {
+        String json = VALID_INVENTORY.replace(
+                "\"2025-08-01\"",
+                "\"2025-02-30\"");
+
+        assertRejects(
+                "INVENTORY_SEASON_START_DATE_INVALID",
+                json);
+    }
+
+    @Test
+    void rejectsMissingSeasonStartDateField() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonStartInclusive\": \"2025-08-01\",\n",
+                "");
+
+        assertRejects(
+                "INVENTORY_SEASON_START_REQUIRED",
+                json);
+    }
+
+    @Test
+    void rejectsMissingSeasonEndDateField() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonEndExclusive\": \"2026-08-01\",\n",
+                "");
+
+        assertRejects(
+                "INVENTORY_SEASON_END_REQUIRED",
+                json);
+    }
+
+    @Test
+    void rejectsNullSeasonStartDate() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonStartInclusive\": \"2025-08-01\"",
+                "\"seasonStartInclusive\": null");
+
+        assertRejects(
+                "INVENTORY_SEASON_START_REQUIRED",
+                json);
+    }
+
+    @Test
+    void rejectsNullSeasonEndDate() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonEndExclusive\": \"2026-08-01\"",
+                "\"seasonEndExclusive\": null");
+
+        assertRejects(
+                "INVENTORY_SEASON_END_REQUIRED",
+                json);
+    }
+
+    @Test
+    void rejectsNonTextualSeasonDate() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonStartInclusive\": \"2025-08-01\"",
+                "\"seasonStartInclusive\": 20250801");
+
+        assertRejects(
+                "INVENTORY_SEASON_START_DATE_INVALID",
+                json);
+    }
+
+    @Test
+    void rejectsSchemaVersionOne() {
+        String json = VALID_INVENTORY.replace(
+                "\"schemaVersion\": 2",
+                "\"schemaVersion\": 1");
+
+        assertRejects(
+                "INVENTORY_SCHEMA_VERSION_UNSUPPORTED",
+                json);
+    }
+
+    @Test
+    void rejectsDuplicateSeasonCodes() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonCode\": \"2024\"",
+                "\"seasonCode\": \"2526\"");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> load(json));
+    }
+
+    @Test
+    void rejectsDuplicateDivisions() {
+        String json = VALID_INVENTORY.replace(
+                "\"divisions\": [\"E0\", \"E1\"]",
+                "\"divisions\": [\"E0\", \"E0\"]");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> load(json));
+    }
+
+    @Test
+    void rejectsInvalidSeasonCode() {
+        String json = VALID_INVENTORY.replace(
+                "\"seasonCode\": \"2526\"",
+                "\"seasonCode\": \"25-26\"");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> load(json));
+    }
+
+    @Test
+    void rejectsInvalidDivisionCode() {
+        String json = VALID_INVENTORY.replace(
+                "\"divisions\": [\"E0\", \"E1\"]",
+                "\"divisions\": [\"e0\"]");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> load(json));
+    }
+
+    @Test
+    void rejectsUnknownRootField() {
+        String json = VALID_INVENTORY.replace(
+                "\"schemaVersion\": 2,",
+                "\"schemaVersion\": 2,\n  \"unexpected\": true,");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> load(json));
+    }
+
+    @Test
+    void rejectsMissingRootField() {
+        String json = VALID_INVENTORY.replace(
+                "\"reviewer\": \"test-reviewer\",\n",
+                "");
+
+        assertRejects(
+                "INVENTORY_DOCUMENT_FIELDS_INVALID",
+                json);
+    }
+
+    @Test
+    void rejectsDuplicateJsonKeys() {
+        String json = VALID_INVENTORY.replace(
+                "\"schemaVersion\": 2,",
+                "\"schemaVersion\": 2,\n  \"schemaVersion\": 2,");
+
+        assertThrows(Exception.class, () -> load(json));
+    }
+
+    @Test
+    void rejectsTrailingJsonContent() {
+        assertRejects(
+                "INVENTORY_TRAILING_CONTENT",
+                VALID_INVENTORY + "{}");
+    }
+
+    @Test
+    void independentLoadersCannotRecognizeEachOthersEvidence() {
+        var firstLoader = load(VALID_INVENTORY);
+        var secondLoader = load(VALID_INVENTORY);
+
+        var firstEvidence =
+                firstLoader.verifiedInventoryEvidence().orElseThrow();
+        var secondEvidence =
+                secondLoader.verifiedInventoryEvidence().orElseThrow();
+
+        assertTrue(firstLoader.owns(firstEvidence));
+        assertTrue(secondLoader.owns(secondEvidence));
+
+        assertFalse(firstLoader.owns(secondEvidence));
+        assertFalse(secondLoader.owns(firstEvidence));
+    }
+
+    @Test
+    void rejectsNullSeasonInventory() {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> new FootballDataUkH2HInventoryRegistry(
+                        2,
+                        "test-inventory-v2",
+                        "test-review-reference",
+                        "test-reviewer",
+                        Collections.singletonList(null)));
+
+        assertEquals("INVENTORY_SEASON_REQUIRED", exception.getMessage());
+    }
+
+    @Test
+    void rejectsNullDivisionEntry() {
+        List<String> divisions = new ArrayList<>();
+        divisions.add("E0");
+        divisions.add(null);
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> new FootballDataUkH2HInventoryRegistry.SeasonInventory(
+                        "2526",
+                        LocalDate.parse("2025-08-01"),
+                        LocalDate.parse("2026-08-01"),
+                        divisions));
+
+        assertEquals("INVENTORY_DIVISION_CODE_INVALID", exception.getMessage());
+    }
+
+    @Test
+    void seasonDivisionsAreDefensivelyCopiedAndImmutable() {
+        List<String> divisions = new ArrayList<>(List.of("E0", "E1"));
+
+        var season = new FootballDataUkH2HInventoryRegistry.SeasonInventory(
+                "2526",
+                LocalDate.parse("2025-08-01"),
+                LocalDate.parse("2026-08-01"),
+                divisions);
+
+        divisions.add("SC0");
+
+        assertEquals(List.of("E0", "E1"), season.divisions());
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> season.divisions().add("SC0"));
+    }
+
+    @Test
+    void registrySeasonsAreDefensivelyCopiedAndImmutable() {
+        var season = new FootballDataUkH2HInventoryRegistry.SeasonInventory(
+                "2526",
+                LocalDate.parse("2025-08-01"),
+                LocalDate.parse("2026-08-01"),
+                List.of("E0"));
+
+        List<FootballDataUkH2HInventoryRegistry.SeasonInventory> seasons =
+                new ArrayList<>(List.of(season));
+
+        var registry = new FootballDataUkH2HInventoryRegistry(
+                2,
+                "test-inventory-v2",
+                "test-review-reference",
+                "test-reviewer",
+                seasons);
+
+        seasons.clear();
+
+        assertEquals(1, registry.seasons().size());
+        assertSame(season, registry.seasons().get(0));
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> registry.seasons().clear());
+    }
+
+    @Test
+    void verifiedEvidenceConstructorIsPrivate() {
+        Constructor<?>[] constructors =
+                FootballDataUkH2HInventoryRegistryLoader
+                        .VerifiedInventoryEvidence.class
+                        .getDeclaredConstructors();
+
+        assertEquals(1, constructors.length);
+        assertTrue(Modifier.isPrivate(constructors[0].getModifiers()));
+    }
+}
