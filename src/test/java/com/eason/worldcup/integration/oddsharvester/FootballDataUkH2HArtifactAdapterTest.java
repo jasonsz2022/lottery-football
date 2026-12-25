@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -203,6 +204,95 @@ class FootballDataUkH2HArtifactAdapterTest {
         assertEquals("CANONICAL_BINDING_INCOMPLETE",
                 assertThrows(IllegalArgumentException.class,
                         () -> adapter.project(source, incomplete, "league:england-premier-league")).getMessage());
+    }
+
+
+    @Test
+    void projectsOnlyCanonicalTargetPairAndAcceptsReversedHistoricalOrientation() {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
+                + "E0,13/09/20,Arsenal,Fulham,2,1,H\\r\\n"
+                + "E0,14/09/20,West Brom,Leicester,0,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var rows = adapter.parse(descriptor, csv, LocalDate.of(2019, 9, 12), LocalDate.of(2021, 9, 12));
+        var bindings = List.of(
+                targetBinding(rows.get(0), "fixture:fulham-arsenal-20200912", "team:fulham", "team:arsenal"),
+                targetBinding(rows.get(1), "fixture:arsenal-fulham-20200913", "team:arsenal", "team:fulham"));
+        var result = adapter.projectHeadToHead(
+                descriptor, csv, currentFixture(), sourceRegistry(true), bindings);
+
+        assertEquals(2, result.results().size());
+        assertEquals(List.of(rows.get(0).sourceFixtureId(), rows.get(1).sourceFixtureId()),
+                result.results().stream().map(TrustedH2HHistoryImporter.SourceResult::sourceFixtureId).toList());
+        assertTrue(result.retainedPagePayload().contains(
+                java.util.Base64.getEncoder().encodeToString(csv)));
+        var page = assertDoesNotThrow(() -> new ObjectMapper().readTree(result.retainedPagePayload()));
+        assertEquals(2, page.get("results").size());
+        assertEquals("team:arsenal", result.results().get(1).homeTeamId());
+        assertEquals("team:fulham", result.results().get(1).awayTeamId());
+    }
+
+    @Test
+    void requiresIdentityMappingsForUnrelatedRowsInsideTheObservationWindow() {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
+                + "E0,13/09/20,West Brom,Leicester,0,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var rows = adapter.parse(descriptor, csv, LocalDate.of(2019, 9, 12), LocalDate.of(2021, 9, 12));
+        var binding = targetBinding(rows.get(0),
+                "fixture:fulham-arsenal-20200912", "team:fulham", "team:arsenal");
+
+        var error = assertThrows(IllegalArgumentException.class, () ->
+                adapter.projectHeadToHead(
+                        descriptor, csv, currentFixture(), sourceRegistry(false), List.of(binding)));
+        assertEquals("SOURCE_IDENTITY_HOME_TEAM_MAPPING_MISSING", error.getMessage());
+    }
+
+    private static HeadToHeadOpeningOddsAnalyzer.Fixture currentFixture() {
+        return new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "fixture:current", "league:england-premier-league",
+                LocalDate.of(2021, 9, 12), "team:fulham", "team:arsenal",
+                null, null, java.util.Map.of());
+    }
+
+    private static FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding targetBinding(
+            FootballDataUkH2HArtifactAdapter.SourceMatch source,
+            String fixtureId, String homeId, String awayId) {
+        return new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), fixtureId,
+                "league:england-premier-league", homeId, awayId,
+                "review:fixture:" + source.sourceFixtureId(), "offline-reviewer-v1");
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry sourceRegistry(boolean includeUnrelated) {
+        Instant captured = Instant.parse("2021-01-01T00:00:00Z");
+        Instant verified = Instant.parse("2021-01-02T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(2019, 8, 1);
+        List<FootballDataUkH2HSourceIdentityRegistry.TeamMapping> teams = new java.util.ArrayList<>();
+        teams.add(teamMapping("Fulham", "team:fulham", captured, verified, validFrom));
+        teams.add(teamMapping("Arsenal", "team:arsenal", captured, verified, validFrom));
+        if (includeUnrelated) {
+            teams.add(teamMapping("West Brom", "team:west-brom", captured, verified, validFrom));
+            teams.add(teamMapping("Leicester", "team:leicester", captured, verified, validFrom));
+        }
+        var competition = new FootballDataUkH2HSourceIdentityRegistry.CompetitionMapping(
+                "2021", "E0", "league:england-premier-league",
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:competition:E0", captured, verified, "offline-reviewer-v1",
+                validFrom, null);
+        return new FootballDataUkH2HSourceIdentityRegistry(1, teams, List.of(competition));
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry.TeamMapping teamMapping(
+            String sourceName, String canonicalId, Instant captured, Instant verified, LocalDate validFrom) {
+        return new FootballDataUkH2HSourceIdentityRegistry.TeamMapping(
+                "2021", "E0", sourceName, canonicalId,
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:team:" + sourceName, captured, verified, "offline-reviewer-v1",
+                validFrom, null);
     }
 
     @Test
