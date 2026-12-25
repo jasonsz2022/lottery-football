@@ -131,7 +131,8 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 source.homeScore(), source.awayScore(), HISTORY_FIXTURE_ID, COMPETITION, HOME, AWAY,
                 "offline-identity-review:fixture-row-2", "offline-identity-reviewer");
         var genuine = adapter.project(source, binding, COMPETITION);
-        String genuinePayload = adapter.retainedPagePayload(descriptor, CSV, List.of(genuine));
+        String genuinePayload = adapter.retainedPagePayload(
+                descriptor, CSV, CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(genuine));
 
         var pageJson = (com.fasterxml.jackson.databind.node.ObjectNode) MAPPER.readTree(genuinePayload);
         var forgedRecord = (com.fasterxml.jackson.databind.node.ObjectNode) pageJson.path("results").get(0);
@@ -364,7 +365,8 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 source.homeScore(), source.awayScore(), HISTORY_FIXTURE_ID, COMPETITION, HOME, AWAY,
                 "offline-identity-review:fixture-row-2", "offline-identity-reviewer");
         var projected = adapter.project(source, binding, COMPETITION);
-        String pagePayload = adapter.retainedPagePayload(descriptor, artifact, List.of(projected));
+        String pagePayload = adapter.retainedPagePayload(
+                descriptor, artifact, CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(projected));
         String scope = "competition=" + COMPETITION + "\n"
                 + "home=" + HOME + "\n"
                 + "away=" + AWAY + "\n"
