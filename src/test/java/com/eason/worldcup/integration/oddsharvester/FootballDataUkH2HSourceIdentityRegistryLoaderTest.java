@@ -69,6 +69,20 @@ class FootballDataUkH2HSourceIdentityRegistryLoaderTest {
     }
 
     @Test
+    void rejectsPendingTeamAndCompetitionMappingsAtLookupTime() {
+        String pending = VALID.replaceFirst("\"status\": \"VERIFIED\"", "\"status\": \"PENDING\"");
+        var registry = load(pending).registry();
+        var date = LocalDate.parse("2020-09-12");
+
+        assertEquals("SOURCE_IDENTITY_TEAM_MAPPING_NOT_VERIFIED",
+                assertThrows(IllegalArgumentException.class,
+                        () -> registry.resolveTeam("2021", "E0", "Fulham", date)).getMessage());
+        assertEquals("SOURCE_IDENTITY_COMPETITION_MAPPING_NOT_VERIFIED",
+                assertThrows(IllegalArgumentException.class,
+                        () -> registry.resolveCompetition("2021", "E0", date)).getMessage());
+    }
+
+    @Test
     void doesNotInferNamesOrMappingsAcrossSeasonAndDivision() {
         var registry = load(VALID).registry();
         var date = LocalDate.parse("2020-09-12");
