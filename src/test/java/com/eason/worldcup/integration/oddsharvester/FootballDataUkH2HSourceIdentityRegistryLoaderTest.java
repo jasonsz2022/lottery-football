@@ -81,27 +81,23 @@ class FootballDataUkH2HSourceIdentityRegistryLoaderTest {
 
     @Test
     void rejectsOverlappingDuplicateTeamIdentityScopes() {
-        String duplicate = VALID.replace(
-                "\n              ],\n              \"competitionMappings\"",
-                """
-                ,
-                {
-                  "seasonCode": "2021",
-                  "divisionCode": "E0",
-                  "sourceTeamName": "Fulham",
-                  "canonicalTeamId": "team:opaque-002",
-                  "status": "VERIFIED",
-                  "evidenceReference": "review:second",
-                  "evidenceCapturedAt": "2021-08-01T00:00:00Z",
-                  "verifiedAt": "2021-08-02T00:00:00Z",
-                  "verifier": "independent-reviewer",
-                  "validFromInclusive": "2020-09-01",
-                  "validToExclusive": "2021-08-01"
-                }
-              ],
-              "competitionMappings"
-                """);
-        rejects("SOURCE_IDENTITY_TEAM_MAPPING_SCOPE_OVERLAP", duplicate);
+        var first = new FootballDataUkH2HSourceIdentityRegistry.TeamMapping(
+                "2021", "E0", "Fulham", "team:opaque-001",
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:first", java.time.Instant.parse("2021-08-01T00:00:00Z"),
+                java.time.Instant.parse("2021-08-02T00:00:00Z"), "reviewer",
+                LocalDate.parse("2020-08-01"), LocalDate.parse("2021-08-01"));
+        var overlapping = new FootballDataUkH2HSourceIdentityRegistry.TeamMapping(
+                "2021", "E0", "Fulham", "team:opaque-002",
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:second", java.time.Instant.parse("2021-08-01T00:00:00Z"),
+                java.time.Instant.parse("2021-08-02T00:00:00Z"), "reviewer",
+                LocalDate.parse("2020-09-01"), LocalDate.parse("2021-08-01"));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> new FootballDataUkH2HSourceIdentityRegistry(
+                        1, java.util.List.of(first, overlapping), java.util.List.of()));
+        assertEquals("SOURCE_IDENTITY_TEAM_MAPPING_SCOPE_OVERLAP", error.getMessage());
     }
 
     @Test
