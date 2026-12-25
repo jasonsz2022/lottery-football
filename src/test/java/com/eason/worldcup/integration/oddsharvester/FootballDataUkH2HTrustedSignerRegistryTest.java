@@ -1,4 +1,3 @@
-```java
 package com.eason.worldcup.integration.oddsharvester;
 
 import org.junit.jupiter.api.Test;
@@ -54,8 +53,7 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
         var unauthorized = FootballDataUkH2HTrustedSignerRegistry.keyEntry(
                 "reviewer", "key-1", Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
                 Set.of("another-source"),
-                Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE),
-                START, END,
+                Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE), START, END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
         assertEquals("REGISTRY_SOURCE_NOT_ALLOWED",
                 assertThrows(IllegalArgumentException.class,
@@ -148,4 +146,115 @@ class FootballDataUkH2HTrustedSignerRegistryTest {
         var verified = new FootballDataUkH2HSourceEvidenceVerifier(historicalSigners, new Object()).verify(signed, bytes);
         assertEquals(historicalCapture, verified.capturedAt());
 
-        assertTrue(registry.trustedSignersForAttestation
+        assertTrue(registry.trustedSignersForAttestation(MID, SOURCE).stream()
+                .allMatch(candidate -> !candidate.publicKeyX509Base64()
+                        .equals(Base64.getEncoder().encodeToString(oldPair.getPublic().getEncoded()))));
+    }
+
+    @Test
+    void revokedKeyIsNeverProjectedAndSuccessorCanStartAtRevocationBoundary() throws Exception {
+        KeyPair revokedPair = keyPair();
+        var revoked = entry("reviewer", "compromised-key", revokedPair, START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED, MID, null);
+        var successor = entry("reviewer", "replacement-key", keyPair(), MID, END.plusSeconds(1000),
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "compromised-key");
+        var registry = new FootballDataUkH2HTrustedSignerRegistry.Registry(2, List.of(revoked, successor));
+
+        assertEquals(1, registry.trustedSignersForAttestation(MID, SOURCE).size());
+        assertFalse(registry.trustedSignersForAttestation(MID.minusSeconds(1), SOURCE).stream()
+                .anyMatch(candidate -> candidate.publicKeyX509Base64()
+                        .equals(Base64.getEncoder().encodeToString(revokedPair.getPublic().getEncoded()))));
+
+        var earlySuccessor = entry("reviewer", "early-replacement-key", keyPair(),
+                MID.minusSeconds(1), END.plusSeconds(2000),
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, "compromised-key");
+        assertEquals("REGISTRY_KEY_ROTATION_LINK_INVALID",
+                assertThrows(IllegalArgumentException.class,
+                        () -> new FootballDataUkH2HTrustedSignerRegistry.Registry(
+                                2, List.of(revoked, earlySuccessor))).getMessage());
+    }
+
+    @Test
+    void rejectsRevocationTimestampOutsideTheKeyValidityInterval() throws Exception {
+        assertEquals("REGISTRY_REVOCATION_TIMESTAMP_OUTSIDE_VALIDITY",
+                assertThrows(IllegalArgumentException.class,
+                        () -> entry("reviewer", "bad-revocation", keyPair(), START, MID,
+                                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED,
+                                MID, null)).getMessage());
+    }
+
+    @Test
+    void signerPurposesAreExplicitAndNeverInheritedAcrossUseCases() throws Exception {
+        var artifactOnly = entry("artifact", "artifact-key", keyPair(), START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
+        var coverageOnly = entry("coverage", "coverage-key", keyPair(), START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null,
+                Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ROW_COVERAGE));
+        var dualPurpose = entry("dual", "dual-key", keyPair(), START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null,
+                Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE,
+                        FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ROW_COVERAGE));
+        var registry = new FootballDataUkH2HTrustedSignerRegistry.Registry(
+                2, List.of(artifactOnly, coverageOnly, dualPurpose));
+
+        var artifactSigners = registry.trustedSignersForPurpose(
+                MID, SOURCE, FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE);
+        var coverageSigners = registry.trustedSignersForPurpose(
+                MID, SOURCE, FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ROW_COVERAGE);
+
+        assertEquals(Set.of("artifact", "dual"),
+                artifactSigners.stream().map(FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner::signerId)
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of("coverage", "dual"),
+                coverageSigners.stream().map(FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner::signerId)
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(artifactSigners, registry.trustedSignersForAttestation(MID, SOURCE));
+    }
+
+    @Test
+    void rejectsEmptyPurposeAuthorization() throws Exception {
+        KeyPair pair = keyPair();
+        assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_EMPTY",
+                assertThrows(IllegalArgumentException.class,
+                        () -> entry("reviewer", "no-purpose", pair, START, END,
+                                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null, Set.of()))
+                        .getMessage());
+    }
+
+
+    @Test
+    void authorizedPurposesAreDefensivelyCopiedAndImmutable() throws Exception {
+        Set<FootballDataUkH2HTrustedSignerRegistry.SignerPurpose> mutablePurposes = new HashSet<>();
+        mutablePurposes.add(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE);
+
+        var key = entry("reviewer", "mutable-purpose-key", keyPair(), START, END,
+                FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null, mutablePurposes);
+
+        mutablePurposes.clear();
+        assertEquals(Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE),
+                key.authorizedPurposes());
+        assertThrows(UnsupportedOperationException.class,
+                () -> key.authorizedPurposes().add(
+                        FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ROW_COVERAGE));
+    }
+
+    private static FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry(
+            String signer, String keyId, KeyPair pair, Instant from, Instant to,
+            FootballDataUkH2HTrustedSignerRegistry.KeyStatus status, Instant revokedAt, String supersedes) {
+        return entry(signer, keyId, pair, from, to, status, revokedAt, supersedes,
+                Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE));
+    }
+
+    private static FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry(
+            String signer, String keyId, KeyPair pair, Instant from, Instant to,
+            FootballDataUkH2HTrustedSignerRegistry.KeyStatus status, Instant revokedAt, String supersedes,
+            Set<FootballDataUkH2HTrustedSignerRegistry.SignerPurpose> purposes) {
+        return FootballDataUkH2HTrustedSignerRegistry.keyEntry(
+                signer, keyId, Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+                Set.of(SOURCE), purposes, from, to, status, revokedAt, supersedes);
+    }
+
+    private static KeyPair keyPair() throws Exception {
+        return KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+    }
+}
