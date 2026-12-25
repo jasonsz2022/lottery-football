@@ -67,12 +67,12 @@ class FootballDataUkH2HTrustedSignerVerifierIntegrationTest {
 
     private static String document(FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry) {
         return """
-                {"schemaVersion":1,"keys":[{
+                {"schemaVersion":2,"keys":[{
                   "signerId":"%s",
                   "keyId":"%s",
                   "publicKeyX509Base64":"%s",
                   "publicKeySha256":"%s",
-                  "authorizedSourceIds":["%s"],
+                  "authorizedSourceIds":["%s"],\n                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s",
                   "validToExclusive":"%s",
                   "status":"%s",
