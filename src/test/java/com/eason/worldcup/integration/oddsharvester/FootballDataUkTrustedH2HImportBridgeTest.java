@@ -113,7 +113,8 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 source.homeScore(), source.awayScore(), "fixture:fulham-arsenal-20200912",
                 COMPETITION, HOME, AWAY, "review:offline-fixture-2020-09-12", "test-reviewer-v1");
         var projected = adapter.project(source, binding, COMPETITION);
-        String payload = adapter.retainedPagePayload(descriptor, ARTIFACT, List.of(projected));
+        String payload = adapter.retainedPagePayload(
+                descriptor, ARTIFACT, CURRENT_DATE.minusMonths(24), CURRENT_DATE, List.of(projected));
         return new Prepared(projected, payload);
     }
 
