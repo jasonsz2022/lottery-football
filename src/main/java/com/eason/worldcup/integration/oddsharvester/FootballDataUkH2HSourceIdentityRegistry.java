@@ -96,6 +96,9 @@ public final class FootballDataUkH2HSourceIdentityRegistry {
                         && validAt(m.validFromInclusive(), m.validToExclusive(), date))
                 .toList();
         if (matches.size() > 1) throw reject("SOURCE_IDENTITY_TEAM_MAPPING_AMBIGUOUS");
+        if (!matches.isEmpty() && matches.get(0).status() != VerificationStatus.VERIFIED) {
+            throw reject("SOURCE_IDENTITY_TEAM_MAPPING_NOT_VERIFIED");
+        }
         return matches.stream().findFirst();
     }
 
@@ -108,6 +111,9 @@ public final class FootballDataUkH2HSourceIdentityRegistry {
                         && validAt(m.validFromInclusive(), m.validToExclusive(), date))
                 .toList();
         if (matches.size() > 1) throw reject("SOURCE_IDENTITY_COMPETITION_MAPPING_AMBIGUOUS");
+        if (!matches.isEmpty() && matches.get(0).status() != VerificationStatus.VERIFIED) {
+            throw reject("SOURCE_IDENTITY_COMPETITION_MAPPING_NOT_VERIFIED");
+        }
         return matches.stream().findFirst();
     }
 
