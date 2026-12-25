@@ -217,7 +217,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var revoked = FootballDataUkH2HTrustedSignerRegistry.keyEntry(
                 "reviewer-test", "key-revoked",
                 Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
-                Set.of(SOURCE), KEY_START, KEY_END,
+                Set.of(SOURCE), Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE), KEY_START, KEY_END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED,
                 Instant.parse("2021-09-15T00:00:00Z"), null);
         var loader = load(document(revoked));
@@ -241,7 +241,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var attackerEvidence = attackerRegistry.verifierForAttestation(CAPTURED_AT, SOURCE)
                 .orElseThrow().verify(attestation, CSV);
 
-        var applicationRegistry = load("{\"schemaVersion\":1,\"keys\":[]}");
+        var applicationRegistry = load("{\"schemaVersion\":2,\"keys\":[]}");
         var importer = new TrustedH2HHistoryImporter(
                 new TrustedH2HHistoryImporter.SourcePolicy(
                         SOURCE, SOURCE_VERSION, "offline-single-artifact-enumerator-v1",
@@ -438,7 +438,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         return FootballDataUkH2HTrustedSignerRegistry.keyEntry(
                 "reviewer-test", "key-active",
                 Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
-                Set.of(SOURCE), KEY_START, KEY_END,
+                Set.of(SOURCE), Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE), KEY_START, KEY_END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
     }
 
@@ -465,12 +465,12 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
 
     private static String document(FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry) {
         return """
-                {"schemaVersion":1,"keys":[{
+                {"schemaVersion":2,"keys":[{
                   "signerId":"%s",
                   "keyId":"%s",
                   "publicKeyX509Base64":"%s",
                   "publicKeySha256":"%s",
-                  "authorizedSourceIds":["%s"],
+                  "authorizedSourceIds":["%s"],\n  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s",
                   "validToExclusive":"%s",
                   "status":"%s",
