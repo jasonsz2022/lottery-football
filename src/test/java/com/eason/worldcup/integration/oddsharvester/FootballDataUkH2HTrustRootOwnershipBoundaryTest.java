@@ -98,7 +98,8 @@ class FootballDataUkH2HTrustRootOwnershipBoundaryTest {
                 {"schemaVersion":2,"keys":[{
                   "signerId":"%s","keyId":"application-pinned-test-key",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
-                  "authorizedSourceIds":["%s"],\n                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
+                  "authorizedSourceIds":["%s"],
+                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                 }]}
