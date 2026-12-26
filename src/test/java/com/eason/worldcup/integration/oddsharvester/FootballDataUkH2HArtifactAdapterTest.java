@@ -296,6 +296,21 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void parsesAgainstExplicitReviewedInventorySeasonBoundaries() {
+        byte[] csv = (HEADER + "E0,31/07/19,Boundary Home,Boundary Away,1,0,H\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2020", "E0", csv);
+
+        assertReason("CSV_DATE_OUTSIDE_SEASON", descriptor, csv);
+        var parsed = adapter.parse(descriptor, csv,
+                LocalDate.of(2019, 1, 1), LocalDate.of(2020, 1, 1),
+                LocalDate.of(2019, 7, 1), LocalDate.of(2020, 7, 1));
+
+        assertEquals(1, parsed.size());
+        assertEquals(LocalDate.of(2019, 7, 31), parsed.get(0).date());
+    }
+
+    @Test
     void enforcesExactAugustFirstSeasonBoundaries() {
         byte[] beforeStart = (HEADER + "E0,31/07/19,Before Start,Opponent,1,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
