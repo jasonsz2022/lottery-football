@@ -175,8 +175,13 @@ public final class TrustedH2HHistoryImporter {
             Instant enumerationStartedAt,
             Instant enumerationCompletedAt) {
         validateVerifiedArtifactEvidence(evidence, descriptor, artifactBytes);
-        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt,
-                descriptor, artifactBytes);
+        // A valid signature authenticates one artifact only. It cannot prove that
+        // every season/division required for the rolling 24-month window was
+        // enumerated. Keep this legacy single-artifact overload fail-closed until
+        // a reviewed inventory-coverage capability is supplied to a window-level
+        // coordinator.
+        reject("VERIFIED_INVENTORY_COVERAGE_REQUIRED");
+        throw new IllegalStateException("unreachable");
     }
 
     /**
