@@ -41,7 +41,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
-    void importerRejectsPageWhoseRetainedResultDoesNotMatchProjectedRows() {
+    void legacySingleArtifactWindowImportRequiresIndependentInventoryCoverage() {
         var prepared = prepare();
         String tampered = prepared.pagePayload().replace("\"homeTeam\":\"Fulham\"",
                 "\"homeTeam\":\"Fakeham\"");
@@ -51,7 +51,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 () -> setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
                         currentFixture(), List.of(page),
                         Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
-        assertEquals("RESULT_PAYLOAD_NOT_STRUCTURALLY_BOUND", rejected.getMessage());
+        assertEquals("VERIFIED_INVENTORY_COVERAGE_REQUIRED", rejected.getMessage());
     }
 
     @Test
@@ -70,7 +70,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
-    void importerRejectsAReportedWindowTotalThatIsNotFullyMaterialized() {
+    void legacySingleArtifactWindowImportCannotUseSelfReportedPageTotals() {
         var prepared = prepare();
         var completePage = sourcePage(prepared.projected(), prepared.pagePayload());
         var incomplete = new TrustedH2HHistoryImporter.SourcePage(
@@ -82,7 +82,7 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 () -> setup.importer().importVerifiedArtifactWindow(setup.evidence(), descriptor(), ARTIFACT,
                         currentFixture(), List.of(incomplete),
                         Instant.parse("2021-09-13T00:00:00Z"), Instant.parse("2021-09-13T00:01:00Z")));
-        assertEquals("SOURCE_TOTAL_COUNT_MISMATCH", rejected.getMessage());
+        assertEquals("VERIFIED_INVENTORY_COVERAGE_REQUIRED", rejected.getMessage());
     }
 
     @Test
