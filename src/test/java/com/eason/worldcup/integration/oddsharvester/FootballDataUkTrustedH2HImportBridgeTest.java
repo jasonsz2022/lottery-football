@@ -29,17 +29,15 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     private static final byte[] ARTIFACT = CSV.getBytes(StandardCharsets.UTF_8);
 
     @Test
-    void verifiedOfflineArtifactFlowsThroughAdapterIntoImporterCreatedEvidenceStore() {
+    void verifiedOfflineArtifactProducesOnlyPerArtifactProjection() {
         var result = importArtifact(verifiedIdentityRegistry());
 
-        assertEquals(LocalDate.of(2019, 9, 12), result.manifest().windowStartInclusive());
-        assertEquals(CURRENT_DATE, result.manifest().windowEndExclusive());
-        assertEquals(List.of("fixture:fulham-arsenal-20200912"), result.manifest().expectedFixtureIds());
-        assertEquals(1, result.retainedPages().size());
-        assertTrue(result.retainedPages().get(0).rawPayload().contains(sha256(ARTIFACT)));
-        assertTrue(result.findFixtureResult("fixture:fulham-arsenal-20200912").isPresent());
-        assertTrue(result.findWindowManifest("fixture:current", COMPETITION, HOME, AWAY,
-                LocalDate.of(2019, 9, 12), CURRENT_DATE).isPresent());
+        assertEquals("2021", result.descriptor().seasonCode());
+        assertEquals(sha256(ARTIFACT), result.artifactSha256());
+        assertEquals(List.of("fixture:fulham-arsenal-20200912"),
+                result.results().stream().map(TrustedH2HHistoryImporter.SourceResult::fixtureId).toList());
+        assertTrue(result.retainedArtifactPayload().contains(sha256(ARTIFACT)));
+        assertEquals("bridge-test-signer", result.evidence().signerId());
     }
 
     @Test
@@ -57,10 +55,18 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
-    void importerRejectsCanonicalIdentityThatIndependentVerifierDoesNotApprove() {
+    void bridgeRejectsEvidenceForDifferentArtifactDescriptor() {
+        var setup = setup(verifiedIdentityRegistry());
+        var bridge = new FootballDataUkTrustedH2HImportBridge(
+                new FootballDataUkH2HArtifactAdapter(), setup.importer(), sourceIdentityRegistry());
+        var mismatchedDescriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                "2021", "E0", descriptor().sourceUrl(), sha256(new byte[]{1}),
+                descriptor().archiveReference(), descriptor().sourceVersion());
+
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
-                () -> importArtifact(emptyIdentityRegistry()));
-        assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
+                () -> bridge.verifyAndProjectArtifact(setup.evidence(), mismatchedDescriptor,
+                        ARTIFACT, currentFixture(), List.of()));
+        assertEquals("VERIFIED_ARTIFACT_EVIDENCE_MISMATCH", rejected.getMessage());
     }
 
     @Test
@@ -95,7 +101,8 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         assertEquals(LocalDate.of(2020, 5, 29), rows.get(0).date());
     }
 
-    private static TrustedH2HHistoryImporter.ImportResult importArtifact(VerifiedH2HIdentityRegistry identityRegistry) {
+    private static FootballDataUkTrustedH2HImportBridge.VerifiedArtifactProjection importArtifact(
+            VerifiedH2HIdentityRegistry identityRegistry) {
         var adapter = new FootballDataUkH2HArtifactAdapter();
         var source = adapter.parse(descriptor(), ARTIFACT,
                 CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
@@ -106,9 +113,8 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         var setup = setup(identityRegistry);
         var bridge = new FootballDataUkTrustedH2HImportBridge(
                 adapter, setup.importer(), sourceIdentityRegistry());
-        return bridge.importArtifact(setup.evidence(), descriptor(), ARTIFACT, currentFixture(),
-                List.of(binding), Instant.parse("2021-09-13T00:00:00Z"),
-                Instant.parse("2021-09-13T00:01:00Z"));
+        return bridge.verifyAndProjectArtifact(setup.evidence(), descriptor(), ARTIFACT, currentFixture(),
+                List.of(binding));
     }
 
     private static FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry() {
