@@ -57,7 +57,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     }
 
     @Test
-    void loadsReviewedInventoryAndCreatesOwnedEvidence() {
+    void loadsInventoryDataWithoutTreatingSelfAssertedMetadataAsVerifiedEvidence() {
         var loader = load(VALID_INVENTORY);
         var registry = loader.registry();
 
@@ -76,10 +76,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         assertEquals("2024", second.seasonCode());
         assertEquals(List.of("SC0"), second.divisions());
 
-        var evidence = loader.verifiedInventoryEvidence().orElseThrow();
-
-        assertSame(registry, evidence.registry());
-        assertTrue(loader.owns(evidence));
+        assertTrue(loader.verifiedInventoryEvidence().isEmpty());
     }
 
     @Test
@@ -319,20 +316,12 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     }
 
     @Test
-    void independentLoadersCannotRecognizeEachOthersEvidence() {
+    void unsignedInventoryMetadataNeverCreatesVerifiedEvidence() {
         var firstLoader = load(VALID_INVENTORY);
         var secondLoader = load(VALID_INVENTORY);
 
-        var firstEvidence =
-                firstLoader.verifiedInventoryEvidence().orElseThrow();
-        var secondEvidence =
-                secondLoader.verifiedInventoryEvidence().orElseThrow();
-
-        assertTrue(firstLoader.owns(firstEvidence));
-        assertTrue(secondLoader.owns(secondEvidence));
-
-        assertFalse(firstLoader.owns(secondEvidence));
-        assertFalse(secondLoader.owns(firstEvidence));
+        assertTrue(firstLoader.verifiedInventoryEvidence().isEmpty());
+        assertTrue(secondLoader.verifiedInventoryEvidence().isEmpty());
     }
 
     @Test
