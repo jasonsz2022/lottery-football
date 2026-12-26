@@ -20,10 +20,10 @@ class FootballDataUkH2HWindowCoordinatorTest {
                 season("2627", "2026-08-01", "2027-08-01", "E0")));
 
         assertEquals(List.of(
+                        "2223/E0",
                         "2324/E0", "2324/E1",
                         "2425/E0", "2425/E1",
-                        "2526/E0", "2526/E1",
-                        "2627/E0"),
+                        "2526/E0", "2526/E1"),
                 FootballDataUkH2HWindowCoordinator.expectedArtifactKeys(
                         registry, LocalDate.parse("2023-06-15"), LocalDate.parse("2026-06-15")));
     }
