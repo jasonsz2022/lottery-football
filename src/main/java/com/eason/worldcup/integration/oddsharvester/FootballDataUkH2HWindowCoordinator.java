@@ -147,6 +147,11 @@ public final class FootballDataUkH2HWindowCoordinator {
         return projection != null && projection.wasMintedBy(trustAnchor);
     }
 
+    boolean ownsAllArtifactProjections(VerifiedWindowProjection projection) {
+        return owns(projection) && !projection.artifacts().isEmpty()
+                && projection.artifacts().stream().allMatch(bridge::owns);
+    }
+
     /**
      * Enumerates all reviewed season/division artifacts intersecting the
      * requested half-open window and rejects any uncovered calendar interval.
