@@ -41,6 +41,117 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
             .getBytes(StandardCharsets.UTF_8);
 
     @Test
+    void coordinatorVerifiedArtifactWindowCreatesTrustedImportResultAndRetainsExactEvidence() throws Exception {
+        KeyPair artifactPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        KeyPair inventoryPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        String artifactPublic = Base64.getEncoder().encodeToString(artifactPair.getPublic().getEncoded());
+        String inventoryPublic = Base64.getEncoder().encodeToString(inventoryPair.getPublic().getEncoded());
+        String artifactFingerprint = FootballDataUkH2HSourceEvidenceVerifier.sha256(
+                artifactPair.getPublic().getEncoded());
+        String inventoryFingerprint = FootballDataUkH2HSourceEvidenceVerifier.sha256(
+                inventoryPair.getPublic().getEncoded());
+        String signerJson = """
+                {"schemaVersion":2,"keys":[
+                  {"signerId":"reviewer-test","keyId":"artifact-key-1",
+                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                   "authorizedSourceIds":["%s"],"authorizedPurposes":["ARTIFACT_PROVENANCE"],
+                   "validFromInclusive":"2020-01-01T00:00:00Z","validToExclusive":"2022-01-01T00:00:00Z",
+                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null},
+                  {"signerId":"inventory-reviewer","keyId":"inventory-key-1",
+                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                   "authorizedSourceIds":["%s"],"authorizedPurposes":["INVENTORY_COVERAGE"],
+                   "validFromInclusive":"2020-01-01T00:00:00Z","validToExclusive":"2022-01-01T00:00:00Z",
+                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null}
+                ]}
+                """.formatted(artifactPublic, artifactFingerprint, SOURCE,
+                inventoryPublic, inventoryFingerprint, SOURCE);
+        var signerLoader = load(signerJson);
+
+        var artifactAttestation = signed(artifactPair, "reviewer-test", CSV);
+        var artifactEvidence = signerLoader.verifierForAttestation(CAPTURED_AT, SOURCE)
+                .orElseThrow().verify(artifactAttestation, CSV);
+        var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                artifactEvidence.seasonCode(), artifactEvidence.divisionCode(), artifactEvidence.sourceUrl(),
+                artifactEvidence.artifactSha256(), artifactEvidence.archiveReference(), artifactEvidence.sourceVersion());
+
+        String inventoryJson = """
+                {
+                  "schemaVersion": 2,
+                  "inventoryVersion": "reviewed-inventory-v2",
+                  "evidenceReference": "independent-review-2021-09",
+                  "reviewer": "inventory-reviewer",
+                  "seasons": [{
+                    "seasonCode": "2021",
+                    "seasonStartInclusive": "2019-08-01",
+                    "seasonEndExclusive": "2022-08-01",
+                    "divisions": ["E0"]
+                  }]
+                }
+                """;
+        byte[] inventoryBytes = inventoryJson.getBytes(StandardCharsets.UTF_8);
+        var unsignedInventoryAttestation =
+                new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
+                        SOURCE, 2, "reviewed-inventory-v2", CAPTURED_AT,
+                        "independent-review-2021-09", "inventory-reviewer", "inventory-reviewer", "placeholder");
+        Signature inventorySignature = Signature.getInstance("Ed25519");
+        inventorySignature.initSign(inventoryPair.getPrivate());
+        inventorySignature.update(FootballDataUkH2HInventoryEvidenceVerifier.signingPayload(
+                unsignedInventoryAttestation,
+                FootballDataUkH2HSourceEvidenceVerifier.sha256(inventoryBytes)));
+        var inventoryAttestation = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
+                unsignedInventoryAttestation.sourceId(), unsignedInventoryAttestation.schemaVersion(),
+                unsignedInventoryAttestation.inventoryVersion(), unsignedInventoryAttestation.capturedAt(),
+                unsignedInventoryAttestation.evidenceReference(), unsignedInventoryAttestation.reviewer(),
+                unsignedInventoryAttestation.signerId(),
+                Base64.getEncoder().encodeToString(inventorySignature.sign()));
+        var inventoryLoader = TrustedH2HTestAccess.inventoryLoader(
+                new ByteArrayInputStream(inventoryBytes), MAPPER);
+        var inventoryEvidence = inventoryLoader.verifyEvidence(inventoryAttestation, signerLoader);
+
+        var adapter = new FootballDataUkH2HArtifactAdapter();
+        var source = adapter.parse(descriptor, CSV, CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        var canonicalBinding = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), HISTORY_FIXTURE_ID, COMPETITION, HOME, AWAY,
+                "offline-identity-review:fixture-row-2", "offline-identity-reviewer");
+        var importer = new TrustedH2HHistoryImporter(
+                new TrustedH2HHistoryImporter.SourcePolicy(
+                        SOURCE, SOURCE_VERSION, "football-data-uk-season-division-inventory-v1",
+                        artifactEvidence.verificationKind() + ":" + artifactEvidence.signerId()),
+                verifiedIdentityRegistry(), signerLoader);
+        var bridge = new FootballDataUkTrustedH2HImportBridge(adapter, importer, sourceIdentityRegistry());
+        var coordinator = new FootballDataUkH2HWindowCoordinator(inventoryLoader, bridge);
+        var projection = coordinator.verifyAndProjectWindow(
+                inventoryEvidence, currentFixture(),
+                List.of(new FootballDataUkH2HWindowCoordinator.ArtifactInput(
+                        artifactEvidence, descriptor, CSV, List.of(canonicalBinding))));
+
+        var imported = importer.importVerifiedArtifactWindow(
+                coordinator, projection, currentFixture(), VERIFIED_AT, VERIFIED_AT);
+
+        assertEquals(List.of(HISTORY_FIXTURE_ID), imported.manifest().expectedFixtureIds());
+        assertNotNull(imported.manifest().artifactEnumerationProvenance());
+        assertEquals(1, imported.manifest().artifactEnumerationProvenance().artifactCount());
+        assertEquals(1, imported.manifest().artifactEnumerationProvenance().reportedFixtureCount());
+        assertTrue(imported.retainedPages().isEmpty());
+        assertArrayEquals(inventoryBytes, imported.retainedInventoryDocumentBytes());
+        assertEquals("inventory-reviewer", imported.retainedInventoryDocument().signerId());
+        assertEquals(1, imported.retainedArtifacts().size());
+        assertArrayEquals(CSV, imported.retainedArtifacts().get(0).artifactBytes());
+        byte[] exposedArtifactBytes = imported.retainedArtifacts().get(0).artifactBytes();
+        exposedArtifactBytes[0] ^= 0x01;
+        assertArrayEquals(CSV, imported.retainedArtifacts().get(0).artifactBytes());
+
+        var historyFixture = new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                HISTORY_FIXTURE_ID, COMPETITION, HISTORY_DATE, HOME, AWAY, null, null, Map.of());
+        var validation = new VerifiedH2HHistoryEvidence(imported).validate(
+                currentFixture(), List.of(historyFixture));
+        assertTrue(validation.valid(), validation.reason());
+        assertEquals(0, validation.history().get(0).homeScore());
+        assertEquals(3, validation.history().get(0).awayScore());
+    }
+
+    @Test
     void callerCannotConstructTrustedRegistryLoaderFromCallerSelectedResourceLoader() throws Exception {
         var constructor = FootballDataUkH2HTrustedSignerRegistryLoader.class.getDeclaredConstructor(
                 org.springframework.core.io.ResourceLoader.class, ObjectMapper.class, String.class);
