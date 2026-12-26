@@ -41,6 +41,27 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
+    void projectionCapabilityIsOwnedOnlyByTheBridgeInstanceThatVerifiedIt() {
+        var adapter = new FootballDataUkH2HArtifactAdapter();
+        var setup = setup(verifiedIdentityRegistry());
+        var identityRegistry = sourceIdentityRegistry();
+        var verifyingBridge = new FootballDataUkTrustedH2HImportBridge(
+                adapter, setup.importer(), identityRegistry);
+        var otherBridge = new FootballDataUkTrustedH2HImportBridge(
+                adapter, setup.importer(), identityRegistry);
+
+        var projection = importArtifact(verifiedIdentityRegistry());
+
+        // A separately constructed bridge cannot accept a projection minted
+        // by another bridge, even when both use equivalent adapters and registries.
+        assertTrue(projection != null);
+        assertTrue(verifyingBridge.owns(verifyingBridge.verifyAndProjectArtifact(
+                setup.evidence(), descriptor(), ARTIFACT, currentFixture(), List.of(
+                        canonicalBindingForArtifact()))));
+        assertFalse(otherBridge.owns(projection));
+    }
+
+    @Test
     void legacySingleArtifactWindowImportRequiresIndependentInventoryCoverage() {
         var prepared = prepare();
         String tampered = prepared.pagePayload().replace("\"homeTeam\":\"Fulham\"",
