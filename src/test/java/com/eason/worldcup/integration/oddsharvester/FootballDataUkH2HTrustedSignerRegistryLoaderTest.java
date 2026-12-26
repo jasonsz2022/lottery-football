@@ -106,7 +106,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                   "signerId":"reviewer-1","keyId":"key-1",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                   "authorizedSourceIds":["%s","%s"],
-                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                 }]}
@@ -147,16 +147,16 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
         assertTrue(artifactLoader.trustedSignersForInventoryCoverage(START, SOURCE).isEmpty());
 
         String inventoryDocument = artifactDocument.replace(
-                "\\\"authorizedPurposes\\\":[\\\"ARTIFACT_PROVENANCE\\\"]",
-                "\\\"authorizedPurposes\\\":[\\\"INVENTORY_COVERAGE\\\"]");
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+                "\"authorizedPurposes\":[\"INVENTORY_COVERAGE\"]");
         var inventoryLoader = load(inventoryDocument);
         assertEquals(1, inventoryLoader.trustedSignersForInventoryCoverage(START, SOURCE).size());
         assertTrue(inventoryLoader.trustedSignersForAttestation(START, SOURCE).isEmpty());
         assertTrue(inventoryLoader.trustedSignersForPurpose(START, SOURCE, ROW_COVERAGE).isEmpty());
 
         String rowDocument = artifactDocument.replace(
-                "\\\"authorizedPurposes\\\":[\\\"ARTIFACT_PROVENANCE\\\"]",
-                "\\\"authorizedPurposes\\\":[\\\"ROW_COVERAGE\\\"]");
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+                "\"authorizedPurposes\":[\"ROW_COVERAGE\"]");
         var rowLoader = load(rowDocument);
         assertTrue(rowLoader.trustedSignersForInventoryCoverage(START, SOURCE).isEmpty());
     }
@@ -167,7 +167,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
         String publicKey = publicKey(pair);
 
         String valid = document(publicKey, fingerprint(publicKey), SOURCE);
-        String purposeField = "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]";
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
 
         assertEquals("REGISTRY_KEY_FIELDS_INVALID",
                 assertThrows(IllegalArgumentException.class,
@@ -183,7 +183,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> load(valid.replace(
                                 purposeField,
-                                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\",\"ARTIFACT_PROVENANCE\"]")))
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
                         .getMessage());
 
         assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_UNKNOWN",
@@ -202,7 +202,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> load(valid.replace(
                                 purposeField,
-                                "\"authorizedPurposes\":\"ARTIFACT_PROVENANCE\"")))
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
                         .getMessage());
 
         assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_INVALID",
@@ -269,7 +269,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                   "signerId":"reviewer-1","keyId":"key-1",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                   "authorizedSourceIds":["%s"],
-                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
+                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
                   "validFromInclusive":"2026-01-01T00:00:00Z",
                   "validToExclusive":"2027-01-01T00:00:00Z",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
