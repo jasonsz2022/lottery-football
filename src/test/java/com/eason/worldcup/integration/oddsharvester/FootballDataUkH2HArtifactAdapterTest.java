@@ -297,7 +297,7 @@ class FootballDataUkH2HArtifactAdapterTest {
 
     @Test
     void parsesAgainstExplicitReviewedInventorySeasonBoundaries() {
-        byte[] csv = (HEADER + "E0,31/07/19,Boundary Home,Boundary Away,1,0,H\\r\\n")
+        byte[] csv = (HEADER + "E0,31/07/19,Boundary Home,Boundary Away,1,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("2020", "E0", csv);
 
