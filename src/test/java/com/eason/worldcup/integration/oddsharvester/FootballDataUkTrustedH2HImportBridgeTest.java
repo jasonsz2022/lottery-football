@@ -34,6 +34,10 @@ class FootballDataUkTrustedH2HImportBridgeTest {
 
         assertEquals("2021", result.descriptor().seasonCode());
         assertEquals(sha256(ARTIFACT), result.artifactSha256());
+        assertArrayEquals(ARTIFACT, result.artifactBytes());
+        byte[] defensiveCopy = result.artifactBytes();
+        defensiveCopy[0] ^= 0x01;
+        assertArrayEquals(ARTIFACT, result.artifactBytes(), "artifact bytes must be defensively copied");
         assertEquals(List.of("fixture:fulham-arsenal-20200912"),
                 result.results().stream().map(TrustedH2HHistoryImporter.SourceResult::fixtureId).toList());
         assertTrue(result.retainedArtifactPayload().contains(sha256(ARTIFACT)));
