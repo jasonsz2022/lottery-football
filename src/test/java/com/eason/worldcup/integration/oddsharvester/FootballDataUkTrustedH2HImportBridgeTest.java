@@ -45,6 +45,21 @@ class FootballDataUkTrustedH2HImportBridgeTest {
     }
 
     @Test
+    void projectionRetainsAnImmutableCopyOfTheBytesThatWereVerified() {
+        var setup = setup(verifiedIdentityRegistry());
+        var bridge = new FootballDataUkTrustedH2HImportBridge(
+                new FootballDataUkH2HArtifactAdapter(), setup.importer(), sourceIdentityRegistry());
+        byte[] callerOwnedBytes = ARTIFACT.clone();
+
+        var projection = bridge.verifyAndProjectArtifact(
+                setup.evidence(), descriptor(), callerOwnedBytes, currentFixture(),
+                List.of(canonicalBindingForArtifact()));
+        callerOwnedBytes[0] ^= 0x01;
+
+        assertArrayEquals(ARTIFACT, projection.artifactBytes());
+    }
+
+    @Test
     void projectionCapabilityIsOwnedOnlyByTheBridgeInstanceThatVerifiedIt() {
         var adapter = new FootballDataUkH2HArtifactAdapter();
         var setup = setup(verifiedIdentityRegistry());
