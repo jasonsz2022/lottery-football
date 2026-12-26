@@ -57,6 +57,18 @@ public final class TrustedH2HHistoryImporter {
             int pageNumber, String requestCursor, String nextCursor,
             boolean terminal, int reportedTotalCount, String rawPayload, String rawPayloadSha256) { }
 
+    /** Retained original bytes and reviewer provenance for one verified season/division artifact. */
+    public record RetainedArtifactEvidence(
+            String sourceId, String seasonCode, String divisionCode, String sourceUrl,
+            String sourceVersion, Instant capturedAt, String artifactSha256,
+            String archiveReference, String signerId, String verificationKind, byte[] artifactBytes) {
+        public RetainedArtifactEvidence {
+            Objects.requireNonNull(artifactBytes, "artifactBytes");
+            artifactBytes = artifactBytes.clone();
+        }
+        @Override public byte[] artifactBytes() { return artifactBytes.clone(); }
+    }
+
     /**
      * Immutable, importer-created evidence store. Its constructor is private so
      * callers cannot manufacture a trusted store from request-supplied records.
@@ -66,14 +78,31 @@ public final class TrustedH2HHistoryImporter {
         private final VerifiedH2HHistoryEvidence.WindowManifest manifest;
         private final Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults;
         private final List<RetainedPageEvidence> retainedPages;
+        private final byte[] retainedInventoryDocumentBytes;
+        private final FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument retainedInventoryDocument;
+        private final List<RetainedArtifactEvidence> retainedArtifacts;
 
         private ImportResult(
                 VerifiedH2HHistoryEvidence.WindowManifest manifest,
                 Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults,
                 List<RetainedPageEvidence> retainedPages) {
+            this(manifest, fixtureResults, retainedPages, null, null, List.of());
+        }
+
+        private ImportResult(
+                VerifiedH2HHistoryEvidence.WindowManifest manifest,
+                Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> fixtureResults,
+                List<RetainedPageEvidence> retainedPages,
+                byte[] retainedInventoryDocumentBytes,
+                FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument retainedInventoryDocument,
+                List<RetainedArtifactEvidence> retainedArtifacts) {
             this.manifest = Objects.requireNonNull(manifest, "manifest");
             this.fixtureResults = Map.copyOf(fixtureResults);
             this.retainedPages = List.copyOf(retainedPages);
+            this.retainedInventoryDocumentBytes = retainedInventoryDocumentBytes == null
+                    ? null : retainedInventoryDocumentBytes.clone();
+            this.retainedInventoryDocument = retainedInventoryDocument;
+            this.retainedArtifacts = List.copyOf(retainedArtifacts);
         }
 
         public VerifiedH2HHistoryEvidence.WindowManifest manifest() { return manifest; }
@@ -81,6 +110,14 @@ public final class TrustedH2HHistoryImporter {
             return fixtureResults;
         }
         public List<RetainedPageEvidence> retainedPages() { return retainedPages; }
+        /** Exact inventory bytes covered by the independent reviewer's signature; null for page sources. */
+        public byte[] retainedInventoryDocumentBytes() {
+            return retainedInventoryDocumentBytes == null ? null : retainedInventoryDocumentBytes.clone();
+        }
+        public FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument retainedInventoryDocument() {
+            return retainedInventoryDocument;
+        }
+        public List<RetainedArtifactEvidence> retainedArtifacts() { return retainedArtifacts; }
 
         @Override
         public java.util.Optional<VerifiedH2HHistoryEvidence.WindowManifest> findWindowManifest(
@@ -217,6 +254,144 @@ public final class TrustedH2HHistoryImporter {
                         FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes))) {
             reject("VERIFIED_ARTIFACT_EVIDENCE_MISMATCH");
         }
+    }
+
+    /**
+     * Trusted entry point for a complete football-data.co.uk artifact window.
+     * Only a projection minted by the supplied coordinator (and its exact
+     * bridge) can reach this path; page-oriented provenance is never fabricated.
+     */
+    public ImportResult importVerifiedArtifactWindow(
+            FootballDataUkH2HWindowCoordinator coordinator,
+            FootballDataUkH2HWindowCoordinator.VerifiedWindowProjection projection,
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            Instant enumerationStartedAt,
+            Instant enumerationCompletedAt) {
+        if (coordinator == null || projection == null
+                || !coordinator.ownsAllArtifactProjections(projection)) {
+            reject("VERIFIED_ARTIFACT_WINDOW_COORDINATOR_MISMATCH");
+        }
+        if (!FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(policy.sourceId())
+                || identityRegistry == null || trustedSignerRegistry == null) {
+            reject("VERIFIED_ARTIFACT_IMPORT_CONFIGURATION_REQUIRED");
+        }
+        if (current == null || blank(current.fixtureId()) || blank(current.competitionId())
+                || current.date() == null || blank(current.homeTeamId()) || blank(current.awayTeamId())
+                || current.homeTeamId().equals(current.awayTeamId())) {
+            reject("CURRENT_FIXTURE_IDENTITY_INVALID");
+        }
+        if (enumerationStartedAt == null || enumerationCompletedAt == null
+                || enumerationCompletedAt.isBefore(enumerationStartedAt)) {
+            reject("ENUMERATION_TIME_INVALID");
+        }
+
+        LocalDate from = current.date().minusMonths(24);
+        LocalDate to = current.date();
+        if (!from.equals(projection.windowStartInclusive())
+                || !to.equals(projection.windowEndExclusive())) {
+            reject("VERIFIED_ARTIFACT_WINDOW_SCOPE_MISMATCH");
+        }
+        var inventoryEvidence = projection.inventoryEvidence();
+        if (inventoryEvidence == null || inventoryEvidence.verifiedDocument() == null) {
+            reject("VERIFIED_INVENTORY_EVIDENCE_REQUIRED");
+        }
+        byte[] inventoryBytes = inventoryEvidence.rawDocumentBytes();
+        var inventoryDocument = inventoryEvidence.verifiedDocument();
+        if (inventoryBytes.length == 0
+                || !inventoryDocument.rawDocumentSha256().equalsIgnoreCase(
+                        FootballDataUkH2HSourceEvidenceVerifier.sha256(inventoryBytes))) {
+            reject("VERIFIED_INVENTORY_BYTES_MISMATCH");
+        }
+        if (projection.artifacts() == null || projection.artifacts().isEmpty()) {
+            reject("VERIFIED_ARTIFACT_WINDOW_EMPTY");
+        }
+
+        Map<String, VerifiedH2HHistoryEvidence.FixtureResultEvidence> records = new LinkedHashMap<>();
+        Set<String> sourceRecordIds = new java.util.HashSet<>();
+        List<RetainedArtifactEvidence> retainedArtifacts = new ArrayList<>();
+        String scope = queryScope(current.competitionId(), current.homeTeamId(), current.awayTeamId(), from, to);
+
+        StringBuilder artifactTranscript = new StringBuilder();
+        appendLengthPrefixed(artifactTranscript, "football-data-h2h-artifact-window-v1");
+        appendLengthPrefixed(artifactTranscript, inventoryDocument.rawDocumentSha256());
+        appendLengthPrefixed(artifactTranscript, inventoryDocument.inventoryVersion());
+        appendLengthPrefixed(artifactTranscript, inventoryDocument.signerId());
+        appendLengthPrefixed(artifactTranscript, Integer.toString(projection.artifacts().size()));
+
+        for (FootballDataUkTrustedH2HImportBridge.VerifiedArtifactProjection artifact : projection.artifacts()) {
+            if (artifact == null) reject("VERIFIED_ARTIFACT_PROJECTION_NULL");
+            var descriptor = artifact.descriptor();
+            var evidence = artifact.evidence();
+            byte[] artifactBytes = artifact.artifactBytes();
+            validateVerifiedArtifactEvidence(evidence, descriptor, artifactBytes);
+            if (!artifact.artifactSha256().equalsIgnoreCase(
+                    FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes))) {
+                reject("VERIFIED_ARTIFACT_RETAINED_BYTES_MISMATCH");
+            }
+
+            String artifactKey = descriptor.seasonCode() + "/" + descriptor.divisionCode();
+            appendLengthPrefixed(artifactTranscript, artifactKey);
+            appendLengthPrefixed(artifactTranscript, evidence.sourceUrl());
+            appendLengthPrefixed(artifactTranscript, evidence.sourceVersion());
+            appendLengthPrefixed(artifactTranscript, evidence.capturedAt().toString());
+            appendLengthPrefixed(artifactTranscript, evidence.artifactSha256());
+            appendLengthPrefixed(artifactTranscript, evidence.archiveReference());
+            appendLengthPrefixed(artifactTranscript, evidence.signerId());
+            appendLengthPrefixed(artifactTranscript, evidence.verificationKind());
+
+            retainedArtifacts.add(new RetainedArtifactEvidence(
+                    evidence.sourceId(), evidence.seasonCode(), evidence.divisionCode(),
+                    evidence.sourceUrl(), evidence.sourceVersion(), evidence.capturedAt(),
+                    evidence.artifactSha256(), evidence.archiveReference(), evidence.signerId(),
+                    evidence.verificationKind(), artifactBytes));
+
+            for (SourceResult result : artifact.results()) {
+                if (result == null || blank(result.sourceFixtureId()) || blank(result.fixtureId())
+                        || blank(result.sourceRecordId()) || blank(result.competitionId()) || result.date() == null
+                        || blank(result.homeTeamId()) || blank(result.awayTeamId())
+                        || result.homeTeamId().equals(result.awayTeamId())
+                        || result.homeScore() == null || result.awayScore() == null
+                        || result.homeScore() < 0 || result.awayScore() < 0
+                        || blank(result.rawRecordPayload())) {
+                    reject("SOURCE_RESULT_MALFORMED");
+                }
+                if (!current.competitionId().equals(result.competitionId())
+                        || result.date().isBefore(from) || !result.date().isBefore(to)
+                        || !samePair(current.homeTeamId(), current.awayTeamId(),
+                                result.homeTeamId(), result.awayTeamId())) {
+                    reject("SOURCE_RESULT_OUTSIDE_QUERY_SCOPE");
+                }
+                if (!identityRegistry.validateSourceResult(current, result.sourceFixtureId(), result).verified()) {
+                    reject("SOURCE_RESULT_IDENTITY_NOT_VERIFIED");
+                }
+                if (!sourceRecordIds.add(result.sourceRecordId())) reject("SOURCE_RECORD_ID_DUPLICATE");
+                String payloadHash = sha256(result.rawRecordPayload());
+                var resultEvidence = new VerifiedH2HHistoryEvidence.FixtureResultEvidence(
+                        result.fixtureId(), result.competitionId(), result.date(), result.homeTeamId(),
+                        result.awayTeamId(), result.homeScore(), result.awayScore(), policy.sourceId(),
+                        result.sourceRecordId(), payloadHash,
+                        VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                        policy.verifier(), enumerationCompletedAt);
+                if (records.putIfAbsent(result.fixtureId(), resultEvidence) != null) {
+                    reject("FIXTURE_ID_DUPLICATE");
+                }
+            }
+        }
+
+        List<String> fixtureIds = List.copyOf(records.keySet());
+        String artifactSequenceHash = sha256(artifactTranscript.toString());
+        String snapshotHash = sha256(artifactTranscript.toString()
+                + FootballDataUkH2HSourceEvidenceVerifier.sha256(inventoryBytes));
+        var provenance = new ArtifactWindowEnumerationProvenance(
+                policy.sourceId(), policy.sourceVersion(), "football-data-uk-season-division-inventory-v1",
+                scope, retainedArtifacts.size(), records.size(), true, artifactSequenceHash,
+                enumerationStartedAt, enumerationCompletedAt);
+        var manifest = new VerifiedH2HHistoryEvidence.WindowManifest(
+                current.fixtureId(), current.competitionId(), current.homeTeamId(), current.awayTeamId(),
+                from, to, fixtureIds, fixtureIds, snapshotHash,
+                VerifiedH2HHistoryEvidence.VerificationStatus.VERIFIED,
+                policy.verifier(), enumerationCompletedAt, null, provenance);
+        return new ImportResult(manifest, records, List.of(), inventoryBytes, inventoryDocument, retainedArtifacts);
     }
 
     private ImportResult importWindowValidated(
