@@ -138,6 +138,15 @@ class FootballDataUkTrustedH2HImportBridgeTest {
                 List.of(binding));
     }
 
+    private static FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding canonicalBindingForArtifact() {
+        var source = new FootballDataUkH2HArtifactAdapter().parse(
+                descriptor(), ARTIFACT, CURRENT_DATE.minusMonths(24), CURRENT_DATE).get(0);
+        return new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), "fixture:fulham-arsenal-20200912",
+                COMPETITION, HOME, AWAY, "review:offline-fixture-2020-09-12", "test-reviewer-v1");
+    }
+
     private static FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry() {
         Instant capturedAt = Instant.parse("2021-09-13T00:00:00Z");
         Instant verifiedAt = Instant.parse("2021-09-14T00:00:00Z");
