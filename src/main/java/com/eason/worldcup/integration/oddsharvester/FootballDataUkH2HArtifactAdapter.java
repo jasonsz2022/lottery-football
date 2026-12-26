@@ -133,7 +133,7 @@ public final class FootballDataUkH2HArtifactAdapter {
      * target row still requires its own independently reviewed canonical fixture
      * binding. No identity is inferred from a source name.</p>
      */
-    public ProjectedH2HArtifact projectHeadToHead(
+    ProjectedH2HArtifact projectHeadToHead(
             ArtifactDescriptor descriptor,
             byte[] artifactBytes,
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
