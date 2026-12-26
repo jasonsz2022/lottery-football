@@ -42,6 +42,10 @@ public final class FootballDataUkH2HWindowCoordinator {
         private final FootballDataUkH2HInventoryRegistryLoader.VerifiedInventoryEvidence inventoryEvidence;
         private final LocalDate windowStartInclusive;
         private final LocalDate windowEndExclusive;
+        private final String currentFixtureId;
+        private final String competitionId;
+        private final String homeTeamId;
+        private final String awayTeamId;
         private final List<FootballDataUkTrustedH2HImportBridge.VerifiedArtifactProjection> artifacts;
         private final List<TrustedH2HHistoryImporter.SourceResult> results;
 
@@ -50,12 +54,20 @@ public final class FootballDataUkH2HWindowCoordinator {
                 FootballDataUkH2HInventoryRegistryLoader.VerifiedInventoryEvidence inventoryEvidence,
                 LocalDate windowStartInclusive,
                 LocalDate windowEndExclusive,
+                String currentFixtureId,
+                String competitionId,
+                String homeTeamId,
+                String awayTeamId,
                 List<FootballDataUkTrustedH2HImportBridge.VerifiedArtifactProjection> artifacts,
                 List<TrustedH2HHistoryImporter.SourceResult> results) {
             this.trustAnchor = trustAnchor;
             this.inventoryEvidence = inventoryEvidence;
             this.windowStartInclusive = windowStartInclusive;
             this.windowEndExclusive = windowEndExclusive;
+            this.currentFixtureId = currentFixtureId;
+            this.competitionId = competitionId;
+            this.homeTeamId = homeTeamId;
+            this.awayTeamId = awayTeamId;
             this.artifacts = List.copyOf(artifacts);
             this.results = List.copyOf(results);
         }
@@ -65,6 +77,11 @@ public final class FootballDataUkH2HWindowCoordinator {
         }
         public LocalDate windowStartInclusive() { return windowStartInclusive; }
         public LocalDate windowEndExclusive() { return windowEndExclusive; }
+        boolean matchesFixture(HeadToHeadOpeningOddsAnalyzer.Fixture fixture) {
+            return fixture != null && currentFixtureId.equals(fixture.fixtureId())
+                    && competitionId.equals(fixture.competitionId())
+                    && homeTeamId.equals(fixture.homeTeamId()) && awayTeamId.equals(fixture.awayTeamId());
+        }
         public List<FootballDataUkTrustedH2HImportBridge.VerifiedArtifactProjection> artifacts() {
             return artifacts;
         }
@@ -140,7 +157,8 @@ public final class FootballDataUkH2HWindowCoordinator {
         }
 
         return new VerifiedWindowProjection(
-                trustAnchor, inventoryEvidence, from, to, projections, aggregateResults);
+                trustAnchor, inventoryEvidence, from, to, current.fixtureId(), current.competitionId(),
+                current.homeTeamId(), current.awayTeamId(), projections, aggregateResults);
     }
 
     public boolean owns(VerifiedWindowProjection projection) {
