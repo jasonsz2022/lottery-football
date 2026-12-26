@@ -25,6 +25,9 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
     private static final FootballDataUkH2HTrustedSignerRegistry.SignerPurpose ROW_COVERAGE =
             FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ROW_COVERAGE;
 
+    private static final FootballDataUkH2HTrustedSignerRegistry.SignerPurpose INVENTORY_COVERAGE =
+            FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.INVENTORY_COVERAGE;
+
     @Test
     void defaultRegistryResourceIsEmptyAndProducesNoVerifier() throws Exception {
         try (var input = getClass().getClassLoader().getResourceAsStream(
@@ -133,6 +136,29 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
         assertTrue(coverageLoader.trustedSignersForAttestation(START, SOURCE).isEmpty());
         assertEquals(1, coverageLoader.trustedSignersForPurpose(START, SOURCE, ROW_COVERAGE).size());
         assertTrue(coverageLoader.verifierForAttestation(START, SOURCE).isEmpty());
+    }
+
+    @Test
+    void inventoryCoverageAuthorizationIsIndependentFromArtifactAndRowCoverage() throws Exception {
+        KeyPair pair = keyPair();
+        String publicKey = publicKey(pair);
+        String artifactDocument = document(publicKey, fingerprint(publicKey), SOURCE);
+        var artifactLoader = load(artifactDocument);
+        assertTrue(artifactLoader.trustedSignersForInventoryCoverage(START, SOURCE).isEmpty());
+
+        String inventoryDocument = artifactDocument.replace(
+                "\\\"authorizedPurposes\\\":[\\\"ARTIFACT_PROVENANCE\\\"]",
+                "\\\"authorizedPurposes\\\":[\\\"INVENTORY_COVERAGE\\\"]");
+        var inventoryLoader = load(inventoryDocument);
+        assertEquals(1, inventoryLoader.trustedSignersForInventoryCoverage(START, SOURCE).size());
+        assertTrue(inventoryLoader.trustedSignersForAttestation(START, SOURCE).isEmpty());
+        assertTrue(inventoryLoader.trustedSignersForPurpose(START, SOURCE, ROW_COVERAGE).isEmpty());
+
+        String rowDocument = artifactDocument.replace(
+                "\\\"authorizedPurposes\\\":[\\\"ARTIFACT_PROVENANCE\\\"]",
+                "\\\"authorizedPurposes\\\":[\\\"ROW_COVERAGE\\\"]");
+        var rowLoader = load(rowDocument);
+        assertTrue(rowLoader.trustedSignersForInventoryCoverage(START, SOURCE).isEmpty());
     }
 
     @Test
