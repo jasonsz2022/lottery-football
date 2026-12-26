@@ -142,9 +142,17 @@ public final class FootballDataUkH2HWindowCoordinator {
 
         for (String key : expectedKeys) {
             ArtifactInput input = supplied.get(key);
+            var seasonInventory = inventoryEvidence.registry().seasons().stream()
+                    .filter(season -> season.seasonCode().equals(input.descriptor().seasonCode()))
+                    .findFirst()
+                    .orElseThrow(() -> reject("INVENTORY_ARTIFACT_SEASON_MISSING"));
+            if (!seasonInventory.divisions().contains(input.descriptor().divisionCode())) {
+                throw reject("INVENTORY_ARTIFACT_DIVISION_MISSING");
+            }
             var projection = bridge.verifyAndProjectArtifact(
                     input.evidence(), input.descriptor(), input.artifactBytes(), current,
-                    input.canonicalBindings());
+                    input.canonicalBindings(), seasonInventory.seasonStartInclusive(),
+                    seasonInventory.seasonEndExclusive());
             if (!bridge.owns(projection)) throw reject("ARTIFACT_PROJECTION_TRUST_ROOT_MISMATCH");
             for (var result : projection.results()) {
                 if (result == null || !sourceRecordIds.add(result.sourceRecordId())
