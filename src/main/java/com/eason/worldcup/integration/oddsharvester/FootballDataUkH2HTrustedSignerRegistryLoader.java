@@ -122,6 +122,18 @@ public final class FootballDataUkH2HTrustedSignerRegistryLoader {
                 purpose);
     }
 
+    /**
+     * Resolve only keys explicitly authorized to sign the independent inventory
+     * coverage attestation. Artifact and row-coverage keys are never promoted.
+     */
+    public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner>
+    trustedSignersForInventoryCoverage(Instant capturedAt, String requiredSourceId) {
+        return trustedSignersForPurpose(
+                capturedAt,
+                requiredSourceId,
+                FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.INVENTORY_COVERAGE);
+    }
+
     public java.util.Optional<FootballDataUkH2HSourceEvidenceVerifier>
     verifierForAttestation(
             Instant capturedAt,
