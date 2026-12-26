@@ -167,7 +167,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
         String publicKey = publicKey(pair);
 
         String valid = document(publicKey, fingerprint(publicKey), SOURCE);
-                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+        String purposeField = "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]";
 
         assertEquals("REGISTRY_KEY_FIELDS_INVALID",
                 assertThrows(IllegalArgumentException.class,
@@ -181,15 +181,13 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
 
         assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_DUPLICATE",
                 assertThrows(IllegalArgumentException.class,
-                        () -> load(valid.replace(
-                                purposeField,
-                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+                        () -> load(valid.replace(purposeField,
+                                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\",\"ARTIFACT_PROVENANCE\"]")))
                         .getMessage());
 
         assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_UNKNOWN",
                 assertThrows(IllegalArgumentException.class,
-                        () -> load(valid.replace(
-                                purposeField,
+                        () -> load(valid.replace(purposeField,
                                 "\"authorizedPurposes\":[\"UNKNOWN\"]")))
                         .getMessage());
 
@@ -200,9 +198,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
 
         assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_ARRAY_REQUIRED",
                 assertThrows(IllegalArgumentException.class,
-                        () -> load(valid.replace(
-                                purposeField,
-                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+                        () -> load(valid.replace(purposeField, "\"authorizedPurposes\":\"ARTIFACT_PROVENANCE\"")))
                         .getMessage());
 
         assertEquals("REGISTRY_PURPOSE_AUTHORIZATION_INVALID",
