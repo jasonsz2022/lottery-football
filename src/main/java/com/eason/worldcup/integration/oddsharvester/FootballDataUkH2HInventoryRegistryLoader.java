@@ -149,7 +149,7 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         }
 
         VerifiedInventoryEvidence evidence =
-                new VerifiedInventoryEvidence(registry, trustAnchor);
+                new VerifiedInventoryEvidence(registry, trustAnchor, verified);
         verifiedEvidence = Optional.of(evidence);
         return evidence;
     }
@@ -351,18 +351,25 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
 
         private final FootballDataUkH2HInventoryRegistry registry;
         private final Object trustAnchor;
+        private final FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument;
 
         private VerifiedInventoryEvidence(
                 FootballDataUkH2HInventoryRegistry registry,
-                Object trustAnchor) {
+                Object trustAnchor,
+                FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument) {
 
-            if (registry == null || registry.isEmpty() || trustAnchor == null) {
+            if (registry == null || registry.isEmpty() || trustAnchor == null || verifiedDocument == null) {
                 throw new IllegalArgumentException(
                         "A non-empty inventory and trust anchor are required");
             }
 
             this.registry = registry;
             this.trustAnchor = trustAnchor;
+            this.verifiedDocument = verifiedDocument;
+        }
+
+        public FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument() {
+            return verifiedDocument;
         }
 
         public FootballDataUkH2HInventoryRegistry registry() {
