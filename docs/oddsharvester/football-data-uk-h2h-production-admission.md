@@ -123,4 +123,4 @@ A successful offline CI run proves the tested code paths against fixtures; it do
 
 - Official data and terms / coverage statement: https://www.football-data.co.uk/data.php
 - Official field glossary: https://www.football-data.co.uk/notes.txt
-- Example current-season archive path (verify availability at capture time): https://www.football-data.co.uk/mmz4281/2526/E0.csv
+- Example completed-season archive path (verify availability at capture time): https://www.football-data.co.uk/mmz4281/2526/E0.csv
