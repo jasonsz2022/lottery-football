@@ -174,6 +174,20 @@ public final class TrustedH2HHistoryImporter {
             List<SourcePage> pages,
             Instant enumerationStartedAt,
             Instant enumerationCompletedAt) {
+        validateVerifiedArtifactEvidence(evidence, descriptor, artifactBytes);
+        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt,
+                descriptor, artifactBytes);
+    }
+
+    /**
+     * Validates that the signed evidence belongs to this importer's configured trust root
+     * and exactly describes the supplied artifact. This does not establish season-inventory
+     * completeness and deliberately does not create a 24-month window manifest.
+     */
+    public void validateVerifiedArtifactEvidence(
+            FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence evidence,
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            byte[] artifactBytes) {
         Objects.requireNonNull(evidence, "evidence");
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(artifactBytes, "artifactBytes");
@@ -198,8 +212,6 @@ public final class TrustedH2HHistoryImporter {
                         FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes))) {
             reject("VERIFIED_ARTIFACT_EVIDENCE_MISMATCH");
         }
-        return importWindowValidated(current, pages, enumerationStartedAt, enumerationCompletedAt,
-                descriptor, artifactBytes);
     }
 
     private ImportResult importWindowValidated(
