@@ -362,7 +362,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
     }
 
     @Test
-    void legacyWindowImportRejectsMissingCanonicalIdentityWithoutInventoryCoverage() throws Exception {
+    void legacyWindowImportRejectsMissingInventoryCoverageEvenWhenCanonicalIdentityIsMissing() throws Exception {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         var attestation = signed(pair, "reviewer-test", CSV);
         var trustedRegistry = load(document(activeEntry(pair)));
@@ -371,7 +371,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var rejected = assertThrows(TrustedH2HHistoryImporter.ImportRejectedException.class,
                 () -> importVerifiedArtifact(verifiedArtifact, trustedRegistry, CSV,
                         TrustedH2HTestAccess.identityRegistry(List.of(), List.of(), List.of())));
-        assertEquals("SOURCE_RESULT_IDENTITY_NOT_VERIFIED", rejected.getMessage());
+        assertEquals("VERIFIED_INVENTORY_COVERAGE_REQUIRED", rejected.getMessage());
     }
 
     private static FootballDataUkH2HSourceEvidenceVerifier verifier(
