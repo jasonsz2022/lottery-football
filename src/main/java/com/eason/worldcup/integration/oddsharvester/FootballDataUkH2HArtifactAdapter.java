@@ -139,6 +139,21 @@ public final class FootballDataUkH2HArtifactAdapter {
             HeadToHeadOpeningOddsAnalyzer.Fixture current,
             FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry,
             List<CanonicalFixtureBinding> canonicalBindings) {
+        SeasonBounds bounds = defaultSeasonBounds(descriptor.seasonCode());
+        return projectHeadToHead(descriptor, artifactBytes, current, sourceIdentityRegistry,
+                canonicalBindings, bounds.startInclusive(), bounds.endExclusive());
+    }
+
+    /** Uses the exact independently reviewed date boundaries from the signed Inventory. */
+    public ProjectedH2HArtifact projectHeadToHead(
+            ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry,
+            List<CanonicalFixtureBinding> canonicalBindings,
+            LocalDate seasonStartInclusive,
+            LocalDate seasonEndExclusive) {
+        validateSeasonBounds(seasonStartInclusive, seasonEndExclusive);
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(artifactBytes, "artifactBytes");
         Objects.requireNonNull(current, "current");
@@ -152,7 +167,8 @@ public final class FootballDataUkH2HArtifactAdapter {
 
         LocalDate windowStart = current.date().minusMonths(24);
         LocalDate windowEnd = current.date();
-        List<SourceMatch> sourceRows = parse(descriptor, artifactBytes, windowStart, windowEnd);
+        List<SourceMatch> sourceRows = parse(descriptor, artifactBytes, windowStart, windowEnd,
+                seasonStartInclusive, seasonEndExclusive);
 
         Map<String, CanonicalFixtureBinding> bindingsBySourceId = new HashMap<>();
         for (CanonicalFixtureBinding binding : canonicalBindings) {
@@ -211,6 +227,17 @@ public final class FootballDataUkH2HArtifactAdapter {
     public List<SourceMatch> parse(
             ArtifactDescriptor descriptor, byte[] artifactBytes,
             LocalDate windowStartInclusive, LocalDate windowEndExclusive) {
+        SeasonBounds bounds = defaultSeasonBounds(descriptor.seasonCode());
+        return parse(descriptor, artifactBytes, windowStartInclusive, windowEndExclusive,
+                bounds.startInclusive(), bounds.endExclusive());
+    }
+
+    /** Parses using independently reviewed Inventory season boundaries. */
+    public List<SourceMatch> parse(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive,
+            LocalDate seasonStartInclusive, LocalDate seasonEndExclusive) {
+        validateSeasonBounds(seasonStartInclusive, seasonEndExclusive);
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(windowStartInclusive, "windowStartInclusive");
         Objects.requireNonNull(windowEndExclusive, "windowEndExclusive");
@@ -250,7 +277,7 @@ public final class FootballDataUkH2HArtifactAdapter {
             LocalDate matchDate = parseDate(value(row, date));
             // Every row in the pinned season artifact must belong to that season,
             // including rows later excluded by the requested H2H observation window.
-            validateSeason(matchDate, descriptor.seasonCode());
+            validateSeason(matchDate, seasonStartInclusive, seasonEndExclusive);
             if (matchDate.isBefore(windowStartInclusive) || !matchDate.isBefore(windowEndExclusive)) {
                 continue;
             }
@@ -545,15 +572,27 @@ public final class FootballDataUkH2HArtifactAdapter {
         throw reject("CSV_DATE_FORMAT_UNSUPPORTED");
     }
 
-    private static void validateSeason(LocalDate date, String seasonCode) {
+    private record SeasonBounds(LocalDate startInclusive, LocalDate endExclusive) { }
+
+    private static SeasonBounds defaultSeasonBounds(String seasonCode) {
         int firstYearPart = Integer.parseInt(seasonCode.substring(0, 2));
         int secondYearPart = Integer.parseInt(seasonCode.substring(2, 4));
         boolean pairedSeasonCode = secondYearPart == (firstYearPart + 1) % 100;
         int seasonStartYear = pairedSeasonCode
                 ? (firstYearPart >= 90 ? 1900 + firstYearPart : 2000 + firstYearPart)
                 : Integer.parseInt(seasonCode) - 1;
-        LocalDate seasonStartInclusive = LocalDate.of(seasonStartYear, 8, 1);
-        LocalDate seasonEndExclusive = LocalDate.of(seasonStartYear + 1, 8, 1);
+        return new SeasonBounds(LocalDate.of(seasonStartYear, 8, 1),
+                LocalDate.of(seasonStartYear + 1, 8, 1));
+    }
+
+    private static void validateSeasonBounds(LocalDate startInclusive, LocalDate endExclusive) {
+        if (startInclusive == null || endExclusive == null || !startInclusive.isBefore(endExclusive)) {
+            throw reject("INVENTORY_SEASON_DATE_RANGE_INVALID");
+        }
+    }
+
+    private static void validateSeason(
+            LocalDate date, LocalDate seasonStartInclusive, LocalDate seasonEndExclusive) {
         if (date.isBefore(seasonStartInclusive) || !date.isBefore(seasonEndExclusive)) {
             throw reject("CSV_DATE_OUTSIDE_SEASON");
         }
