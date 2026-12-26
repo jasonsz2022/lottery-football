@@ -113,6 +113,47 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         return verifiedEvidence;
     }
 
+    /**
+     * Mints the inventory-coverage capability only after an authorized
+     * reviewer signature verifies the exact raw bytes parsed by this loader.
+     */
+    public synchronized VerifiedInventoryEvidence verifyEvidence(
+            FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation attestation,
+            FootballDataUkH2HTrustedSignerRegistryLoader signerRegistryLoader) {
+
+        if (attestation == null || signerRegistryLoader == null) {
+            throw reject("INVENTORY_ATTESTATION_AND_SIGNER_REGISTRY_REQUIRED");
+        }
+        if (registry.isEmpty()) {
+            throw reject("INVENTORY_SEASONS_EMPTY");
+        }
+        if (REVIEW_REQUIRED.equals(registry.evidenceReference())
+                || REVIEW_REQUIRED.equals(registry.reviewer())) {
+            throw reject("INVENTORY_INDEPENDENT_REVIEW_REQUIRED");
+        }
+
+        List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> signers =
+                signerRegistryLoader.trustedSignersForInventoryCoverage(
+                        attestation.capturedAt(),
+                        FootballDataUkH2HArtifactAdapter.SOURCE_ID);
+
+        FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verified =
+                new FootballDataUkH2HInventoryEvidenceVerifier(signers)
+                        .verify(attestation, rawDocumentBytes);
+
+        if (verified.schemaVersion() != registry.schemaVersion()
+                || !verified.inventoryVersion().equals(registry.inventoryVersion())
+                || !verified.evidenceReference().equals(registry.evidenceReference())
+                || !verified.reviewer().equals(registry.reviewer())) {
+            throw reject("INVENTORY_ATTESTATION_METADATA_MISMATCH");
+        }
+
+        VerifiedInventoryEvidence evidence =
+                new VerifiedInventoryEvidence(registry, trustAnchor);
+        verifiedEvidence = Optional.of(evidence);
+        return evidence;
+    }
+
     boolean owns(VerifiedInventoryEvidence evidence) {
         return evidence != null && evidence.wasVerifiedBy(trustAnchor);
     }
