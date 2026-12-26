@@ -69,10 +69,22 @@ public final class VerifiedH2HHistoryEvidence {
             VerificationStatus status,
             String attestedBy,
             java.time.Instant attestedAt,
-            WindowEnumerationProvenance enumerationProvenance) {
+            WindowEnumerationProvenance enumerationProvenance,
+            ArtifactWindowEnumerationProvenance artifactEnumerationProvenance) {
         public WindowManifest {
             expectedFixtureIds = immutableCopyAllowingNulls(expectedFixtureIds);
             observedFixtureIds = immutableCopyAllowingNulls(observedFixtureIds);
+        }
+
+        /** Backward-compatible page-enumerated manifest constructor. */
+        public WindowManifest(String currentFixtureId, String competitionId, String homeTeamId, String awayTeamId,
+                LocalDate windowStartInclusive, LocalDate windowEndExclusive, List<String> expectedFixtureIds,
+                List<String> observedFixtureIds, String sourceSnapshotSha256, VerificationStatus status,
+                String attestedBy, java.time.Instant attestedAt,
+                WindowEnumerationProvenance enumerationProvenance) {
+            this(currentFixtureId, competitionId, homeTeamId, awayTeamId, windowStartInclusive, windowEndExclusive,
+                    expectedFixtureIds, observedFixtureIds, sourceSnapshotSha256, status, attestedBy, attestedAt,
+                    enumerationProvenance, null);
         }
 
         /** Legacy manifests remain readable but are rejected by the trust validator. */
@@ -82,7 +94,8 @@ public final class VerifiedH2HHistoryEvidence {
                 List<String> observedFixtureIds, String sourceSnapshotSha256, VerificationStatus status,
                 String attestedBy, java.time.Instant attestedAt) {
             this(currentFixtureId, competitionId, homeTeamId, awayTeamId, windowStartInclusive, windowEndExclusive,
-                    expectedFixtureIds, observedFixtureIds, sourceSnapshotSha256, status, attestedBy, attestedAt, null);
+                    expectedFixtureIds, observedFixtureIds, sourceSnapshotSha256, status, attestedBy, attestedAt,
+                    null, null);
         }
     }
 
@@ -152,8 +165,15 @@ public final class VerifiedH2HHistoryEvidence {
             return Validation.reject("H2H_WINDOW_FIXTURE_SET_INCOMPLETE_OR_AMBIGUOUS");
         }
 
-        if (!validEnumerationProvenance(manifest.enumerationProvenance(), current.competitionId(),
-                current.homeTeamId(), current.awayTeamId(), from, to, expected.size())) {
+        boolean pageProvenancePresent = manifest.enumerationProvenance() != null;
+        boolean artifactProvenancePresent = manifest.artifactEnumerationProvenance() != null;
+        if (pageProvenancePresent == artifactProvenancePresent
+                || (pageProvenancePresent && !validEnumerationProvenance(
+                        manifest.enumerationProvenance(), current.competitionId(),
+                        current.homeTeamId(), current.awayTeamId(), from, to, expected.size()))
+                || (artifactProvenancePresent && !validArtifactEnumerationProvenance(
+                        manifest.artifactEnumerationProvenance(), current.competitionId(),
+                        current.homeTeamId(), current.awayTeamId(), from, to, expected.size()))) {
             return Validation.reject("H2H_WINDOW_ENUMERATION_PROVENANCE_INVALID");
         }
 
@@ -228,6 +248,27 @@ public final class VerifiedH2HHistoryEvidence {
                 + "fromInclusive=" + from + "\n"
                 + "toExclusive=" + to;
         return expectedScope.equals(provenance.queryScope());
+    }
+
+    private static boolean validArtifactEnumerationProvenance(
+            ArtifactWindowEnumerationProvenance provenance, String competitionId,
+            String homeTeamId, String awayTeamId, LocalDate from, LocalDate to, int expectedCount) {
+        if (provenance == null || blank(provenance.sourceId()) || blank(provenance.sourceVersion())
+                || blank(provenance.enumeratorVersion()) || provenance.artifactCount() < 1
+                || provenance.reportedFixtureCount() != expectedCount
+                || !provenance.inventoryCoverageComplete()
+                || !isSha256(provenance.artifactSequenceSha256())
+                || provenance.enumerationStartedAt() == null || provenance.enumerationCompletedAt() == null
+                || provenance.enumerationCompletedAt().isBefore(provenance.enumerationStartedAt())) {
+            return false;
+        }
+        String expectedScope = "competition=" + competitionId + "\n"
+                + "home=" + homeTeamId + "\n"
+                + "away=" + awayTeamId + "\n"
+                + "fromInclusive=" + from + "\n"
+                + "toExclusive=" + to;
+        return FootballDataUkH2HArtifactAdapter.SOURCE_ID.equals(provenance.sourceId())
+                && expectedScope.equals(provenance.queryScope());
     }
 
     private static List<String> immutableCopyAllowingNulls(List<String> values) {
