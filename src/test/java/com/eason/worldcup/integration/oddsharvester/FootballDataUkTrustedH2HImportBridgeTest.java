@@ -50,14 +50,13 @@ class FootballDataUkTrustedH2HImportBridgeTest {
         var otherBridge = new FootballDataUkTrustedH2HImportBridge(
                 adapter, setup.importer(), identityRegistry);
 
-        var projection = importArtifact(verifiedIdentityRegistry());
+        var projection = verifyingBridge.verifyAndProjectArtifact(
+                setup.evidence(), descriptor(), ARTIFACT, currentFixture(),
+                List.of(canonicalBindingForArtifact()));
 
         // A separately constructed bridge cannot accept a projection minted
         // by another bridge, even when both use equivalent adapters and registries.
-        assertTrue(projection != null);
-        assertTrue(verifyingBridge.owns(verifyingBridge.verifyAndProjectArtifact(
-                setup.evidence(), descriptor(), ARTIFACT, currentFixture(), List.of(
-                        canonicalBindingForArtifact()))));
+        assertTrue(verifyingBridge.owns(projection));
         assertFalse(otherBridge.owns(projection));
     }
 
