@@ -8,6 +8,12 @@ import java.io.ByteArrayInputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Set;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +82,90 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         assertEquals("2024", second.seasonCode());
         assertEquals(List.of("SC0"), second.divisions());
 
+        assertTrue(loader.verifiedInventoryEvidence().isEmpty());
+    }
+
+    @Test
+    void onlyInventoryCoverageSignerCanMintEvidenceForExactLoadedBytes() throws Exception {
+        String json = """
+                {
+                  "schemaVersion": 2,
+                  "inventoryVersion": "reviewed-inventory-v2",
+                  "evidenceReference": "independent-review-2026-12",
+                  "reviewer": "reviewer-1",
+                  "seasons": [
+                    {
+                      "seasonCode": "2526",
+                      "seasonStartInclusive": "2025-08-01",
+                      "seasonEndExclusive": "2026-08-01",
+                      "divisions": ["E0"]
+                    }
+                  ]
+                }
+                """;
+        byte[] raw = json.getBytes(StandardCharsets.UTF_8);
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        String fingerprint = FootballDataUkH2HSourceEvidenceVerifier.sha256(pair.getPublic().getEncoded());
+        Instant capturedAt = Instant.parse("2026-12-20T12:00:00Z");
+        String signerJson = """
+                {"schemaVersion":2,"keys":[{
+                  "signerId":"reviewer-1","keyId":"inventory-key-1",
+                  "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                  "authorizedSourceIds":["%s"],
+                  "authorizedPurposes":["INVENTORY_COVERAGE"],
+                  "validFromInclusive":"2026-01-01T00:00:00Z",
+                  "validToExclusive":"2027-01-01T00:00:00Z",
+                  "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
+                }]}
+                """.formatted(publicKey, fingerprint, FootballDataUkH2HArtifactAdapter.SOURCE_ID);
+        var signerLoader = TrustedH2HTestAccess.signerLoader(
+                new ByteArrayInputStream(signerJson.getBytes(StandardCharsets.UTF_8)), mapper);
+        var unsigned = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 2, "reviewed-inventory-v2", capturedAt,
+                "independent-review-2026-12", "reviewer-1", "reviewer-1", "placeholder");
+        Signature signature = Signature.getInstance("Ed25519");
+        signature.initSign(pair.getPrivate());
+        signature.update(FootballDataUkH2HInventoryEvidenceVerifier.signingPayload(
+                unsigned, FootballDataUkH2HSourceEvidenceVerifier.sha256(raw)));
+        var attestation = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
+                unsigned.sourceId(), unsigned.schemaVersion(), unsigned.inventoryVersion(), unsigned.capturedAt(),
+                unsigned.evidenceReference(), unsigned.reviewer(), unsigned.signerId(),
+                Base64.getEncoder().encodeToString(signature.sign()));
+
+        var loader = load(json);
+        var evidence = loader.verifyEvidence(attestation, signerLoader);
+        assertTrue(loader.owns(evidence));
+        assertSame(loader.registry(), evidence.registry());
+        assertTrue(loader.verifiedInventoryEvidence().isPresent());
+    }
+
+    @Test
+    void inventoryArtifactPurposeSignerCannotMintInventoryEvidence() throws Exception {
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        String fingerprint = FootballDataUkH2HSourceEvidenceVerifier.sha256(pair.getPublic().getEncoded());
+        String signerJson = """
+                {"schemaVersion":2,"keys":[{
+                  "signerId":"reviewer-1","keyId":"artifact-key-1",
+                  "publicKeyX509Base64":"%s","publicKeySha256":"%s",
+                  "authorizedSourceIds":["%s"],
+                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
+                  "validFromInclusive":"2026-01-01T00:00:00Z",
+                  "validToExclusive":"2027-01-01T00:00:00Z",
+                  "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
+                }]}
+                """.formatted(publicKey, fingerprint, FootballDataUkH2HArtifactAdapter.SOURCE_ID);
+        var signerLoader = TrustedH2HTestAccess.signerLoader(
+                new ByteArrayInputStream(signerJson.getBytes(StandardCharsets.UTF_8)), mapper);
+        var attestation = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 2, "test-inventory-v2",
+                Instant.parse("2026-12-20T12:00:00Z"), "test-review-reference", "test-reviewer",
+                "reviewer-1", "signature");
+        var loader = load(VALID_INVENTORY);
+        assertEquals("INVENTORY_TRUSTED_SIGNER_REGISTRY_EMPTY",
+                assertThrows(IllegalArgumentException.class,
+                        () -> loader.verifyEvidence(attestation, signerLoader)).getMessage());
         assertTrue(loader.verifiedInventoryEvidence().isEmpty());
     }
 
