@@ -29,7 +29,8 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
      */
     public enum SignerPurpose {
         ARTIFACT_PROVENANCE,
-        ROW_COVERAGE
+        ROW_COVERAGE,
+        INVENTORY_COVERAGE
     }
 
     public record KeyEntry(
