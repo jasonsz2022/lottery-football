@@ -1,4 +1,23 @@
 {
   "schemaVersion": 2,
-  "keys": []
+  "keys": [
+    {
+      "signerId": "project-owner-reviewer",
+      "keyId": "project-owner-ed25519-20261227",
+      "publicKeyX509Base64": "MCowBQYDK2VwAyEAfEMkWt1fTyOhCpIAuJarr6qAbmWjPFWd7Ww2FgTZDL4=",
+      "publicKeySha256": "773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54",
+      "authorizedSourceIds": [
+        "football-data.co.uk"
+      ],
+      "authorizedPurposes": [
+        "INVENTORY_COVERAGE",
+        "IDENTITY_MAPPING"
+      ],
+      "validFromInclusive": "2026-12-27T00:00:00Z",
+      "validToExclusive": "2030-01-01T00:00:00Z",
+      "status": "ACTIVE",
+      "revokedAt": null,
+      "supersedesKeyId": null
+    }
+  ]
 }
