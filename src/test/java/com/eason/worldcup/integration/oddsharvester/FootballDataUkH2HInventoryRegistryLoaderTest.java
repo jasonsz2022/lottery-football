@@ -143,6 +143,11 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                 evidence.verifiedDocument().rawDocumentSha256());
         assertEquals(FootballDataUkH2HInventoryEvidenceVerifier.VERIFICATION_KIND,
                 evidence.verifiedDocument().verificationKind());
+        assertArrayEquals(raw, evidence.rawDocumentBytes());
+        byte[] exposedInventoryBytes = evidence.rawDocumentBytes();
+        exposedInventoryBytes[0] ^= 0x01;
+        assertArrayEquals(raw, evidence.rawDocumentBytes(),
+                "verified inventory bytes must be defensively copied");
         assertTrue(loader.verifiedInventoryEvidence().isPresent());
     }
 
