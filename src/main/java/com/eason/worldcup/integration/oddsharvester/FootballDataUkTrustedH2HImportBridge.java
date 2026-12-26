@@ -26,6 +26,7 @@ public final class FootballDataUkTrustedH2HImportBridge {
         private final FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor;
         private final String artifactSha256;
         private final String retainedArtifactPayload;
+        private final byte[] artifactBytes;
         private final List<TrustedH2HHistoryImporter.SourceResult> results;
 
         private VerifiedArtifactProjection(
@@ -34,12 +35,14 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
                 String artifactSha256,
                 String retainedArtifactPayload,
+                byte[] artifactBytes,
                 List<TrustedH2HHistoryImporter.SourceResult> results) {
             this.trustAnchor = Objects.requireNonNull(trustAnchor, "trustAnchor");
             this.evidence = Objects.requireNonNull(evidence, "evidence");
             this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
             this.artifactSha256 = Objects.requireNonNull(artifactSha256, "artifactSha256");
             this.retainedArtifactPayload = Objects.requireNonNull(retainedArtifactPayload, "retainedArtifactPayload");
+            this.artifactBytes = Objects.requireNonNull(artifactBytes, "artifactBytes").clone();
             this.results = List.copyOf(Objects.requireNonNull(results, "results"));
         }
 
@@ -47,6 +50,8 @@ public final class FootballDataUkTrustedH2HImportBridge {
         public FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor() { return descriptor; }
         public String artifactSha256() { return artifactSha256; }
         public String retainedArtifactPayload() { return retainedArtifactPayload; }
+        /** Exact original bytes covered by the verified artifact digest. */
+        public byte[] artifactBytes() { return artifactBytes.clone(); }
         public List<TrustedH2HHistoryImporter.SourceResult> results() { return results; }
 
         private boolean wasVerifiedBy(Object expectedTrustAnchor) {
@@ -83,7 +88,7 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 descriptor, artifactBytes, current, sourceIdentityRegistry, canonicalBindings);
         return new VerifiedArtifactProjection(
                 trustAnchor, evidence, descriptor, FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes),
-                projected.retainedPagePayload(), projected.results());
+                projected.retainedPagePayload(), artifactBytes, projected.results());
     }
 
     /** Returns true only for projections minted by this exact bridge instance. */
