@@ -91,6 +91,28 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 projected.retainedPagePayload(), artifactBytes, projected.results());
     }
 
+    /**
+     * Verifies and projects an artifact using the exact season boundaries from the
+     * independently verified Inventory. Production window coordination must use this
+     * overload rather than deriving dates from the opaque season directory code.
+     */
+    public VerifiedArtifactProjection verifyAndProjectArtifact(
+            FootballDataUkH2HSourceEvidenceVerifier.VerifiedArtifactEvidence evidence,
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            List<FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding> canonicalBindings,
+            java.time.LocalDate seasonStartInclusive,
+            java.time.LocalDate seasonEndExclusive) {
+        importer.validateVerifiedArtifactEvidence(evidence, descriptor, artifactBytes);
+        var projected = adapter.projectHeadToHead(
+                descriptor, artifactBytes, current, sourceIdentityRegistry, canonicalBindings,
+                seasonStartInclusive, seasonEndExclusive);
+        return new VerifiedArtifactProjection(
+                trustAnchor, evidence, descriptor, FootballDataUkH2HSourceEvidenceVerifier.sha256(artifactBytes),
+                projected.retainedPagePayload(), artifactBytes, projected.results());
+    }
+
     /** Returns true only for projections minted by this exact bridge instance. */
     public boolean owns(VerifiedArtifactProjection projection) {
         return projection != null && projection.wasVerifiedBy(trustAnchor);
