@@ -137,6 +137,12 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         var evidence = loader.verifyEvidence(attestation, signerLoader);
         assertTrue(loader.owns(evidence));
         assertSame(loader.registry(), evidence.registry());
+        assertEquals("reviewer-1", evidence.verifiedDocument().signerId());
+        assertEquals("reviewed-inventory-v2", evidence.verifiedDocument().inventoryVersion());
+        assertEquals(FootballDataUkH2HSourceEvidenceVerifier.sha256(raw),
+                evidence.verifiedDocument().rawDocumentSha256());
+        assertEquals(FootballDataUkH2HInventoryEvidenceVerifier.VERIFICATION_KIND,
+                evidence.verifiedDocument().verificationKind());
         assertTrue(loader.verifiedInventoryEvidence().isPresent());
     }
 
