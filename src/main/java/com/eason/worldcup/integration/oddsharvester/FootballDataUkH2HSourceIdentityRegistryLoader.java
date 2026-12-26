@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ByteArrayInputStream;
+import java.util.Optional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +43,9 @@ public final class FootballDataUkH2HSourceIdentityRegistryLoader {
             "validFromInclusive", "validToExclusive");
 
     private final FootballDataUkH2HSourceIdentityRegistry registry;
+    private final byte[] rawDocumentBytes;
+    private final Object trustAnchor = new Object();
+    private Optional<VerifiedFootballDataUkH2HSourceIdentityRegistry> verifiedRegistry = Optional.empty();
 
     @Autowired
     private FootballDataUkH2HSourceIdentityRegistryLoader(
@@ -53,7 +58,8 @@ public final class FootballDataUkH2HSourceIdentityRegistryLoader {
         }
         Resource resource = resourceLoader.getResource(location);
         try (InputStream input = resource.getInputStream()) {
-            this.registry = parse(input, objectMapper);
+            this.rawDocumentBytes = input.readAllBytes();
+            this.registry = parse(new ByteArrayInputStream(rawDocumentBytes), objectMapper);
         } catch (IOException exception) {
             throw new IllegalStateException(
                     "Unable to load Football-Data UK H2H source identity registry: " + location,
@@ -66,14 +72,42 @@ public final class FootballDataUkH2HSourceIdentityRegistryLoader {
             throw new IllegalArgumentException("SOURCE_IDENTITY_REGISTRY_INPUT_REQUIRED");
         }
         try (InputStream source = input) {
-            this.registry = parse(source, objectMapper);
+            this.rawDocumentBytes = source.readAllBytes();
+            this.registry = parse(new ByteArrayInputStream(rawDocumentBytes), objectMapper);
         } catch (IOException exception) {
             throw new IllegalArgumentException("SOURCE_IDENTITY_REGISTRY_DOCUMENT_UNREADABLE", exception);
         }
     }
 
+    /** Parsed data only; production consumers must use the verified capability. */
     public FootballDataUkH2HSourceIdentityRegistry registry() {
         return registry;
+    }
+
+    public synchronized Optional<VerifiedFootballDataUkH2HSourceIdentityRegistry> verifiedRegistry() {
+        return verifiedRegistry;
+    }
+
+    /** Verifies the exact bytes parsed by this loader using IDENTITY_MAPPING-only keys. */
+    public synchronized VerifiedFootballDataUkH2HSourceIdentityRegistry verifyEvidence(
+            FootballDataUkH2HSourceIdentityEvidenceVerifier.SignedIdentityAttestation attestation,
+            FootballDataUkH2HTrustedSignerRegistryLoader signerRegistryLoader) {
+        if (attestation == null || signerRegistryLoader == null)
+            throw reject("SOURCE_IDENTITY_ATTESTATION_AND_SIGNER_REGISTRY_REQUIRED");
+        if (registry.isEmpty()) throw reject("SOURCE_IDENTITY_REGISTRY_EMPTY");
+        var signers = signerRegistryLoader.trustedSignersForPurpose(
+                attestation.capturedAt(), FootballDataUkH2HArtifactAdapter.SOURCE_ID,
+                FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.IDENTITY_MAPPING);
+        var verified = new FootballDataUkH2HSourceIdentityEvidenceVerifier(signers)
+                .verify(attestation, rawDocumentBytes);
+        VerifiedFootballDataUkH2HSourceIdentityRegistry capability =
+                new VerifiedFootballDataUkH2HSourceIdentityRegistry(registry, trustAnchor, verified);
+        verifiedRegistry = Optional.of(capability);
+        return capability;
+    }
+
+    boolean owns(VerifiedFootballDataUkH2HSourceIdentityRegistry capability) {
+        return capability != null && capability.wasIssuedBy(trustAnchor);
     }
 
     private static FootballDataUkH2HSourceIdentityRegistry parse(
