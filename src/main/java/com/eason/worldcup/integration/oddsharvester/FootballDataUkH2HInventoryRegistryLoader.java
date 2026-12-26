@@ -77,7 +77,7 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
                     exception);
         }
 
-        this.verifiedEvidence = createEvidenceIfEligible();
+        this.verifiedEvidence = Optional.empty();
     }
 
     private FootballDataUkH2HInventoryRegistryLoader(
@@ -97,7 +97,7 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
                     exception);
         }
 
-        this.verifiedEvidence = createEvidenceIfEligible();
+        this.verifiedEvidence = Optional.empty();
     }
 
     public FootballDataUkH2HInventoryRegistry registry() {
@@ -112,20 +112,11 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         return evidence != null && evidence.wasVerifiedBy(trustAnchor);
     }
 
-    private Optional<VerifiedInventoryEvidence> createEvidenceIfEligible() {
-        if (registry.isEmpty()) {
-            return Optional.empty();
-        }
-
-        if (REVIEW_REQUIRED.equals(registry.evidenceReference())
-                || REVIEW_REQUIRED.equals(registry.reviewer())
-                || REVIEW_REQUIRED.equals(registry.inventoryVersion())) {
-            throw reject("INVENTORY_REVIEW_METADATA_REQUIRED");
-        }
-
-        return Optional.of(new VerifiedInventoryEvidence(registry, trustAnchor));
-    }
-
+    /**
+     * Inventory JSON is parsed as data only. It cannot create a trusted
+     * coverage capability until the exact raw document bytes are verified
+     * against an INVENTORY_COVERAGE-authorized Ed25519 signer.
+     */
     private static FootballDataUkH2HInventoryRegistry parse(
             InputStream input,
             ObjectMapper objectMapper) throws IOException {
