@@ -63,14 +63,37 @@ public final class FootballDataUkTrustedH2HImportBridge {
     private final FootballDataUkH2HArtifactAdapter adapter;
     private final TrustedH2HHistoryImporter importer;
     private final FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry;
+    private final FootballDataUkH2HSourceIdentityRegistryLoader sourceIdentityRegistryLoader;
+    private final VerifiedFootballDataUkH2HSourceIdentityRegistry verifiedSourceIdentityRegistry;
 
+    /**
+     * Production constructor: identity mappings must carry a capability minted
+     * by the configured loader after IDENTITY_MAPPING signature verification.
+     */
     public FootballDataUkTrustedH2HImportBridge(
+            FootballDataUkH2HArtifactAdapter adapter,
+            TrustedH2HHistoryImporter importer,
+            FootballDataUkH2HSourceIdentityRegistryLoader loader,
+            VerifiedFootballDataUkH2HSourceIdentityRegistry verifiedRegistry) {
+        this.adapter = Objects.requireNonNull(adapter, "adapter");
+        this.importer = Objects.requireNonNull(importer, "importer");
+        this.sourceIdentityRegistryLoader = Objects.requireNonNull(loader, "loader");
+        this.verifiedSourceIdentityRegistry = Objects.requireNonNull(verifiedRegistry, "verifiedRegistry");
+        if (!loader.owns(verifiedRegistry))
+            throw new IllegalArgumentException("SOURCE_IDENTITY_VERIFIED_CAPABILITY_NOT_OWNED");
+        this.sourceIdentityRegistry = verifiedRegistry.registry();
+    }
+
+    /** Package-private fixture constructor; production callers cannot bypass signed admission. */
+    FootballDataUkTrustedH2HImportBridge(
             FootballDataUkH2HArtifactAdapter adapter,
             TrustedH2HHistoryImporter importer,
             FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.importer = Objects.requireNonNull(importer, "importer");
         this.sourceIdentityRegistry = Objects.requireNonNull(sourceIdentityRegistry, "sourceIdentityRegistry");
+        this.sourceIdentityRegistryLoader = null;
+        this.verifiedSourceIdentityRegistry = null;
     }
 
     /**
