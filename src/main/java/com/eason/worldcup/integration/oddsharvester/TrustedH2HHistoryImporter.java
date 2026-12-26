@@ -284,6 +284,9 @@ public final class TrustedH2HHistoryImporter {
                 || enumerationCompletedAt.isBefore(enumerationStartedAt)) {
             reject("ENUMERATION_TIME_INVALID");
         }
+        if (!projection.matchesFixture(current)) {
+            reject("VERIFIED_ARTIFACT_WINDOW_FIXTURE_BINDING_MISMATCH");
+        }
 
         LocalDate from = current.date().minusMonths(24);
         LocalDate to = current.date();
