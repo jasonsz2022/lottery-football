@@ -175,7 +175,11 @@ public final class FootballDataUkH2HWindowCoordinator {
                 continue;
             }
             if (season.seasonStartInclusive().isAfter(coveredUntil)) {
-                throw reject("INVENTORY_WINDOW_DATE_GAP");
+                // An uncovered prefix means the reviewed inventory starts too late;
+                // a gap after coverage has begun is an internal calendar discontinuity.
+                throw reject(expected.isEmpty()
+                        ? "INVENTORY_WINDOW_COVERAGE_INCOMPLETE"
+                        : "INVENTORY_WINDOW_DATE_GAP");
             }
             if (season.seasonEndExclusive().isAfter(coveredUntil)) {
                 coveredUntil = season.seasonEndExclusive();
