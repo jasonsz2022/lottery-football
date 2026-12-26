@@ -46,6 +46,24 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void stripsUtf8BomAndPreservesNonAsciiTeamNames() {
+        String csv = HEADER + "E0,12/09/20,Atlético Madrid,Ñublense,2,1,H\\r\\n";
+        byte[] body = csv.getBytes(StandardCharsets.UTF_8);
+        byte[] withBom = new byte[body.length + 3];
+        withBom[0] = (byte) 0xEF;
+        withBom[1] = (byte) 0xBB;
+        withBom[2] = (byte) 0xBF;
+        System.arraycopy(body, 0, withBom, 3, body.length);
+
+        var parsed = adapter.parse(descriptor("2021", "E0", withBom), withBom,
+                LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1));
+
+        assertEquals(1, parsed.size());
+        assertEquals("Atlético Madrid", parsed.get(0).homeTeamName());
+        assertEquals("Ñublense", parsed.get(0).awayTeamName());
+    }
+
+    @Test
     void parsesHistoricalTwoDigitYearsUsingExplicitPivot() {
         byte[] csv = (HEADER + "E0,14/08/93,Arsenal,Newcastle,2,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
