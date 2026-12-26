@@ -106,7 +106,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                   "signerId":"reviewer-1","keyId":"key-1",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                   "authorizedSourceIds":["%s","%s"],
-                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                 }]}
@@ -265,7 +265,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
                   "signerId":"reviewer-1","keyId":"key-1",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                   "authorizedSourceIds":["%s"],
-                "\"authorizedPurposes\":[\"ARTIFACT_PROVENANCE\"]",
+                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"2026-01-01T00:00:00Z",
                   "validToExclusive":"2027-01-01T00:00:00Z",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
