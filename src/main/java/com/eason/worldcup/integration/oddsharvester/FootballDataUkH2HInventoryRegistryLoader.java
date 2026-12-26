@@ -149,7 +149,7 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         }
 
         VerifiedInventoryEvidence evidence =
-                new VerifiedInventoryEvidence(registry, trustAnchor, verified);
+                new VerifiedInventoryEvidence(registry, trustAnchor, verified, rawDocumentBytes);
         verifiedEvidence = Optional.of(evidence);
         return evidence;
     }
@@ -352,13 +352,18 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         private final FootballDataUkH2HInventoryRegistry registry;
         private final Object trustAnchor;
         private final FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument;
+        private final byte[] rawDocumentBytes;
 
         private VerifiedInventoryEvidence(
                 FootballDataUkH2HInventoryRegistry registry,
                 Object trustAnchor,
-                FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument) {
+                FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument,
+                byte[] rawDocumentBytes) {
 
-            if (registry == null || registry.isEmpty() || trustAnchor == null || verifiedDocument == null) {
+            if (registry == null || registry.isEmpty() || trustAnchor == null || verifiedDocument == null
+                    || rawDocumentBytes == null || rawDocumentBytes.length == 0
+                    || !verifiedDocument.rawDocumentSha256().equalsIgnoreCase(
+                            FootballDataUkH2HSourceEvidenceVerifier.sha256(rawDocumentBytes))) {
                 throw new IllegalArgumentException(
                         "A non-empty inventory and trust anchor are required");
             }
@@ -366,6 +371,7 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
             this.registry = registry;
             this.trustAnchor = trustAnchor;
             this.verifiedDocument = verifiedDocument;
+            this.rawDocumentBytes = rawDocumentBytes.clone();
         }
 
         public FootballDataUkH2HInventoryEvidenceVerifier.VerifiedInventoryDocument verifiedDocument() {
@@ -374,6 +380,11 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
 
         public FootballDataUkH2HInventoryRegistry registry() {
             return registry;
+        }
+
+        /** Exact inventory bytes covered by the independent reviewer's signature. */
+        public byte[] rawDocumentBytes() {
+            return rawDocumentBytes.clone();
         }
 
         boolean wasVerifiedBy(Object expectedTrustAnchor) {
