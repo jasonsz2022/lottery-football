@@ -28,7 +28,7 @@ class FootballDataUkH2HTrustedSignerVerifierIntegrationTest {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
         var entry = FootballDataUkH2HTrustedSignerRegistry.keyEntry(
-                "reviewer-test", "key-test", publicKey, Set.of(SOURCE), START, END,
+                "reviewer-test", "key-test", publicKey, Set.of(SOURCE), Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE), START, END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.ACTIVE, null, null);
         var loader = load(document(entry));
 
@@ -51,7 +51,7 @@ class FootballDataUkH2HTrustedSignerVerifierIntegrationTest {
         KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
         var revoked = FootballDataUkH2HTrustedSignerRegistry.keyEntry(
-                "reviewer-test", "key-revoked", publicKey, Set.of(SOURCE), START, END,
+                "reviewer-test", "key-revoked", publicKey, Set.of(SOURCE), Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE), START, END,
                 FootballDataUkH2HTrustedSignerRegistry.KeyStatus.REVOKED,
                 Instant.parse("2026-06-01T00:00:00Z"), null);
         var loader = load(document(revoked));
@@ -67,12 +67,13 @@ class FootballDataUkH2HTrustedSignerVerifierIntegrationTest {
 
     private static String document(FootballDataUkH2HTrustedSignerRegistry.KeyEntry entry) {
         return """
-                {"schemaVersion":1,"keys":[{
+                {"schemaVersion":2,"keys":[{
                   "signerId":"%s",
                   "keyId":"%s",
                   "publicKeyX509Base64":"%s",
                   "publicKeySha256":"%s",
                   "authorizedSourceIds":["%s"],
+                  "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s",
                   "validToExclusive":"%s",
                   "status":"%s",

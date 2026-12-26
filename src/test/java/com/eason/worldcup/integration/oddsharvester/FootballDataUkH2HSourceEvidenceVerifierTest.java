@@ -105,10 +105,11 @@ class FootballDataUkH2HSourceEvidenceVerifierTest {
             String digest = java.util.HexFormat.of().formatHex(
                     java.security.MessageDigest.getInstance("SHA-256").digest(pair.getPublic().getEncoded()));
             String json = """
-                    {"schemaVersion":1,"keys":[{
+                    {"schemaVersion":2,"keys":[{
                       "signerId":"%s","keyId":"test-key",
                       "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                       "authorizedSourceIds":["%s"],
+                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                       "validFromInclusive":"%s","validToExclusive":"%s",
                       "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                     }]}

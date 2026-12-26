@@ -52,7 +52,23 @@ public final class TrustedH2HTestAccess {
             throw new IllegalStateException("Unable to access isolated signer registry fixture constructor", failure);
         }
     }
-
+    public static FootballDataUkH2HInventoryRegistryLoader inventoryLoader(
+            InputStream input, ObjectMapper mapper) {
+        try {
+            Constructor<FootballDataUkH2HInventoryRegistryLoader> constructor =
+                    FootballDataUkH2HInventoryRegistryLoader.class.getDeclaredConstructor(
+                            InputStream.class, ObjectMapper.class);
+            constructor.setAccessible(true);
+            return constructor.newInstance(input, mapper);
+        } catch (InvocationTargetException failure) {
+            throw propagateConstructorFailure(
+                    "Unable to construct isolated inventory registry fixture", failure);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(
+                    "Unable to access isolated inventory registry fixture constructor",
+                    failure);
+        }
+    }
     private static RuntimeException propagateConstructorFailure(String message, InvocationTargetException failure) {
         Throwable cause = failure.getCause();
         if (cause instanceof RuntimeException runtimeFailure) {

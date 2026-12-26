@@ -1,12 +1,11 @@
 package com.eason.worldcup.integration.oddsharvester;
 
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -20,9 +19,19 @@ import java.util.Set;
  * API and never accepts trust material from an attestation.</p>
  */
 public final class FootballDataUkH2HTrustedSignerRegistry {
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+    public static final int CURRENT_SCHEMA_VERSION = 2;
 
     public enum KeyStatus { ACTIVE, RETIRED, REVOKED }
+
+    /**
+     * Explicitly limits the evidence domains for which a key may be trusted.
+     * Purpose authorization is independent: neither purpose implies the other.
+     */
+    public enum SignerPurpose {
+        ARTIFACT_PROVENANCE,
+        ROW_COVERAGE,
+        INVENTORY_COVERAGE
+    }
 
     public record KeyEntry(
             String signerId,
@@ -30,6 +39,7 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
             String publicKeyX509Base64,
             String publicKeySha256,
             Set<String> authorizedSourceIds,
+            Set<SignerPurpose> authorizedPurposes,
             Instant validFromInclusive,
             Instant validToExclusive,
             KeyStatus status,
@@ -46,6 +56,10 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
             authorizedSourceIds = Set.copyOf(Objects.requireNonNull(authorizedSourceIds, "authorizedSourceIds"));
             if (authorizedSourceIds.isEmpty() || authorizedSourceIds.stream().anyMatch(String::isBlank)) {
                 throw reject("REGISTRY_SOURCE_AUTHORIZATION_EMPTY_OR_INVALID");
+            }
+            authorizedPurposes = Set.copyOf(Objects.requireNonNull(authorizedPurposes, "authorizedPurposes"));
+            if (authorizedPurposes.isEmpty()) {
+                throw reject("REGISTRY_PURPOSE_AUTHORIZATION_EMPTY");
             }
             Objects.requireNonNull(validFromInclusive, "validFromInclusive");
             Objects.requireNonNull(validToExclusive, "validToExclusive");
@@ -78,24 +92,33 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
         }
 
         /**
-         * Resolve the key valid when the attestation was captured, not when it is
-         * later verified. RETIRED keys remain usable only for attestations captured
-         * inside their original validity interval. REVOKED keys are never projected,
-         * including for historical captures (revocation is fail-closed).
+         * Resolve keys for exactly one evidence purpose. Key validity, retirement,
+         * revocation and source authorization apply identically to every purpose.
          */
-        public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> trustedSignersForAttestation(
-                Instant capturedAt, String requiredSourceId) {
+        public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> trustedSignersForPurpose(
+                Instant capturedAt, String requiredSourceId, SignerPurpose requiredPurpose) {
             Objects.requireNonNull(capturedAt, "capturedAt");
             requireText(requiredSourceId, "requiredSourceId");
+            Objects.requireNonNull(requiredPurpose, "requiredPurpose");
             return keys.stream()
                     .filter(key -> key.status() != KeyStatus.REVOKED)
                     .filter(key -> key.authorizedSourceIds().contains(requiredSourceId))
+                    .filter(key -> key.authorizedPurposes().contains(requiredPurpose))
                     .filter(key -> !capturedAt.isBefore(key.validFromInclusive())
                             && capturedAt.isBefore(key.validToExclusive()))
                     .map(key -> new FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner(
                             key.signerId(), key.publicKeyX509Base64(), requiredSourceId,
                             key.validFromInclusive(), key.validToExclusive()))
                     .toList();
+        }
+
+        /**
+         * Compatibility-named artifact lookup. It deliberately grants no purpose:
+         * it delegates only to ARTIFACT_PROVENANCE and never includes ROW_COVERAGE-only keys.
+         */
+        public List<FootballDataUkH2HSourceEvidenceVerifier.TrustedSigner> trustedSignersForAttestation(
+                Instant capturedAt, String requiredSourceId) {
+            return trustedSignersForPurpose(capturedAt, requiredSourceId, SignerPurpose.ARTIFACT_PROVENANCE);
         }
     }
 
@@ -104,8 +127,8 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
     /** Build an entry while deriving its fingerprint from the actual X.509 DER bytes. */
     public static KeyEntry keyEntry(
             String signerId, String keyId, String publicKeyX509Base64, Set<String> authorizedSourceIds,
-            Instant validFromInclusive, Instant validToExclusive, KeyStatus status,
-            Instant revokedAt, String supersedesKeyId) {
+            Set<SignerPurpose> authorizedPurposes, Instant validFromInclusive, Instant validToExclusive,
+            KeyStatus status, Instant revokedAt, String supersedesKeyId) {
         byte[] der;
         try {
             der = Base64.getDecoder().decode(publicKeyX509Base64);
@@ -113,7 +136,7 @@ public final class FootballDataUkH2HTrustedSignerRegistry {
             throw reject("REGISTRY_PUBLIC_KEY_ENCODING_INVALID");
         }
         return new KeyEntry(signerId, keyId, publicKeyX509Base64, sha256(der), authorizedSourceIds,
-                validFromInclusive, validToExclusive, status, revokedAt, supersedesKeyId);
+                authorizedPurposes, validFromInclusive, validToExclusive, status, revokedAt, supersedesKeyId);
     }
 
     private static void validateEntries(List<KeyEntry> keys) {
