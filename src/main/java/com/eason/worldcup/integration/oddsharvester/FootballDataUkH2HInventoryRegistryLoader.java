@@ -11,6 +11,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -52,7 +53,9 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
 
     private final Object trustAnchor = new Object();
 
-    private final Optional<VerifiedInventoryEvidence> verifiedEvidence;
+    private Optional<VerifiedInventoryEvidence> verifiedEvidence;
+
+    private final byte[] rawDocumentBytes;
 
     @Autowired
     private FootballDataUkH2HInventoryRegistryLoader(
@@ -70,7 +73,8 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         Resource resource = resourceLoader.getResource(location);
 
         try (InputStream input = resource.getInputStream()) {
-            this.registry = parse(input, objectMapper);
+            this.rawDocumentBytes = input.readAllBytes();
+            this.registry = parse(new ByteArrayInputStream(rawDocumentBytes), objectMapper);
         } catch (IOException exception) {
             throw new IllegalStateException(
                     "Unable to load H2H inventory registry resource: " + location,
@@ -90,7 +94,8 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
         }
 
         try (InputStream source = input) {
-            this.registry = parse(source, objectMapper);
+            this.rawDocumentBytes = source.readAllBytes();
+            this.registry = parse(new ByteArrayInputStream(rawDocumentBytes), objectMapper);
         } catch (IOException exception) {
             throw new IllegalArgumentException(
                     "H2H inventory registry document is unreadable",
