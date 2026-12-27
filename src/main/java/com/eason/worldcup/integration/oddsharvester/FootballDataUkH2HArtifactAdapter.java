@@ -255,7 +255,8 @@ public final class FootballDataUkH2HArtifactAdapter {
         if (rows.isEmpty()) throw reject("CSV_HEADER_MISSING");
 
         List<String> header = rows.get(0).fields().stream().map(String::trim).toList();
-        if (header.stream().anyMatch(String::isBlank) || new HashSet<>(header).size() != header.size()) {
+        List<String> namedHeaders = header.stream().filter(name -> !name.isBlank()).toList();
+        if (new HashSet<>(namedHeaders).size() != namedHeaders.size()) {
             throw reject("CSV_HEADER_INVALID_OR_DUPLICATE");
         }
         if (!header.containsAll(REQUIRED_COLUMNS)) throw reject("CSV_REQUIRED_COLUMN_MISSING");
@@ -272,6 +273,11 @@ public final class FootballDataUkH2HArtifactAdapter {
             CsvRecord row = rows.get(i);
             if (row.fields().size() == 1 && row.fields().get(0).isBlank()) continue;
             if (row.fields().size() != header.size()) throw reject("CSV_ROW_COLUMN_COUNT_MISMATCH");
+            for (int column = 0; column < header.size(); column++) {
+                if (header.get(column).isBlank() && !row.fields().get(column).isBlank()) {
+                    throw reject("CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY");
+                }
+            }
             String rowDivision = value(row, div);
             if (!descriptor.divisionCode().equals(rowDivision)) throw reject("CSV_DIVISION_MISMATCH");
             LocalDate matchDate = parseDate(value(row, date));
@@ -284,8 +290,13 @@ public final class FootballDataUkH2HArtifactAdapter {
             String homeName = required(value(row, home), "CSV_HOME_TEAM_MISSING");
             String awayName = required(value(row, away), "CSV_AWAY_TEAM_MISSING");
             if (homeName.equals(awayName)) throw reject("CSV_TEAM_PAIR_INVALID");
-            int hg = parseScore(value(row, homeGoals));
-            int ag = parseScore(value(row, awayGoals));
+            String rawHomeGoals = value(row, homeGoals);
+            String rawAwayGoals = value(row, awayGoals);
+            if (rawHomeGoals.isBlank() && rawAwayGoals.isBlank()) {
+                continue;
+            }
+            int hg = parseScore(rawHomeGoals);
+            int ag = parseScore(rawAwayGoals);
             String semanticKey = matchDate + "|" + normalize(homeName) + "|" + normalize(awayName);
             if (!semanticKeys.add(semanticKey)) throw reject("CSV_DUPLICATE_MATCH_ROW");
 
