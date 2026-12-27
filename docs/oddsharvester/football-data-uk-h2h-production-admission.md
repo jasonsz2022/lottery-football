@@ -112,10 +112,12 @@ Before first production capture:
 
 A production Inventory may be populated only after independent review of the exact official source links, season/division coverage, date boundaries, and retrieval evidence. Production signer and identity registries must be populated only from independently approved evidence.
 
-Until then, the bundled empty registries are intentional fail-closed defaults:
+Current repository state (re-checked on 2026-12-27):
 - Inventory: `REQUIRES_INDEPENDENT_REVIEW`, no seasons;
-- trusted signers: no keys;
+- trusted signers: one active, purpose-scoped Ed25519 public key is pinned for `football-data.co.uk`, authorized only for `INVENTORY_COVERAGE` and `IDENTITY_MAPPING`. Its presence establishes the configured trust-root key, but does not by itself establish out-of-band reviewer identity approval, signed Inventory evidence, signed identity mappings, or production admission;
 - source identity: no team or competition mappings.
+
+The pinned public-key fingerprint must still be checked against the reviewer's independently retained approval record before relying on it for production attestations. Do not describe the trusted signer registry as empty while this key remains present.
 
 A successful offline CI run proves the tested code paths against fixtures; it does not prove official archive completeness, source licensing beyond the stated personal-use boundary, real reviewer identity, or production data trust.
 
