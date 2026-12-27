@@ -52,7 +52,6 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
             assertEquals(1, loader.trustedSignersForAttestation(afterEnrollment, SOURCE).size());
             assertTrue(loader.verifierForAttestation(afterEnrollment, SOURCE).isPresent());
             assertTrue(loader.trustedSignersForPurpose(afterEnrollment, SOURCE, ROW_COVERAGE).isEmpty());
-            assertTrue(loader.verifierForAttestation(afterEnrollment, SOURCE).isEmpty());
         }
     }
 
