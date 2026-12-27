@@ -113,8 +113,7 @@ The application now loads a versioned JSON trust-root document through
 `classpath:oddsharvester/football-data-uk-h2h-trusted-signers.json`, and may
 be overridden with
 `football-data.h2h-trusted-signer-registry.location` to point at another
-locally provisioned Spring resource. The committed default document contains
-schema version 1 and an empty `keys` array: it trusts nobody.
+locally provisioned Spring resource. The committed default document contains schema version 2 and one ACTIVE, purpose-scoped Ed25519 public key for `football-data.co.uk`. The configured fingerprint is `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54`; its authorized purposes are `INVENTORY_COVERAGE` and `IDENTITY_MAPPING`, with validity [2026-12-27T00:00:00Z, 2030-01-01T00:00:00Z). This configuration does not itself establish out-of-band reviewer identity approval or approve any evidence.
 
 The loader accepts only the exact schema fields, parses timestamps as ISO-8601
 instants, and delegates fingerprint, source authorization, key lifecycle and
