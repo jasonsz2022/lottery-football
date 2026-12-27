@@ -94,6 +94,68 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void acceptsB1AndSc0HeadersWithTrailingEmptyColumnsButRejectsPopulatedUnnamedColumns() {
+        for (String division : List.of("B1", "SC0")) {
+            byte[] valid = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,,\\r\\n"
+                    + division + ",12/09/20,Home,Opponent,2,1,H,,\\r\\n")
+                    .getBytes(StandardCharsets.UTF_8);
+            var parsed = adapter.parse(descriptor("2021", division, valid), valid,
+                    LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1));
+            assertEquals(1, parsed.size());
+            assertEquals(2, parsed.get(0).homeScore());
+            assertEquals(3, parsed.get(0).rowNumber() - 1 + 2);
+
+            byte[] invalid = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,,\\r\\n"
+                    + division + ",12/09/20,Home,Opponent,2,1,H,,unexpected\\r\\n")
+                    .getBytes(StandardCharsets.UTF_8);
+            assertReason("CSV_ROW_COLUMN_COUNT_MISMATCH", descriptor("2021", division, invalid), invalid);
+        }
+    }
+
+    @Test
+    void rejectsNonEmptyValuesInUnnamedHeaderColumns() {
+        byte[] csv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,,\\r\\n"
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A,,unexpected\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY", descriptor(csv), csv);
+    }
+
+    @Test
+    void excludesUnplayedRowsWithoutChangingSourceRowNumbersOrRetainedArtifactBytes() throws Exception {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
+                + "E0,10/01/21,Postponed Home,Postponed Away,,,\\r\\n"
+                + "E0,13/09/20,Arsenal,Fulham,2,1,H\\r\\n").getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var parsed = adapter.parse(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1));
+
+        assertEquals(2, parsed.size());
+        assertEquals(2, parsed.get(0).rowNumber());
+        assertEquals(4, parsed.get(1).rowNumber());
+        assertTrue(parsed.get(0).sourceFixtureId().endsWith(":row:2"));
+        assertTrue(parsed.get(1).sourceFixtureId().endsWith(":row:4"));
+
+        var first = adapter.project(parsed.get(0), binding(parsed.get(0)), "league:england-premier-league");
+        var secondBinding = targetBinding(parsed.get(1),
+                "fixture:arsenal-fulham-20200913", "team:arsenal", "team:fulham");
+        var second = adapter.project(parsed.get(1), secondBinding, "league:england-premier-league");
+        String payload = adapter.retainedPagePayload(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1), List.of(first, second));
+        var page = new ObjectMapper().readTree(payload);
+        assertArrayEquals(csv, java.util.Base64.getDecoder().decode(page.get("rawArtifactBase64").asText()));
+        assertEquals(sha256(csv), page.get("artifactSha256").asText());
+        assertEquals(2, page.get("results").size());
+    }
+
+    @Test
+    void rejectsRowsWithOnlyOneMissingFullTimeScore() {
+        byte[] csv = (HEADER + "E0,12/09/20,Fulham,Arsenal,,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_SCORE_INVALID_OR_MISSING", descriptor(csv), csv);
+    }
+
+    @Test
     void rejectsInvalidDatesScoresDivisionSeasonAndDuplicateMatches() {
         byte[] invalidDate = (HEADER + "E0,31/02/2021,Fulham,Arsenal,0,3,A\n").getBytes(StandardCharsets.UTF_8);
         assertReason("CSV_DATE_INVALID", descriptor(invalidDate), invalidDate);
