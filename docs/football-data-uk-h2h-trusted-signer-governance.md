@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This document defines the minimum governance controls for the football-data.co.uk H2H reviewer-signer registry. The application currently pins one ACTIVE, purpose-scoped Ed25519 public key for `INVENTORY_COVERAGE` and `IDENTITY_MAPPING`, with fingerprint `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54` and validity interval [2026-12-27T00:00:00Z, 2030-01-01T00:00:00Z). This is a configured trust-root entry, not proof that out-of-band identity/authority approval, key-custody review, or evidence review has been completed. Those external checks remain outstanding, and no production Inventory or identity mappings are approved by this entry. This document does not authorize production evidence ingestion.
+This document defines the minimum governance controls for the football-data.co.uk H2H reviewer-signer registry. The application currently pins one ACTIVE, purpose-scoped Ed25519 public key for `ARTIFACT_PROVENANCE`, `INVENTORY_COVERAGE`, and `IDENTITY_MAPPING`, with fingerprint `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54` and validity interval [2026-12-27T00:00:00Z, 2030-01-01T00:00:00Z). This is a configured trust-root entry, not proof that out-of-band identity/authority approval, key-custody review, or evidence review has been completed. Those external checks remain outstanding, and no production Inventory or identity mappings are approved by this entry. This document does not authorize production evidence ingestion.
 
 The signature being governed is an independent reviewer attestation over an
 artifact digest and provenance metadata. It is not a football-data.co.uk
@@ -36,7 +36,7 @@ outside the public repository, containing at least:
 - reviewer identity and a verifiable basis for authorization;
 - the Ed25519 public-key fingerprint (SHA-256 of DER-encoded X.509 bytes),
   confirmed out-of-band with the reviewer;
-- key ID, signer ID, exact authorized source IDs and intended use;
+- key ID, signer ID, exact authorized source IDs and intended use (`ARTIFACT_PROVENANCE`, `INVENTORY_COVERAGE`, and `IDENTITY_MAPPING`);
 - inclusive start and exclusive end of the key validity interval;
 - key generation date, generation method and custody location;
 - confirmation that the private key is not present in source control, CI
