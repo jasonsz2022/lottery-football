@@ -112,9 +112,6 @@ legitimate or that the approval process occurred.
 
 ## Explicitly out of scope
 
-This governance preparation does not create real reviewer identities or keys,
-perform enrollment, download source data, write an archive, instantiate a
-production EvidenceStore, populate the identity registry, run historical
-backfill, activate a scheduler, enable recommendations or deploy anything.
+This governance document does not independently establish reviewer identity or authority, complete out-of-band fingerprint approval, or approve any signed evidence. The application already contains the configured public-key entry described above, but this document does not complete its external enrollment checks. It does not download source data, write an archive, instantiate a production EvidenceStore, populate the Inventory or identity registry, run historical backfill, activate a scheduler, enable recommendations or deploy anything.
 The formal H2H observation interval remains the rolling 24-month half-open
 window [D-24 months, D).
