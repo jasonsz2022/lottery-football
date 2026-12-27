@@ -2,12 +2,7 @@
 
 ## Status and scope
 
-This document defines the minimum governance controls required before any
-non-empty football-data.co.uk H2H reviewer-signer registry may be proposed.
-It does not enroll a reviewer, approve a key, change the default registry, or
-authorize production evidence ingestion. The committed registry must remain
-empty until a separate trust-root change has independent review and explicit
-approval.
+This document defines the minimum governance controls for the football-data.co.uk H2H reviewer-signer registry. The application currently pins one ACTIVE, purpose-scoped Ed25519 public key for `INVENTORY_COVERAGE` and `IDENTITY_MAPPING`, with fingerprint `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54` and validity interval [2026-12-27T00:00:00Z, 2030-01-01T00:00:00Z). This is a configured trust-root entry, not proof that out-of-band identity/authority approval, key-custody review, or evidence review has been completed. Those external checks remain outstanding, and no production Inventory or identity mappings are approved by this entry. This document does not authorize production evidence ingestion.
 
 The signature being governed is an independent reviewer attestation over an
 artifact digest and provenance metadata. It is not a football-data.co.uk
@@ -15,7 +10,7 @@ publisher signature and must never be described as publisher authentication.
 
 ## Separation of duties
 
-A future enrollment must identify and evidence these distinct responsibilities:
+The configured key must have its enrollment evidence checked against the reviewer's independently retained approval record before production use. Any future key addition, replacement, scope change, or validity change must identify and evidence these distinct responsibilities:
 
 1. Requester / source operator — supplies the artifact and proposed provenance
    record. This role cannot nominate its own key as trusted.
