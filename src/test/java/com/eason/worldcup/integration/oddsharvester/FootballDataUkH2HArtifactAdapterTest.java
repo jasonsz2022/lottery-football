@@ -176,19 +176,21 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
-    void ignoresUnplayedRowsOutsideTheRequestedWindowButRejectsThemInsideIt() {
+    void excludesUnplayedRowsBothInsideAndOutsideTheRequestedWindow() {
         byte[] csv = (HEADER
                 + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
                 + "E0,10/01/21,Future Home,Future Away,,,\r\n").getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("2021", "E0", csv);
-        var parsed = adapter.parse(descriptor, csv, LocalDate.of(2020, 9, 1), LocalDate.of(2020, 12, 1));
-        assertEquals(1, parsed.size());
-        assertEquals("Fulham", parsed.get(0).homeTeamName());
 
-        assertEquals("CSV_SCORE_INVALID_OR_MISSING",
-                assertThrows(IllegalArgumentException.class, () ->
-                        adapter.parse(descriptor, csv, LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1)))
-                        .getMessage());
+        var beforeUnplayedDate = adapter.parse(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2020, 12, 1));
+        var includingUnplayedDate = adapter.parse(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1));
+
+        assertEquals(1, beforeUnplayedDate.size());
+        assertEquals(1, includingUnplayedDate.size());
+        assertEquals("Fulham", includingUnplayedDate.get(0).homeTeamName());
+        assertEquals(2, includingUnplayedDate.get(0).rowNumber());
     }
 
     @Test
