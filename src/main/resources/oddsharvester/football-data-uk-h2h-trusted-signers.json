@@ -14,7 +14,7 @@
         "INVENTORY_COVERAGE",
         "IDENTITY_MAPPING"
       ],
-      "validFromInclusive": "2026-12-27T00:00:00Z",
+      "validFromInclusive": "2026-12-26T23:00:00Z",
       "validToExclusive": "2030-01-01T00:00:00Z",
       "status": "ACTIVE",
       "revokedAt": null,
