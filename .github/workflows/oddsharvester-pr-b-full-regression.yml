@@ -9,6 +9,7 @@ on:
       - prototype/oddsharvester-source-index-replacement-20261217
       - prototype/oddsharvester-bookmaker-index-replacement-20261217
       - prototype/oddsharvester-epoch-index-20261218
+      - fix/fduk-csv-empty-headers-unplayed-20261227
     paths:
       - "docs/**"
       - .github/workflows/oddsharvester-pr-b-full-regression.yml
