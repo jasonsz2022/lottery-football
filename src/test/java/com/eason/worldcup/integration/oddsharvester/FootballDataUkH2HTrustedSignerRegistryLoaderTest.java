@@ -29,7 +29,7 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
             FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.INVENTORY_COVERAGE;
 
     @Test
-    void defaultRegistryResourcePinsOwnerKeyOnlyForInventoryAndIdentityReview() throws Exception {
+    void defaultRegistryResourcePinsOwnerKeyForArtifactInventoryAndIdentityReview() throws Exception {
         Instant afterEnrollment = Instant.parse("2026-12-28T00:00:00Z");
         try (var input = getClass().getClassLoader().getResourceAsStream(
                 "oddsharvester/football-data-uk-h2h-trusted-signers.json")) {
@@ -41,14 +41,16 @@ class FootballDataUkH2HTrustedSignerRegistryLoaderTest {
             assertEquals("project-owner-reviewer", key.signerId());
             assertEquals("project-owner-ed25519-20261227", key.keyId());
             assertEquals(Set.of(SOURCE), key.authorizedSourceIds());
-            assertEquals(Set.of(INVENTORY_COVERAGE,
+            assertEquals(Set.of(ARTIFACT,
+                    INVENTORY_COVERAGE,
                     FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.IDENTITY_MAPPING),
                     key.authorizedPurposes());
 
             assertEquals(1, loader.trustedSignersForInventoryCoverage(afterEnrollment, SOURCE).size());
             assertEquals(1, loader.trustedSignersForPurpose(afterEnrollment, SOURCE,
                     FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.IDENTITY_MAPPING).size());
-            assertTrue(loader.trustedSignersForAttestation(afterEnrollment, SOURCE).isEmpty());
+            assertEquals(1, loader.trustedSignersForAttestation(afterEnrollment, SOURCE).size());
+            assertTrue(loader.verifierForAttestation(afterEnrollment, SOURCE).isPresent());
             assertTrue(loader.trustedSignersForPurpose(afterEnrollment, SOURCE, ROW_COVERAGE).isEmpty());
             assertTrue(loader.verifierForAttestation(afterEnrollment, SOURCE).isEmpty());
         }
