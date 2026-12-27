@@ -12,7 +12,7 @@ on:
       - "reports/playoffs_1_2_historical_attribution_candidates_20261220.csv"
       - ".github/workflows/release-acceptance.yml"
   push:
-    branches: [main, integration/main-sync-release-acceptance-20261221]
+    branches: [main, integration/main-sync-release-acceptance-20261221, fix/fduk-csv-empty-headers-unplayed-20261227]
     paths:
       - "docs/**"
       - "pom.xml"
