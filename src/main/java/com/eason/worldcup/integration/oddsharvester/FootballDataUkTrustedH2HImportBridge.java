@@ -136,6 +136,17 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 projected.retainedPagePayload(), artifactBytes, projected.results());
     }
 
+    /** Count all completed rows across the full signed season interval. */
+    public int countPlayedMatches(
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            java.time.LocalDate seasonStartInclusive,
+            java.time.LocalDate seasonEndExclusive) {
+        return adapter.parse(descriptor, artifactBytes,
+                seasonStartInclusive, seasonEndExclusive,
+                seasonStartInclusive, seasonEndExclusive).size();
+    }
+
     /** Returns true only for projections minted by this exact bridge instance. */
     public boolean owns(VerifiedArtifactProjection projection) {
         return projection != null && projection.wasVerifiedBy(trustAnchor);
