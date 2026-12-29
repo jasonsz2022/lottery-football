@@ -316,7 +316,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var importer = new TrustedH2HHistoryImporter(
                 new TrustedH2HHistoryImporter.SourcePolicy(
                         SOURCE, SOURCE_VERSION, "football-data-uk-season-division-inventory-v1",
-                        "ARTIFACT_ATTESTATION:reviewer-test"),
+                        inputs.get(0).evidence().verificationKind() + ":reviewer-test"),
                 identityRegistry, signerLoader);
         var bridge = new FootballDataUkTrustedH2HImportBridge(adapter, importer, sourceIdentityRegistry);
         var coordinator = new FootballDataUkH2HWindowCoordinator(inventoryLoader, bridge);
