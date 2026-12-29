@@ -326,8 +326,8 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var secondBinding = secondInput.canonicalBindings().get(0);
         var conflictingBinding = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
                 secondBinding.sourceFixtureId(), secondBinding.sourceHomeTeamName(),
-                secondBinding.sourceAwayTeamName(), secondBinding.date(),
-                secondBinding.homeScore(), secondBinding.awayScore(), expectedFixtureIds.get(0),
+                secondBinding.sourceAwayTeamName(), secondBinding.sourceDate(),
+                secondBinding.sourceHomeScore(), secondBinding.sourceAwayScore(), expectedFixtureIds.get(0),
                 secondBinding.canonicalCompetitionId(), secondBinding.canonicalHomeTeamId(),
                 secondBinding.canonicalAwayTeamId(), secondBinding.evidenceReference(),
                 secondBinding.reviewer());
