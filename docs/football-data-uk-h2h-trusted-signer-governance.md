@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This document defines the minimum governance controls for the football-data.co.uk H2H reviewer-signer registry. The application currently pins one ACTIVE, purpose-scoped Ed25519 public key for `ARTIFACT_PROVENANCE`, `INVENTORY_COVERAGE`, and `IDENTITY_MAPPING`, with fingerprint `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54` and validity interval [2026-12-26T23:00:00Z, 2030-01-01T00:00:00Z). This is a configured trust-root entry, not proof that out-of-band identity/authority approval, key-custody review, or evidence review has been completed. Those external checks remain outstanding, and no production Inventory or identity mappings are approved by this entry. This document does not authorize production evidence ingestion.
+This document defines the minimum governance controls for the football-data.co.uk H2H reviewer-signer registry. The application currently pins one ACTIVE Ed25519 public key for `ARTIFACT_PROVENANCE` only, with `INVENTORY_COVERAGE` and `IDENTITY_MAPPING` deliberately not authorized, and with fingerprint `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54` and validity interval [2026-12-26T23:00:00Z, 2030-01-01T00:00:00Z). This is a configured trust-root entry, not proof that out-of-band identity/authority approval, key-custody review, or evidence review has been completed. Those external checks remain outstanding, and no production Inventory or identity mappings are approved by this entry. This document does not authorize production evidence ingestion.
 
 The signature being governed is an independent reviewer attestation over an
 artifact digest and provenance metadata. It is not a football-data.co.uk
@@ -10,7 +10,7 @@ publisher signature and must never be described as publisher authentication.
 
 ## Separation of duties
 
-The configured key must have its enrollment evidence checked against the reviewer's independently retained approval record before production use. Any future key addition, replacement, scope change, or validity change must identify and evidence these distinct responsibilities:
+The configured key is limited to artifact-provenance verification. The user's stated designation does not authorize this key for Inventory Coverage or Identity Mapping. Those purposes remain unavailable until separately approved and evidenced. The configured key must have its enrollment evidence checked against the reviewer's independently retained approval record before production use. Any future key addition, replacement, scope change, or validity change must identify and evidence these distinct responsibilities:
 
 1. Requester / source operator — supplies the artifact and proposed provenance
    record. This role cannot nominate its own key as trusted.
@@ -36,7 +36,7 @@ outside the public repository, containing at least:
 - reviewer identity and a verifiable basis for authorization;
 - the Ed25519 public-key fingerprint (SHA-256 of DER-encoded X.509 bytes),
   confirmed out-of-band with the reviewer;
-- key ID, signer ID, exact authorized source IDs and intended use (`ARTIFACT_PROVENANCE`, `INVENTORY_COVERAGE`, and `IDENTITY_MAPPING`);
+- key ID, signer ID, exact authorized source IDs and the narrowly approved purpose(s); each additional purpose (`INVENTORY_COVERAGE`, `IDENTITY_MAPPING`, or `ROW_COVERAGE`) requires separate explicit approval and a separately reviewed registry change;
 - inclusive start and exclusive end of the key validity interval;
 - key generation date, generation method and custody location;
 - confirmation that the private key is not present in source control, CI
