@@ -20,14 +20,15 @@ import java.util.Set;
  */
 public final class FootballDataUkH2HInventoryRegistry {
 
-    public static final int CURRENT_SCHEMA_VERSION = 3;
+    public static final int CURRENT_SCHEMA_VERSION = 4;
 
     public record SeasonInventory(
             String seasonCode,
             LocalDate seasonStartInclusive,
             LocalDate seasonEndExclusive,
             List<String> divisions,
-            Map<String, Integer> expectedPlayedMatchCounts) {
+            Map<String, Integer> expectedPlayedMatchCounts,
+            Map<String, String> expectedPlayedMatchSetSha256) {
 
         public SeasonInventory {
             if (seasonCode == null || !seasonCode.matches("[0-9]{4}")) {
@@ -76,16 +77,40 @@ public final class FootballDataUkH2HInventoryRegistry {
                 }
             }
             expectedPlayedMatchCounts = Map.copyOf(expectedPlayedMatchCounts);
+            if (expectedPlayedMatchSetSha256 == null) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_REQUIRED");
+            }
+            if (!expectedPlayedMatchSetSha256.isEmpty()
+                    && !expectedPlayedMatchSetSha256.keySet().equals(new HashSet<>(divisions))) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_DIVISION_SET_MISMATCH");
+            }
+            for (var entry : expectedPlayedMatchSetSha256.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null
+                        || !entry.getValue().matches("(?i)[0-9a-f]{64}")) {
+                    throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_INVALID");
+                }
+            }
+            expectedPlayedMatchSetSha256 = Map.copyOf(expectedPlayedMatchSetSha256);
         }
 
-        /** Legacy data-only constructor; production coordination rejects missing signed counts. */
-        public SeasonInventory(String seasonCode, LocalDate seasonStartInclusive,
-                LocalDate seasonEndExclusive, List<String> divisions) {
-            this(seasonCode, seasonStartInclusive, seasonEndExclusive, divisions, Map.of());
+        /** Compatibility constructor for data-only fixtures; coordinator remains fail-closed. */
+        public SeasonInventory(String seasonCode, LocalDate start, LocalDate end,
+                List<String> divisions, Map<String, Integer> counts) {
+            this(seasonCode, start, end, divisions, counts, Map.of());
+        }
+
+        /** Compatibility constructor for data-only fixtures; coordinator remains fail-closed. */
+        public SeasonInventory(String seasonCode, LocalDate start,
+                LocalDate end, List<String> divisions) {
+            this(seasonCode, start, end, divisions, Map.of(), Map.of());
         }
 
         public Integer expectedPlayedMatchCount(String division) {
             return expectedPlayedMatchCounts.get(division);
+        }
+
+        public String expectedPlayedMatchSetSha256(String division) {
+            return expectedPlayedMatchSetSha256.get(division);
         }
     }
 
