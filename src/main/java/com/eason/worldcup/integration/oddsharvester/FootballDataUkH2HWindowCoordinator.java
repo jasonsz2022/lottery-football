@@ -189,8 +189,9 @@ public final class FootballDataUkH2HWindowCoordinator {
     }
 
     /**
-     * Enumerates all reviewed season/division artifacts intersecting the
-     * requested half-open window and rejects any uncovered calendar interval.
+     * Generic season-calendar coverage helper. Runtime window coordination uses
+     * the competition-scoped overload below, which also requires verified
+     * source-identity mappings for the target competition.
      */
     static List<String> expectedArtifactKeys(
             FootballDataUkH2HInventoryRegistry registry,
