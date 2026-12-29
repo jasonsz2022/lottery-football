@@ -46,6 +46,28 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void playedMatchSetDigestDetectsSameCountSourceRowReplacement() {
+        byte[] original = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
+                + "E0,13/09/20,West Brom,Leicester,0,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] substituted = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
+                + "E0,13/09/20,West Ham,Leicester,0,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var originalDescriptor = descriptor("2021", "E0", original);
+        var substitutedDescriptor = descriptor("2021", "E0", substituted);
+        LocalDate seasonStart = LocalDate.of(2019, 8, 1);
+        LocalDate seasonEnd = LocalDate.of(2021, 8, 1);
+
+        assertEquals(2, adapter.parse(originalDescriptor, original, seasonStart, seasonEnd).size());
+        assertEquals(2, adapter.parse(substitutedDescriptor, substituted, seasonStart, seasonEnd).size());
+        assertNotEquals(
+                adapter.playedMatchSetSha256(originalDescriptor, original, seasonStart, seasonEnd),
+                adapter.playedMatchSetSha256(substitutedDescriptor, substituted, seasonStart, seasonEnd));
+    }
+
+    @Test
     void stripsUtf8BomAndPreservesNonAsciiTeamNames() {
         String csv = HEADER + "E0,12/09/20,Atlético Madrid,Ñublense,2,1,H\r\n";
         byte[] body = csv.getBytes(StandardCharsets.UTF_8);
