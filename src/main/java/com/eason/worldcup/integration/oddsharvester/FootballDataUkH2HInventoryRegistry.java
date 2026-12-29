@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -19,13 +20,14 @@ import java.util.Set;
  */
 public final class FootballDataUkH2HInventoryRegistry {
 
-    public static final int CURRENT_SCHEMA_VERSION = 2;
+    public static final int CURRENT_SCHEMA_VERSION = 3;
 
     public record SeasonInventory(
             String seasonCode,
             LocalDate seasonStartInclusive,
             LocalDate seasonEndExclusive,
-            List<String> divisions) {
+            List<String> divisions,
+            Map<String, Integer> expectedPlayedMatchCounts) {
 
         public SeasonInventory {
             if (seasonCode == null || !seasonCode.matches("[0-9]{4}")) {
@@ -61,6 +63,29 @@ public final class FootballDataUkH2HInventoryRegistry {
 
             // Defensive copy after validation.
             divisions = List.copyOf(divisions);
+            if (expectedPlayedMatchCounts == null) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_REQUIRED");
+            }
+            if (!expectedPlayedMatchCounts.isEmpty()
+                    && !expectedPlayedMatchCounts.keySet().equals(new HashSet<>(divisions))) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_DIVISION_SET_MISMATCH");
+            }
+            for (var entry : expectedPlayedMatchCounts.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null || entry.getValue() < 0) {
+                    throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNT_INVALID");
+                }
+            }
+            expectedPlayedMatchCounts = Map.copyOf(expectedPlayedMatchCounts);
+        }
+
+        /** Legacy data-only constructor; production coordination rejects missing signed counts. */
+        public SeasonInventory(String seasonCode, LocalDate seasonStartInclusive,
+                LocalDate seasonEndExclusive, List<String> divisions) {
+            this(seasonCode, seasonStartInclusive, seasonEndExclusive, divisions, Map.of());
+        }
+
+        public Integer expectedPlayedMatchCount(String division) {
+            return expectedPlayedMatchCounts.get(division);
         }
     }
 
