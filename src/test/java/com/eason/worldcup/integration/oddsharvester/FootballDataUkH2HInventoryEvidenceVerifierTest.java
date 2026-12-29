@@ -17,7 +17,7 @@ class FootballDataUkH2HInventoryEvidenceVerifierTest {
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant END = Instant.parse("2027-01-01T00:00:00Z");
     private static final byte[] INVENTORY = """
-            {"schemaVersion":2,"inventoryVersion":"inventory-v2","evidenceReference":"review-42","reviewer":"independent-reviewer","seasons":[]}
+            {"schemaVersion":3,"inventoryVersion":"inventory-v3","evidenceReference":"review-42","reviewer":"independent-reviewer","seasons":[]}
             """.getBytes(StandardCharsets.UTF_8);
 
     @Test
@@ -27,8 +27,8 @@ class FootballDataUkH2HInventoryEvidenceVerifierTest {
         var verified = verifier(pair, "reviewer-1", START, END).verify(attestation, INVENTORY);
 
         assertEquals(FootballDataUkH2HArtifactAdapter.SOURCE_ID, verified.sourceId());
-        assertEquals(2, verified.schemaVersion());
-        assertEquals("inventory-v2", verified.inventoryVersion());
+        assertEquals(3, verified.schemaVersion());
+        assertEquals("inventory-v3", verified.inventoryVersion());
         assertEquals("review-42", verified.evidenceReference());
         assertEquals("independent-reviewer", verified.reviewer());
         assertEquals("reviewer-1", verified.signerId());
@@ -41,7 +41,7 @@ class FootballDataUkH2HInventoryEvidenceVerifierTest {
         KeyPair pair = keyPair();
         var attestation = signed(pair, INVENTORY, "reviewer-1");
         byte[] changed = new String(INVENTORY, StandardCharsets.UTF_8)
-                .replace("inventory-v2", "inventory-v3").getBytes(StandardCharsets.UTF_8);
+                .replace("inventory-v3", "inventory-v3").getBytes(StandardCharsets.UTF_8);
 
         assertEquals("INVENTORY_ATTESTATION_SIGNATURE_INVALID",
                 assertThrows(IllegalArgumentException.class,
@@ -106,7 +106,7 @@ class FootballDataUkH2HInventoryEvidenceVerifierTest {
     private static FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation signed(
             KeyPair pair, byte[] bytes, String signerId) throws Exception {
         var unsigned = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
-                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 2, "inventory-v2", CAPTURED,
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 3, "inventory-v3", CAPTURED,
                 "review-42", "independent-reviewer", signerId, "placeholder-signature");
         String digest = FootballDataUkH2HSourceEvidenceVerifier.sha256(bytes);
         Signature signature = Signature.getInstance("Ed25519");
