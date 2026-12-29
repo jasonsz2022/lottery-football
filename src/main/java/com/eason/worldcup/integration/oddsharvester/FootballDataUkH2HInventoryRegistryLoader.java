@@ -236,8 +236,12 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
                 throw reject("INVENTORY_SEASON_END_REQUIRED");
             }
 
+            Set<String> seasonFields = new java.util.HashSet<>(SEASON_FIELDS);
+            if (seasonNode.has("expectedPlayedMatchCounts")) {
+                seasonFields.add("expectedPlayedMatchCounts");
+            }
             requireExactFields(
-                    seasonNode, SEASON_FIELDS,
+                    seasonNode, seasonFields,
                     "INVENTORY_SEASON_FIELDS_INVALID");
 
             String seasonCode = requireText(
@@ -270,12 +274,26 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
                 divisions.add(divisionNode.textValue());
             }
 
-            seasons.add(
-                    new FootballDataUkH2HInventoryRegistry.SeasonInventory(
-                            seasonCode,
-                            seasonStartInclusive,
-                            seasonEndExclusive,
-                            divisions));
+            java.util.Map<String, Integer> expectedPlayedMatchCounts = new java.util.LinkedHashMap<>();
+            JsonNode expectedCountsNode = seasonNode.get("expectedPlayedMatchCounts");
+            if (expectedCountsNode != null) {
+                if (!expectedCountsNode.isObject()) {
+                    throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_OBJECT_REQUIRED");
+                }
+                Iterator<String> countNames = expectedCountsNode.fieldNames();
+                while (countNames.hasNext()) {
+                    String division = countNames.next();
+                    JsonNode countNode = expectedCountsNode.get(division);
+                    if (countNode == null || !countNode.isIntegralNumber()
+                            || !countNode.canConvertToInt() || countNode.intValue() < 0) {
+                        throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNT_INVALID");
+                    }
+                    expectedPlayedMatchCounts.put(division, countNode.intValue());
+                }
+            }
+            seasons.add(new FootballDataUkH2HInventoryRegistry.SeasonInventory(
+                    seasonCode, seasonStartInclusive, seasonEndExclusive, divisions,
+                    expectedPlayedMatchCounts));
         }
 
         return new FootballDataUkH2HInventoryRegistry(
