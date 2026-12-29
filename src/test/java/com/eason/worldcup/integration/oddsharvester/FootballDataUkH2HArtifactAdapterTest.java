@@ -419,6 +419,30 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void headToHeadProjectionRetainsRowsUsingTheSameReviewedSeasonBoundaries() {
+        byte[] csv = (HEADER + "E0,31/07/20,Fulham,Arsenal,0,3,A\\r\\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var reviewedStart = LocalDate.of(2020, 7, 1);
+        var reviewedEnd = LocalDate.of(2021, 7, 1);
+        var source = adapter.parse(descriptor, csv,
+                currentFixture().date().minusMonths(24), currentFixture().date(),
+                reviewedStart, reviewedEnd).get(0);
+        var binding = targetBinding(
+                source, "fixture:fulham-arsenal-20200731", "team:fulham", "team:arsenal");
+
+        var projection = adapter.projectHeadToHead(
+                descriptor, csv, currentFixture(), sourceRegistry(true), List.of(binding),
+                reviewedStart, reviewedEnd);
+
+        assertEquals(List.of(source.sourceFixtureId()),
+                projection.results().stream()
+                        .map(TrustedH2HHistoryImporter.SourceResult::sourceFixtureId).toList());
+        assertTrue(projection.retainedPagePayload().contains(
+                java.util.Base64.getEncoder().encodeToString(csv)));
+    }
+
+    @Test
     void enforcesExactAugustFirstSeasonBoundaries() {
         byte[] beforeStart = (HEADER + "E0,31/07/19,Before Start,Opponent,1,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
