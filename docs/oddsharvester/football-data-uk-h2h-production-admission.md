@@ -117,7 +117,7 @@ A production Inventory may be populated only after independent review of the exa
 
 Current repository state (re-checked on 2026-12-27):
 - Inventory: `REQUIRES_INDEPENDENT_REVIEW`, no seasons;
-- trusted signers: one active, purpose-scoped Ed25519 public key is pinned for `football-data.co.uk`, authorized for `ARTIFACT_PROVENANCE`, `INVENTORY_COVERAGE`, and `IDENTITY_MAPPING`. Its presence establishes the configured trust-root key, but does not by itself establish out-of-band reviewer identity approval, signed Inventory evidence, signed identity mappings, or production admission;
+- trusted signers: one ACTIVE Ed25519 public key is pinned for `football-data.co.uk` and authorized for `ARTIFACT_PROVENANCE` only. `INVENTORY_COVERAGE` and `IDENTITY_MAPPING` are not authorized by this key and require separate explicit approval and a separately reviewed registry change. Its presence establishes the configured artifact-provenance trust-root entry, but does not by itself establish out-of-band reviewer identity approval, signed Inventory evidence, signed identity mappings, or production admission;
 - source identity: no team or competition mappings.
 
 The pinned public-key fingerprint must still be checked against the reviewer's independently retained approval record before relying on it for production attestations. Do not describe the trusted signer registry as empty while this key remains present.
