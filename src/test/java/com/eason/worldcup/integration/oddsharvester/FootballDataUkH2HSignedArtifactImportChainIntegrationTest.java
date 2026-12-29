@@ -330,7 +330,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 secondBinding.sourceHomeScore(), secondBinding.sourceAwayScore(), expectedFixtureIds.get(0),
                 secondBinding.canonicalCompetitionId(), secondBinding.canonicalHomeTeamId(),
                 secondBinding.canonicalAwayTeamId(), secondBinding.evidenceReference(),
-                secondBinding.reviewer());
+                secondBinding.verifier());
         var conflictingSecondInput = new FootballDataUkH2HWindowCoordinator.ArtifactInput(
                 secondInput.evidence(), secondInput.descriptor(), secondInput.artifactBytes(),
                 List.of(conflictingBinding));
