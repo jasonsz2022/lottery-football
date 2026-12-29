@@ -76,22 +76,23 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
 
         String inventoryJson = """
                 {
-                  "schemaVersion": 2,
-                  "inventoryVersion": "reviewed-inventory-v2",
+                  "schemaVersion": 3,
+                  "inventoryVersion": "reviewed-inventory-v3",
                   "evidenceReference": "independent-review-2021-09",
                   "reviewer": "inventory-reviewer",
                   "seasons": [{
                     "seasonCode": "2021",
                     "seasonStartInclusive": "2019-08-01",
                     "seasonEndExclusive": "2022-08-01",
-                    "divisions": ["E0"]
+                    "divisions": ["E0"],
+                    "expectedPlayedMatchCounts": {"E0": 1}
                   }]
                 }
                 """;
         byte[] inventoryBytes = inventoryJson.getBytes(StandardCharsets.UTF_8);
         var unsignedInventoryAttestation =
                 new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
-                        SOURCE, 2, "reviewed-inventory-v2", CAPTURED_AT,
+                        SOURCE, 3, "reviewed-inventory-v3", CAPTURED_AT,
                         "independent-review-2021-09", "inventory-reviewer", "inventory-reviewer", "placeholder");
         Signature inventorySignature = Signature.getInstance("Ed25519");
         inventorySignature.initSign(inventoryPair.getPrivate());
