@@ -81,6 +81,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         assertEquals(LocalDate.parse("2026-08-01"),
                 first.seasonEndExclusive());
         assertEquals(List.of("E0", "E1"), first.divisions());
+        assertEquals("a".repeat(64), first.expectedPlayedMatchSetSha256("E0"));
+        assertEquals("b".repeat(64), first.expectedPlayedMatchSetSha256("E1"));
 
         var second = registry.seasons().get(1);
         assertEquals("2024", second.seasonCode());
@@ -184,6 +186,12 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> loader.verifyEvidence(attestation, signerLoader)).getMessage());
         assertTrue(loader.verifiedInventoryEvidence().isEmpty());
+    }
+
+    @Test
+    void rejectsMalformedPlayedMatchSetDigest() {
+        String invalid = VALID_INVENTORY.replace("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "not-a-sha256");
+        assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_INVALID", invalid);
     }
 
     @Test
