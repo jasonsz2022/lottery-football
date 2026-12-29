@@ -30,6 +30,37 @@ class FootballDataUkH2HWindowCoordinatorTest {
     }
 
     @Test
+    void filtersGlobalInventoryToDivisionsMappedToTheTargetCompetition() {
+        var inventory = registry(List.of(
+                season("2526", "2025-08-01", "2026-08-01", "E0", "E1")));
+        var mappings = sourceIdentityRegistry(List.of(
+                competition("2526", "E0", "league:england-premier-league",
+                        "2025-08-01", "2026-08-01"),
+                competition("2526", "E1", "league:england-championship",
+                        "2025-08-01", "2026-08-01")));
+
+        assertEquals(List.of("2526/E0"),
+                FootballDataUkH2HWindowCoordinator.expectedArtifactKeys(
+                        inventory, mappings, "league:england-premier-league",
+                        LocalDate.parse("2025-09-01"), LocalDate.parse("2026-06-01")));
+    }
+
+    @Test
+    void rejectsTargetCompetitionCoverageGapInsteadOfSilentlyNarrowingWindow() {
+        var inventory = registry(List.of(
+                season("2526", "2025-08-01", "2026-08-01", "E0", "E1")));
+        var mappings = sourceIdentityRegistry(List.of(
+                competition("2526", "E1", "league:england-championship",
+                        "2025-08-01", "2026-08-01")));
+
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> FootballDataUkH2HWindowCoordinator.expectedArtifactKeys(
+                        inventory, mappings, "league:england-premier-league",
+                        LocalDate.parse("2025-09-01"), LocalDate.parse("2026-06-01")));
+        assertEquals("INVENTORY_WINDOW_COMPETITION_COVERAGE_INCOMPLETE", error.getMessage());
+    }
+
+    @Test
     void rejectsAnyUncoveredDateIntervalInTheRollingWindow() {
         var registry = registry(List.of(
                 season("2324", "2023-08-01", "2024-06-01", "E0"),
@@ -88,6 +119,24 @@ class FootballDataUkH2HWindowCoordinatorTest {
         assertEquals("INVENTORY_PLAYED_MATCH_SET_DIGEST_MISMATCH", mismatch.getMessage());
         assertDoesNotThrow(() ->
                 FootballDataUkH2HWindowCoordinator.validateExpectedPlayedMatchSetSha256(expected, expected));
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry(
+            List<FootballDataUkH2HSourceIdentityRegistry.CompetitionMapping> competitions) {
+        return new FootballDataUkH2HSourceIdentityRegistry(
+                FootballDataUkH2HSourceIdentityRegistry.CURRENT_SCHEMA_VERSION, List.of(), competitions);
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry.CompetitionMapping competition(
+            String season, String division, String canonicalId, String from, String to) {
+        var captured = java.time.Instant.parse("2025-07-01T00:00:00Z");
+        var verified = java.time.Instant.parse("2025-07-02T00:00:00Z");
+        return new FootballDataUkH2HSourceIdentityRegistry.CompetitionMapping(
+                season, division, canonicalId,
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:competition:" + season + ":" + division,
+                captured, verified, "offline-reviewer",
+                LocalDate.parse(from), LocalDate.parse(to));
     }
 
     private static FootballDataUkH2HInventoryRegistry registry(
