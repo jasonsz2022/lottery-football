@@ -119,7 +119,7 @@ public final class FootballDataUkH2HWindowCoordinator {
         LocalDate from = current.date().minusMonths(24);
         LocalDate to = current.date();
         List<String> expectedKeys = expectedArtifactKeys(
-                inventoryEvidence.registry(), bridge, current.competitionId(), from, to);
+                inventoryEvidence.registry(), bridge.sourceIdentityRegistry(), current.competitionId(), from, to);
         if (expectedKeys.isEmpty()) throw reject("INVENTORY_WINDOW_COVERAGE_MISSING");
 
         Map<String, ArtifactInput> supplied = new HashMap<>();
@@ -243,12 +243,12 @@ public final class FootballDataUkH2HWindowCoordinator {
      */
     static List<String> expectedArtifactKeys(
             FootballDataUkH2HInventoryRegistry registry,
-            FootballDataUkTrustedH2HImportBridge bridge,
+            FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry,
             String canonicalCompetitionId,
             LocalDate windowStartInclusive,
             LocalDate windowEndExclusive) {
         Objects.requireNonNull(registry, "registry");
-        Objects.requireNonNull(bridge, "bridge");
+        Objects.requireNonNull(sourceIdentityRegistry, "sourceIdentityRegistry");
         if (registry.isEmpty()) throw reject("INVENTORY_SEASONS_EMPTY");
         if (blank(canonicalCompetitionId) || windowStartInclusive == null || windowEndExclusive == null
                 || !windowStartInclusive.isBefore(windowEndExclusive)) {
@@ -272,7 +272,7 @@ public final class FootballDataUkH2HWindowCoordinator {
             LocalDate overlapEnd = season.seasonEndExclusive().isBefore(windowEndExclusive)
                     ? season.seasonEndExclusive() : windowEndExclusive;
             List<String> matchingDivisions = season.divisions().stream()
-                    .filter(division -> bridge.mapsCompetitionForWindow(
+                    .filter(division -> sourceIdentityRegistry.mapsCompetitionForWindow(
                             season.seasonCode(), division, canonicalCompetitionId, overlapStart, overlapEnd))
                     .toList();
             if (matchingDivisions.isEmpty()) {
