@@ -74,7 +74,7 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 artifactEvidence.seasonCode(), artifactEvidence.divisionCode(), artifactEvidence.sourceUrl(),
                 artifactEvidence.artifactSha256(), artifactEvidence.archiveReference(), artifactEvidence.sourceVersion());
 
-        String expectedPlayedMatchSetDigest = adapter.playedMatchSetSha256(
+        String expectedPlayedMatchSetDigest = new FootballDataUkH2HArtifactAdapter().playedMatchSetSha256(
                 descriptor, CSV, LocalDate.of(2019, 8, 1), LocalDate.of(2022, 8, 1));
         String inventoryJson = """
                 {
