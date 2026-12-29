@@ -240,6 +240,9 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
             if (seasonNode.has("expectedPlayedMatchCounts")) {
                 seasonFields.add("expectedPlayedMatchCounts");
             }
+            if (seasonNode.has("expectedPlayedMatchSetSha256")) {
+                seasonFields.add("expectedPlayedMatchSetSha256");
+            }
             requireExactFields(
                     seasonNode, seasonFields,
                     "INVENTORY_SEASON_FIELDS_INVALID");
@@ -291,9 +294,26 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
                     expectedPlayedMatchCounts.put(division, countNode.intValue());
                 }
             }
+            java.util.Map<String, String> expectedPlayedMatchSetSha256 = new java.util.LinkedHashMap<>();
+            JsonNode expectedDigestsNode = seasonNode.get("expectedPlayedMatchSetSha256");
+            if (expectedDigestsNode != null) {
+                if (!expectedDigestsNode.isObject()) {
+                    throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_OBJECT_REQUIRED");
+                }
+                Iterator<String> digestNames = expectedDigestsNode.fieldNames();
+                while (digestNames.hasNext()) {
+                    String division = digestNames.next();
+                    JsonNode digestNode = expectedDigestsNode.get(division);
+                    if (digestNode == null || !digestNode.isTextual()
+                            || !digestNode.textValue().matches("(?i)[0-9a-f]{64}")) {
+                        throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_INVALID");
+                    }
+                    expectedPlayedMatchSetSha256.put(division, digestNode.textValue());
+                }
+            }
             seasons.add(new FootballDataUkH2HInventoryRegistry.SeasonInventory(
                     seasonCode, seasonStartInclusive, seasonEndExclusive, divisions,
-                    expectedPlayedMatchCounts));
+                    expectedPlayedMatchCounts, expectedPlayedMatchSetSha256));
         }
 
         return new FootballDataUkH2HInventoryRegistry(
