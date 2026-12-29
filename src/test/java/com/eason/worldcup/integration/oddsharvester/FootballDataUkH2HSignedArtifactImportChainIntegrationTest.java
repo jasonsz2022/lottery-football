@@ -125,10 +125,19 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 verifiedIdentityRegistry(), signerLoader);
         var bridge = new FootballDataUkTrustedH2HImportBridge(adapter, importer, sourceIdentityRegistry());
         var coordinator = new FootballDataUkH2HWindowCoordinator(inventoryLoader, bridge);
+        var artifactInput = new FootballDataUkH2HWindowCoordinator.ArtifactInput(
+                artifactEvidence, descriptor, CSV, List.of(canonicalBinding));
+        var missingArtifact = assertThrows(IllegalArgumentException.class,
+                () -> coordinator.verifyAndProjectWindow(
+                        inventoryEvidence, currentFixture(), List.of()));
+        assertEquals("INVENTORY_ARTIFACT_MISSING", missingArtifact.getMessage());
+        var duplicateArtifact = assertThrows(IllegalArgumentException.class,
+                () -> coordinator.verifyAndProjectWindow(
+                        inventoryEvidence, currentFixture(), List.of(artifactInput, artifactInput)));
+        assertEquals("INVENTORY_ARTIFACT_DUPLICATE", duplicateArtifact.getMessage());
+
         var projection = coordinator.verifyAndProjectWindow(
-                inventoryEvidence, currentFixture(),
-                List.of(new FootballDataUkH2HWindowCoordinator.ArtifactInput(
-                        artifactEvidence, descriptor, CSV, List.of(canonicalBinding))));
+                inventoryEvidence, currentFixture(), List.of(artifactInput));
 
         var imported = importer.importVerifiedArtifactWindow(
                 coordinator, projection, currentFixture(), VERIFIED_AT, VERIFIED_AT);
