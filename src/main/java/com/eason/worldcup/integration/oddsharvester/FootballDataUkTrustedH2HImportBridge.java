@@ -167,6 +167,10 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 windowStartInclusive, windowEndExclusive);
     }
 
+    FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry() {
+        return sourceIdentityRegistry;
+    }
+
     /** Returns true only for projections minted by this exact bridge instance. */
     public boolean owns(VerifiedArtifactProjection projection) {
         return projection != null && projection.wasVerifiedBy(trustAnchor);
