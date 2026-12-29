@@ -41,7 +41,7 @@ class FootballDataUkH2HInventoryEvidenceVerifierTest {
         KeyPair pair = keyPair();
         var attestation = signed(pair, INVENTORY, "reviewer-1");
         byte[] changed = new String(INVENTORY, StandardCharsets.UTF_8)
-                .replace("\"schemaVersion\":3", "\"schemaVersion\": 3").getBytes(StandardCharsets.UTF_8);
+                .replace("\"schemaVersion\":4", "\"schemaVersion\": 3").getBytes(StandardCharsets.UTF_8);
 
         assertEquals("INVENTORY_ATTESTATION_SIGNATURE_INVALID",
                 assertThrows(IllegalArgumentException.class,
