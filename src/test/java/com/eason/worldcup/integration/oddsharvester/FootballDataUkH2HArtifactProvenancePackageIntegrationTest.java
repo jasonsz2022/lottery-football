@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -34,7 +33,7 @@ class FootballDataUkH2HArtifactProvenancePackageIntegrationTest {
     private static final String[] BOUND_FIELDS = {
             "id", "sourceId", "sourceUrl", "seasonCode", "divisionCode",
             "sourceVersion", "capturedAt", "artifactSha256", "archiveReference",
-            "signerId", "payloadSha256", "signatureBase64"
+            "signerId", "signatureBase64"
     };
 
     @Test
@@ -123,8 +122,7 @@ class FootballDataUkH2HArtifactProvenancePackageIntegrationTest {
                         id + " signing payload digest mismatch");
 
                 var verified = verifier.verify(attestation, rawCsv);
-                assertEquals(id.substring(0, 4), verified.seasonCode() == null
-                        ? "" : verified.seasonCode().substring(0, 4));
+                assertEquals(record.path("seasonCode").asText(), verified.seasonCode());
                 assertEquals(record.path("artifactSha256").asText(), verified.artifactSha256());
                 assertEquals(FootballDataUkH2HSourceEvidenceVerifier.VERIFICATION_KIND,
                         verified.verificationKind());
