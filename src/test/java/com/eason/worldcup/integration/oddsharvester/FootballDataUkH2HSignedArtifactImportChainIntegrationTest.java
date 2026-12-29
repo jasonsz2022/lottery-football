@@ -74,10 +74,12 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                 artifactEvidence.seasonCode(), artifactEvidence.divisionCode(), artifactEvidence.sourceUrl(),
                 artifactEvidence.artifactSha256(), artifactEvidence.archiveReference(), artifactEvidence.sourceVersion());
 
+        String expectedPlayedMatchSetDigest = adapter.playedMatchSetSha256(
+                descriptor, CSV, LocalDate.of(2019, 8, 1), LocalDate.of(2022, 8, 1));
         String inventoryJson = """
                 {
-                  "schemaVersion": 3,
-                  "inventoryVersion": "reviewed-inventory-v3",
+                  "schemaVersion": 4,
+                  "inventoryVersion": "reviewed-inventory-v4",
                   "evidenceReference": "independent-review-2021-09",
                   "reviewer": "inventory-reviewer",
                   "seasons": [{
@@ -85,14 +87,15 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
                     "seasonStartInclusive": "2019-08-01",
                     "seasonEndExclusive": "2022-08-01",
                     "divisions": ["E0"],
-                    "expectedPlayedMatchCounts": {"E0": 1}
+                    "expectedPlayedMatchCounts": {"E0": 1},
+                    "expectedPlayedMatchSetSha256": {"E0": "%s"}
                   }]
                 }
-                """;
+                """.formatted(expectedPlayedMatchSetDigest);
         byte[] inventoryBytes = inventoryJson.getBytes(StandardCharsets.UTF_8);
         var unsignedInventoryAttestation =
                 new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
-                        SOURCE, 3, "reviewed-inventory-v3", CAPTURED_AT,
+                        SOURCE, 4, "reviewed-inventory-v4", CAPTURED_AT,
                         "independent-review-2021-09", "inventory-reviewer", "inventory-reviewer", "placeholder");
         Signature inventorySignature = Signature.getInstance("Ed25519");
         inventorySignature.initSign(inventoryPair.getPrivate());
