@@ -1,0 +1,178 @@
+package com.eason.worldcup.integration.oddsharvester;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipFile;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Audits the 2026-12-29 evidence package offline. Broad date bounds are diagnostic
+ * only and must never be copied into the signed production Inventory. This verifies
+ * reviewer attestations and byte consistency; it does not establish publisher
+ * authenticity, archive completeness, season boundaries, identity mappings,
+ * Inventory approval, or production admission.
+ */
+class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
+    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
+    private static final Path NEW_PACKAGE = Path.of("evidence/football-data-uk/artifact-provenance/2026-12-29");
+    private static final Path PRIOR_PACKAGE = Path.of("evidence/football-data-uk/artifact-provenance/2026-12-27");
+    private static final LocalDate DIAGNOSTIC_START = LocalDate.of(1900, 1, 1);
+    private static final LocalDate DIAGNOSTIC_END = LocalDate.of(2100, 1, 1);
+    private static final Set<String> UNCHANGED_2627_DIVISIONS = Set.of("D1", "D2", "F1", "F2", "G1", "I1", "N1", "SP1", "SP2", "T1");
+    private static final String[] BOUND_FIELDS = {"sourceId", "sourceUrl", "seasonCode", "divisionCode", "sourceVersion", "capturedAt", "artifactSha256", "archiveReference", "signerId", "signatureBase64"};
+
+    @Test
+    void verifiesNewSignedArtifactsCrossArchiveIdentityAndAdapterParse() throws Exception {
+        verifyPackageChecksums(NEW_PACKAGE);
+        JsonNode manifest = MAPPER.readTree(Files.readAllBytes(NEW_PACKAGE.resolve("registration/manifest.registration.json")));
+        assertEquals(1, manifest.path("manifestVersion").asInt());
+        assertEquals("SIGNED_REVIEWER_ATTESTATIONS_READY_FOR_REGISTRATION", manifest.path("status").asText());
+        assertEquals(12, manifest.path("recordCount").asInt());
+        Map<String, JsonNode> attestations = readJsonLines(NEW_PACKAGE.resolve("registration/attestations.jsonl"));
+        Map<String, JsonNode> signatures = readJsonLines(NEW_PACKAGE.resolve("registration/signatures.jsonl"));
+        assertEquals(12, attestations.size());
+        assertEquals(12, signatures.size());
+
+        byte[] signerRegistryBytes;
+        try (InputStream input = getClass().getResourceAsStream("/oddsharvester/football-data-uk-h2h-trusted-signers.json")) {
+            assertNotNull(input, "application-pinned trusted signer registry is required");
+            signerRegistryBytes = input.readAllBytes();
+        }
+        var signerLoader = TrustedH2HTestAccess.signerLoader(new ByteArrayInputStream(signerRegistryBytes), MAPPER);
+        Map<String, JsonNode> priorRecords = readManifestRecords(PRIOR_PACKAGE.resolve("registration/manifest.registration.json"));
+        Set<String> seen = new HashSet<>();
+        FootballDataUkH2HArtifactAdapter adapter = new FootballDataUkH2HArtifactAdapter();
+        int totalCompletedRows = 0;
+
+        try (ZipFile newArchive = new ZipFile(NEW_PACKAGE.resolve("source-archive/fduk-audit-20261229.zip").toFile());
+             ZipFile priorArchive = new ZipFile(PRIOR_PACKAGE.resolve("source-archive/fduk-audit-20261227.zip").toFile())) {
+            for (JsonNode record : manifest.path("records")) {
+                String id = record.path("id").asText();
+                assertTrue(seen.add(id), "duplicate manifest record: " + id);
+                assertEquals(record.path("seasonCode").asText() + "-" + record.path("divisionCode").asText(), id);
+                assertEquals("2627", record.path("seasonCode").asText());
+                JsonNode attestationRecord = attestations.get(id);
+                JsonNode detachedSignature = signatures.get(id);
+                assertNotNull(attestationRecord, "missing attestation: " + id);
+                assertNotNull(detachedSignature, "missing detached signature: " + id);
+                for (String field : BOUND_FIELDS) assertEquals(record.path(field), attestationRecord.path(field), id + " attestation mismatch: " + field);
+                assertEquals(record.path("payloadSha256"), detachedSignature.path("payloadSha256"));
+                assertEquals(record.path("signatureBase64"), detachedSignature.path("signatureBase64"));
+
+                String entryName = record.path("rawZipEntry").asText();
+                assertEquals(record.path("divisionCode").asText() + ".csv", entryName);
+                byte[] rawCsv = readZipEntry(newArchive, entryName, id);
+                assertEquals(record.path("rawBytes").asLong(), rawCsv.length, id + " byte length");
+                assertEquals(record.path("artifactSha256").asText(), sha256(rawCsv), id + " artifact hash");
+                Path payloadPath = NEW_PACKAGE.resolve(record.path("payloadFile").asText()).normalize();
+                assertTrue(payloadPath.startsWith(NEW_PACKAGE.normalize()), "payload path escapes package");
+                byte[] payloadBytes = Files.readAllBytes(payloadPath);
+                assertEquals(record.path("payloadBytes").asInt(), payloadBytes.length, id + " payload length");
+                assertEquals(record.path("payloadSha256").asText(), sha256(payloadBytes), id + " payload hash");
+
+                Instant capturedAt = Instant.parse(record.path("capturedAt").asText());
+                var attestation = new FootballDataUkH2HSourceEvidenceVerifier.SignedArtifactAttestation(
+                        record.path("sourceId").asText(), record.path("sourceUrl").asText(),
+                        record.path("seasonCode").asText(), record.path("divisionCode").asText(),
+                        record.path("sourceVersion").asText(), capturedAt, record.path("artifactSha256").asText(),
+                        record.path("archiveReference").asText(), record.path("signerId").asText(),
+                        record.path("signatureBase64").asText());
+                var verifier = signerLoader.verifierForAttestation(capturedAt, FootballDataUkH2HArtifactAdapter.SOURCE_ID)
+                        .orElseThrow(() -> new AssertionError("no pinned ARTIFACT_PROVENANCE signer for " + id));
+                var verified = verifier.verify(attestation, rawCsv);
+                assertEquals(record.path("seasonCode").asText(), verified.seasonCode());
+                assertEquals(record.path("artifactSha256").asText(), verified.artifactSha256());
+
+                var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                        record.path("seasonCode").asText(), record.path("divisionCode").asText(),
+                        record.path("sourceUrl").asText(), record.path("artifactSha256").asText(),
+                        record.path("archiveReference").asText(), record.path("sourceVersion").asText());
+                var parsed = adapter.parse(descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END, DIAGNOSTIC_START, DIAGNOSTIC_END);
+                String rowSetDigest = adapter.playedMatchSetSha256(descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
+                totalCompletedRows += parsed.size();
+                System.out.printf("H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE)%n",
+                        descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(), rowSetDigest, DIAGNOSTIC_START, DIAGNOSTIC_END);
+            }
+        }
+        assertEquals(12, seen.size());
+        assertEquals(seen, attestations.keySet());
+        assertEquals(seen, signatures.keySet());
+        assertEquals(10, UNCHANGED_2627_DIVISIONS.stream().filter(d -> priorRecords.containsKey("2627-" + d)).count());
+
+        try (ZipFile newArchive = new ZipFile(NEW_PACKAGE.resolve("source-archive/fduk-audit-20261229.zip").toFile());
+             ZipFile priorArchive = new ZipFile(PRIOR_PACKAGE.resolve("source-archive/fduk-audit-20261227.zip").toFile())) {
+            for (String division : UNCHANGED_2627_DIVISIONS) {
+                String id = "2627-" + division;
+                JsonNode prior = priorRecords.get(id);
+                assertNotNull(prior, "prior signed evidence missing " + id);
+                byte[] oldBytes = readZipEntry(priorArchive, prior.path("rawZipEntry").asText(), id);
+                byte[] newBytes = readZipEntry(newArchive, division + ".csv", id);
+                assertArrayEquals(oldBytes, newBytes, id + " declared unchanged but differs across archives");
+                assertEquals(prior.path("artifactSha256").asText(), sha256(newBytes), id + " prior digest mismatch");
+            }
+        }
+        assertTrue(totalCompletedRows > 0);
+        System.out.printf("H2H_EVIDENCE_DIAGNOSTIC_SUMMARY changedArtifacts=%d unchangedCrossArchiveArtifacts=%d totalCompletedRows=%d%n", seen.size(), UNCHANGED_2627_DIVISIONS.size(), totalCompletedRows);
+    }
+
+    private static void verifyPackageChecksums(Path root) throws Exception {
+        for (String line : Files.readAllLines(root.resolve("SHA256SUMS"), StandardCharsets.UTF_8)) {
+            if (line.isBlank()) continue;
+            String[] fields = line.trim().split("\\s+", 2);
+            assertEquals(2, fields.length, "invalid SHA256SUMS row: " + line);
+            Path file = root.resolve(fields[1]).normalize();
+            assertTrue(file.startsWith(root.normalize()), "checksum path escapes package");
+            assertTrue(Files.isRegularFile(file), "missing checksummed file: " + fields[1]);
+            assertEquals(fields[0], sha256(Files.readAllBytes(file)), "package checksum mismatch: " + fields[1]);
+        }
+    }
+
+    private static Map<String, JsonNode> readJsonLines(Path file) throws Exception {
+        Map<String, JsonNode> records = new HashMap<>();
+        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            if (line.isBlank()) continue;
+            JsonNode record = MAPPER.readTree(line);
+            String id = record.path("id").asText();
+            if (id.isBlank()) id = record.path("seasonCode").asText() + "-" + record.path("divisionCode").asText();
+            assertFalse(id.isBlank(), "JSONL record identity is required");
+            assertNull(records.putIfAbsent(id, record), "duplicate JSONL record: " + id);
+        }
+        return records;
+    }
+
+    private static Map<String, JsonNode> readManifestRecords(Path file) throws Exception {
+        JsonNode manifest = MAPPER.readTree(Files.readAllBytes(file));
+        Map<String, JsonNode> records = new HashMap<>();
+        for (JsonNode record : manifest.path("records")) {
+            String id = record.path("id").asText();
+            assertFalse(id.isBlank());
+            assertNull(records.putIfAbsent(id, record), "duplicate prior manifest record: " + id);
+        }
+        return records;
+    }
+
+    private static byte[] readZipEntry(ZipFile archive, String name, String id) throws Exception {
+        var entry = archive.getEntry(name);
+        assertNotNull(entry, id + " missing ZIP entry " + name);
+        try (InputStream input = archive.getInputStream(entry)) { return input.readAllBytes(); }
+    }
+
+    private static String sha256(byte[] bytes) throws Exception {
+        return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+}
