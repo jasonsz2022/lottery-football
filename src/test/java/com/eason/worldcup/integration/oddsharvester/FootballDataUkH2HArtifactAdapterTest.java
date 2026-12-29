@@ -48,12 +48,12 @@ class FootballDataUkH2HArtifactAdapterTest {
     @Test
     void playedMatchSetDigestDetectsSameCountSourceRowReplacement() {
         byte[] original = (HEADER
-                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
-                + "E0,13/09/20,West Brom,Leicester,0,3,A\\r\\n")
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,West Brom,Leicester,0,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         byte[] substituted = (HEADER
-                + "E0,12/09/20,Fulham,Arsenal,0,3,A\\r\\n"
-                + "E0,13/09/20,West Ham,Leicester,0,3,A\\r\\n")
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,West Ham,Leicester,0,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var originalDescriptor = descriptor("2021", "E0", original);
         var substitutedDescriptor = descriptor("2021", "E0", substituted);
