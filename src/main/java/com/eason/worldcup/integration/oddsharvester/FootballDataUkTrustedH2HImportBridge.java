@@ -157,6 +157,16 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 seasonStartInclusive, seasonEndExclusive);
     }
 
+    /** Checks whether one reviewed season/division maps to the target competition
+     * for the complete portion of the rolling window covered by that season. */
+    boolean mapsCompetitionForWindow(
+            String seasonCode, String divisionCode, String canonicalCompetitionId,
+            java.time.LocalDate windowStartInclusive, java.time.LocalDate windowEndExclusive) {
+        return sourceIdentityRegistry.mapsCompetitionForWindow(
+                seasonCode, divisionCode, canonicalCompetitionId,
+                windowStartInclusive, windowEndExclusive);
+    }
+
     /** Returns true only for projections minted by this exact bridge instance. */
     public boolean owns(VerifiedArtifactProjection projection) {
         return projection != null && projection.wasVerifiedBy(trustAnchor);
