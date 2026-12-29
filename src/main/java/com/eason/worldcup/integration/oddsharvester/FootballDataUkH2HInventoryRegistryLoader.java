@@ -237,12 +237,8 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
             }
 
             Set<String> seasonFields = new java.util.HashSet<>(SEASON_FIELDS);
-            if (seasonNode.has("expectedPlayedMatchCounts")) {
-                seasonFields.add("expectedPlayedMatchCounts");
-            }
-            if (seasonNode.has("expectedPlayedMatchSetSha256")) {
-                seasonFields.add("expectedPlayedMatchSetSha256");
-            }
+            seasonFields.add("expectedPlayedMatchCounts");
+            seasonFields.add("expectedPlayedMatchSetSha256");
             requireExactFields(
                     seasonNode, seasonFields,
                     "INVENTORY_SEASON_FIELDS_INVALID");
