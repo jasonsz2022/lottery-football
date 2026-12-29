@@ -147,6 +147,16 @@ public final class FootballDataUkTrustedH2HImportBridge {
                 seasonStartInclusive, seasonEndExclusive).size();
     }
 
+    /** Digest the exact set of completed raw source rows across the signed season interval. */
+    public String playedMatchSetSha256(
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            java.time.LocalDate seasonStartInclusive,
+            java.time.LocalDate seasonEndExclusive) {
+        return adapter.playedMatchSetSha256(descriptor, artifactBytes,
+                seasonStartInclusive, seasonEndExclusive);
+    }
+
     /** Returns true only for projections minted by this exact bridge instance. */
     public boolean owns(VerifiedArtifactProjection projection) {
         return projection != null && projection.wasVerifiedBy(trustAnchor);
