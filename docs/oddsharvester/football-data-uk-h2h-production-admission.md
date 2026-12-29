@@ -69,13 +69,15 @@ Create one row per season/division pair actually confirmed on the official sourc
 | Completeness assessment | Evidence that the official file covers the intended season/division and is not truncated |
 | Reviewer / evidence reference | Independent reviewer and durable evidence reference |
 
-The JSON Inventory registry currently stores season-level dates and division lists. Keep the richer per-artifact retrieval observations in the signed artifact manifest/provenance records; do not pretend the compact registry itself contains those details.
+The signed Inventory schema v4 stores season-level date bounds, division lists, an independently reviewed expected completed-match count, and an `expectedPlayedMatchSetSha256` for every season/division. The set digest is SHA-256 over the lexicographically sorted per-row SHA-256 values of the exact raw CSV records for all completed matches in that season/division. It detects a same-count row substitution as well as additions or removals. The digest is a commitment to the reviewed row set, not proof by itself that the publisher's file is complete: the reviewer must independently compare the exact fixture set against authoritative source evidence before signing. Keep HTTP/retrieval observations, raw artifact SHA-256, capture timestamps, and immutable archive references in the signed artifact provenance records.
 
 Inventory approval must cover:
 - exact official source page and CSV link for each included pair;
 - all missing/unavailable pairs explicitly marked as not available, not silently omitted where required by target competition coverage;
 - no duplicate season codes or overlapping season date ranges;
 - non-empty division list for each season;
+- an independently reviewed expected completed-match count and 64-hex `expectedPlayedMatchSetSha256` for every included division; both maps must cover exactly the same division set;
+- the row-set digest must be calculated from the exact retained CSV bytes, with every completed fixture independently reconciled against authoritative source evidence;
 - review evidence captured before the Inventory attestation is signed.
 
 ## 5. Identity review worksheet
