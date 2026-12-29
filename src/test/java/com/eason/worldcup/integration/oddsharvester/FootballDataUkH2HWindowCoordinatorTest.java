@@ -60,6 +60,19 @@ class FootballDataUkH2HWindowCoordinatorTest {
         assertEquals("INVENTORY_SEASONS_EMPTY", error.getMessage());
     }
 
+    @Test
+    void requiresIndependentlyReviewedPlayedMatchCountForEveryDivision() {
+        var missing = assertThrows(IllegalArgumentException.class,
+                () -> FootballDataUkH2HWindowCoordinator.requiredExpectedPlayedMatchCount(
+                        season("2526", "2025-08-01", "2026-08-01", "E0"), "E0"));
+        assertEquals("INVENTORY_EXPECTED_PLAYED_MATCH_COUNT_MISSING", missing.getMessage());
+        var mismatch = assertThrows(IllegalArgumentException.class,
+                () -> FootballDataUkH2HWindowCoordinator.validateExpectedPlayedMatchCount(380, 379));
+        assertEquals("INVENTORY_PLAYED_MATCH_COUNT_MISMATCH", mismatch.getMessage());
+        assertDoesNotThrow(() ->
+                FootballDataUkH2HWindowCoordinator.validateExpectedPlayedMatchCount(380, 380));
+    }
+
     private static FootballDataUkH2HInventoryRegistry registry(
             List<FootballDataUkH2HInventoryRegistry.SeasonInventory> seasons) {
         return new FootballDataUkH2HInventoryRegistry(
