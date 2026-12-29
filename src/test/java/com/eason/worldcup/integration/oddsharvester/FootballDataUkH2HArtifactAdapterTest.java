@@ -420,7 +420,7 @@ class FootballDataUkH2HArtifactAdapterTest {
 
     @Test
     void headToHeadProjectionRetainsRowsUsingTheSameReviewedSeasonBoundaries() {
-        byte[] csv = (HEADER + "E0,31/07/20,Fulham,Arsenal,0,3,A\\r\\n")
+        byte[] csv = (HEADER + "E0,31/07/20,Fulham,Arsenal,0,3,A\r\n")
                 .getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("2021", "E0", csv);
         var reviewedStart = LocalDate.of(2020, 7, 1);
