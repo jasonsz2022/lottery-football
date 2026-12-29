@@ -221,7 +221,8 @@ public final class FootballDataUkH2HArtifactAdapter {
             throw reject("CANONICAL_BINDING_NOT_FOR_TARGET_H2H_ROW");
         }
         String retained = retainedPagePayload(
-                descriptor, artifactBytes, windowStart, windowEnd, projected);
+                descriptor, artifactBytes, windowStart, windowEnd,
+                seasonStartInclusive, seasonEndExclusive, projected);
         return new ProjectedH2HArtifact(retained, projected);
     }
 
@@ -326,7 +327,7 @@ public final class FootballDataUkH2HArtifactAdapter {
         String canonical = matches.stream()
                 .map(SourceMatch::rawRecordSha256)
                 .sorted()
-                .collect(java.util.stream.Collectors.joining("\\n"));
+                .collect(java.util.stream.Collectors.joining("\n"));
         return sha256(canonical.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -352,15 +353,28 @@ public final class FootballDataUkH2HArtifactAdapter {
             ArtifactDescriptor descriptor, byte[] artifactBytes,
             LocalDate windowStartInclusive, LocalDate windowEndExclusive,
             List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
+        SeasonBounds bounds = defaultSeasonBounds(descriptor.seasonCode());
+        return retainedPagePayload(descriptor, artifactBytes, windowStartInclusive, windowEndExclusive,
+                bounds.startInclusive(), bounds.endExclusive(), projectedResults);
+    }
+
+    /** Uses the same independently reviewed season boundaries as the source projection. */
+    public String retainedPagePayload(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive,
+            LocalDate seasonStartInclusive, LocalDate seasonEndExclusive,
+            List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(artifactBytes, "artifactBytes");
         Objects.requireNonNull(projectedResults, "projectedResults");
+        validateSeasonBounds(seasonStartInclusive, seasonEndExclusive);
         if ((windowStartInclusive == null) != (windowEndExclusive == null)) {
             throw reject("HISTORY_WINDOW_INVALID");
         }
         if (windowStartInclusive != null) {
             List<SourceMatch> expectedRows = parse(
-                    descriptor, artifactBytes, windowStartInclusive, windowEndExclusive);
+                    descriptor, artifactBytes, windowStartInclusive, windowEndExclusive,
+                    seasonStartInclusive, seasonEndExclusive);
             Set<String> expectedFixtureIds = new HashSet<>();
             expectedRows.forEach(row -> expectedFixtureIds.add(row.sourceFixtureId()));
             if (expectedFixtureIds.size() != expectedRows.size()) {
