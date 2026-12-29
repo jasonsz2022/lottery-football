@@ -340,7 +340,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     @Test
     void rejectsSchemaVersionOne() {
         String json = VALID_INVENTORY.replace(
-                "\"schemaVersion\": 3",
+                "\"schemaVersion\": 4",
                 "\"schemaVersion\": 1");
 
         assertRejects(
@@ -395,8 +395,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     @Test
     void rejectsUnknownRootField() {
         String json = VALID_INVENTORY.replace(
-                "\"schemaVersion\": 3,",
-                "\"schemaVersion\": 3,\n  \"unexpected\": true,");
+                "\"schemaVersion\": 4,",
+                "\"schemaVersion\": 4,\n  \"unexpected\": true,");
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -417,8 +417,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     @Test
     void rejectsDuplicateJsonKeys() {
         String json = VALID_INVENTORY.replace(
-                "\"schemaVersion\": 3,",
-                "\"schemaVersion\": 3,\n  \"schemaVersion\": 3,");
+                "\"schemaVersion\": 4,",
+                "\"schemaVersion\": 4,\n  \"schemaVersion\": 4,");
 
         assertThrows(Exception.class, () -> load(json));
     }
@@ -444,7 +444,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
                 () -> new FootballDataUkH2HInventoryRegistry(
-                        3,
+                        4,
                         "test-inventory-v4",
                         "test-review-reference",
                         "test-reviewer",
@@ -501,7 +501,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                 new ArrayList<>(List.of(season));
 
         var registry = new FootballDataUkH2HInventoryRegistry(
-                3,
+                4,
                 "test-inventory-v4",
                 "test-review-reference",
                 "test-reviewer",
