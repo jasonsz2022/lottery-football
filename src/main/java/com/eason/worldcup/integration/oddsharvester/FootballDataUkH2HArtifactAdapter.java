@@ -220,7 +220,8 @@ public final class FootballDataUkH2HArtifactAdapter {
         if (consumedBindings.size() != bindingsBySourceId.size()) {
             throw reject("CANONICAL_BINDING_NOT_FOR_TARGET_H2H_ROW");
         }
-        String retained = retainedPagePayload(descriptor, artifactBytes, projected);
+        String retained = retainedPagePayload(
+                descriptor, artifactBytes, windowStart, windowEnd, projected);
         return new ProjectedH2HArtifact(retained, projected);
     }
 
