@@ -10,9 +10,7 @@
         "football-data.co.uk"
       ],
       "authorizedPurposes": [
-        "ARTIFACT_PROVENANCE",
-        "INVENTORY_COVERAGE",
-        "IDENTITY_MAPPING"
+        "ARTIFACT_PROVENANCE"
       ],
       "validFromInclusive": "2026-12-26T23:00:00Z",
       "validToExclusive": "2030-01-01T00:00:00Z",
