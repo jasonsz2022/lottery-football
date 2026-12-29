@@ -312,6 +312,24 @@ public final class FootballDataUkH2HArtifactAdapter {
     }
 
     /**
+     * Computes an order-independent digest of every completed source CSV row in the
+     * exact season interval. Each raw row is SHA-256 hashed before sorting, so the
+     * set digest detects a same-count row replacement as well as additions/removals.
+     */
+    public String playedMatchSetSha256(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate seasonStartInclusive, LocalDate seasonEndExclusive) {
+        List<SourceMatch> matches = parse(descriptor, artifactBytes,
+                seasonStartInclusive, seasonEndExclusive,
+                seasonStartInclusive, seasonEndExclusive);
+        String canonical = matches.stream()
+                .map(SourceMatch::rawRecordSha256)
+                .sorted()
+                .collect(java.util.stream.Collectors.joining("\\n"));
+        return sha256(canonical.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
      * Creates the strict JSON page envelope consumed by H2HPagePayloadBinding.
      * The complete original CSV artifact is retained as base64, while each result
      * node preserves its exact raw CSV row and source artifact digest.
