@@ -341,10 +341,11 @@ public final class FootballDataUkH2HArtifactAdapter {
     }
 
     /**
-     * Creates a retained page and proves that its projected rows cover every played
-     * source row in the requested half-open observation window. The explicit window
-     * is required because a season artifact normally contains rows outside the H2H
-     * observation window.
+     * Creates a retained page and proves that every projected H2H row is an exact
+     * played source row inside the requested half-open observation window. The
+     * projected result set is intentionally a subset: unrelated league fixtures
+     * remain covered by the retained full artifact and the coordinator's signed
+     * full-division count and row-set digest, not by canonical H2H result nodes.
      */
     public String retainedPagePayload(
             ArtifactDescriptor descriptor, byte[] artifactBytes,
@@ -361,17 +362,15 @@ public final class FootballDataUkH2HArtifactAdapter {
                     descriptor, artifactBytes, windowStartInclusive, windowEndExclusive);
             Set<String> expectedFixtureIds = new HashSet<>();
             expectedRows.forEach(row -> expectedFixtureIds.add(row.sourceFixtureId()));
-            if (expectedFixtureIds.size() != expectedRows.size()
-                    || projectedResults.size() != expectedRows.size()) {
+            if (expectedFixtureIds.size() != expectedRows.size()) {
                 throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
             }
+            Set<String> projectedFixtureIds = new HashSet<>();
             for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
-                if (result == null || !expectedFixtureIds.remove(result.sourceFixtureId())) {
+                if (result == null || !expectedFixtureIds.contains(result.sourceFixtureId())
+                        || !projectedFixtureIds.add(result.sourceFixtureId())) {
                     throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
                 }
-            }
-            if (!expectedFixtureIds.isEmpty()) {
-                throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
             }
         }
         if (!sha256(artifactBytes).equalsIgnoreCase(descriptor.expectedSha256())) {
