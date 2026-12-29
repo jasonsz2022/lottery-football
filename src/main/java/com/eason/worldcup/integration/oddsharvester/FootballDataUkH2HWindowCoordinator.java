@@ -154,6 +154,10 @@ public final class FootballDataUkH2HWindowCoordinator {
                     input.canonicalBindings(), seasonInventory.seasonStartInclusive(),
                     seasonInventory.seasonEndExclusive());
             if (!bridge.owns(projection)) throw reject("ARTIFACT_PROJECTION_TRUST_ROOT_MISMATCH");
+            int expectedCount = requiredExpectedPlayedMatchCount(seasonInventory, input.descriptor().divisionCode());
+            int actualCount = bridge.countPlayedMatches(input.descriptor(), input.artifactBytes(),
+                    seasonInventory.seasonStartInclusive(), seasonInventory.seasonEndExclusive());
+            validateExpectedPlayedMatchCount(expectedCount, actualCount);
             for (var result : projection.results()) {
                 if (result == null || !sourceRecordIds.add(result.sourceRecordId())
                         || !fixtureIds.add(result.fixtureId())) {
@@ -223,6 +227,19 @@ public final class FootballDataUkH2HWindowCoordinator {
             throw reject("INVENTORY_WINDOW_COVERAGE_INCOMPLETE");
         }
         return List.copyOf(expected);
+    }
+
+    static int requiredExpectedPlayedMatchCount(
+            FootballDataUkH2HInventoryRegistry.SeasonInventory season, String division) {
+        Integer count = season.expectedPlayedMatchCount(division);
+        if (count == null) throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNT_MISSING");
+        return count;
+    }
+
+    static void validateExpectedPlayedMatchCount(int expected, int actual) {
+        if (expected < 0 || actual < 0 || expected != actual) {
+            throw reject("INVENTORY_PLAYED_MATCH_COUNT_MISMATCH");
+        }
     }
 
     private static String key(String seasonCode, String divisionCode) {
