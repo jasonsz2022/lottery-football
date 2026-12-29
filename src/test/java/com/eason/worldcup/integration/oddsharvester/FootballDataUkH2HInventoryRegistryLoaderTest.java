@@ -27,8 +27,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
 
     private static final String VALID_INVENTORY = """
             {
-              "schemaVersion": 3,
-              "inventoryVersion": "test-inventory-v3",
+              "schemaVersion": 4,
+              "inventoryVersion": "test-inventory-v4",
               "evidenceReference": "test-review-reference",
               "reviewer": "test-reviewer",
               "seasons": [
@@ -37,14 +37,16 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                   "seasonStartInclusive": "2025-08-01",
                   "seasonEndExclusive": "2026-08-01",
                   "divisions": ["E0", "E1"],
-                  "expectedPlayedMatchCounts": {"E0": 380, "E1": 552}
+                  "expectedPlayedMatchCounts": {"E0": 380, "E1": 552},
+                  "expectedPlayedMatchSetSha256": {"E0": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "E1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
                 },
                 {
                   "seasonCode": "2024",
                   "seasonStartInclusive": "2024-08-01",
                   "seasonEndExclusive": "2025-08-01",
                   "divisions": ["SC0"],
-                  "expectedPlayedMatchCounts": {"SC0": 12}
+                  "expectedPlayedMatchCounts": {"SC0": 12},
+                  "expectedPlayedMatchSetSha256": {"SC0": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}
                 }
               ]
             }
@@ -69,7 +71,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         var loader = load(VALID_INVENTORY);
         var registry = loader.registry();
 
-        assertEquals(3, registry.schemaVersion());
+        assertEquals(4, registry.schemaVersion());
         assertEquals(2, registry.seasons().size());
 
         var first = registry.seasons().get(0);
@@ -91,8 +93,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     void onlyInventoryCoverageSignerCanMintEvidenceForExactLoadedBytes() throws Exception {
         String json = """
                 {
-                  "schemaVersion": 3,
-                  "inventoryVersion": "reviewed-inventory-v3",
+                  "schemaVersion": 4,
+                  "inventoryVersion": "reviewed-inventory-v4",
                   "evidenceReference": "independent-review-2026-12",
                   "reviewer": "reviewer-1",
                   "seasons": [
@@ -101,7 +103,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                       "seasonStartInclusive": "2025-08-01",
                       "seasonEndExclusive": "2026-08-01",
                       "divisions": ["E0"],
-                      "expectedPlayedMatchCounts": {"E0": 380}
+                      "expectedPlayedMatchCounts": {"E0": 380},
+                      "expectedPlayedMatchSetSha256": {"E0": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
                     }
                   ]
                 }
@@ -125,7 +128,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         var signerLoader = TrustedH2HTestAccess.signerLoader(
                 new ByteArrayInputStream(signerJson.getBytes(StandardCharsets.UTF_8)), mapper);
         var unsigned = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
-                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 3, "reviewed-inventory-v3", capturedAt,
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 4, "reviewed-inventory-v4", capturedAt,
                 "independent-review-2026-12", "reviewer-1", "reviewer-1", "placeholder");
         Signature signature = Signature.getInstance("Ed25519");
         signature.initSign(pair.getPrivate());
@@ -141,7 +144,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         assertTrue(loader.owns(evidence));
         assertSame(loader.registry(), evidence.registry());
         assertEquals("reviewer-1", evidence.verifiedDocument().signerId());
-        assertEquals("reviewed-inventory-v3", evidence.verifiedDocument().inventoryVersion());
+        assertEquals("reviewed-inventory-v4", evidence.verifiedDocument().inventoryVersion());
         assertEquals(FootballDataUkH2HSourceEvidenceVerifier.sha256(raw),
                 evidence.verifiedDocument().rawDocumentSha256());
         assertEquals(FootballDataUkH2HInventoryEvidenceVerifier.VERIFICATION_KIND,
@@ -173,7 +176,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
         var signerLoader = TrustedH2HTestAccess.signerLoader(
                 new ByteArrayInputStream(signerJson.getBytes(StandardCharsets.UTF_8)), mapper);
         var attestation = new FootballDataUkH2HInventoryEvidenceVerifier.SignedInventoryAttestation(
-                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 3, "test-inventory-v3",
+                FootballDataUkH2HArtifactAdapter.SOURCE_ID, 4, "test-inventory-v4",
                 Instant.parse("2026-12-20T12:00:00Z"), "test-review-reference", "test-reviewer",
                 "reviewer-1", "signature");
         var loader = load(VALID_INVENTORY);
@@ -187,8 +190,8 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     void emptyInventoryLoadsWithoutVerifiedEvidence() {
         var loader = load("""
                 {
-                  "schemaVersion": 3,
-                  "inventoryVersion": "reviewed-season-division-inventory-v3",
+                  "schemaVersion": 4,
+                  "inventoryVersion": "reviewed-season-division-inventory-v4",
                   "evidenceReference": "REQUIRES_INDEPENDENT_REVIEW",
                   "reviewer": "REQUIRES_INDEPENDENT_REVIEW",
                   "seasons": []
@@ -434,7 +437,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                 IllegalArgumentException.class,
                 () -> new FootballDataUkH2HInventoryRegistry(
                         3,
-                        "test-inventory-v3",
+                        "test-inventory-v4",
                         "test-review-reference",
                         "test-reviewer",
                         Collections.singletonList(null)));
@@ -491,7 +494,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
 
         var registry = new FootballDataUkH2HInventoryRegistry(
                 3,
-                "test-inventory-v3",
+                "test-inventory-v4",
                 "test-review-reference",
                 "test-reviewer",
                 seasons);
