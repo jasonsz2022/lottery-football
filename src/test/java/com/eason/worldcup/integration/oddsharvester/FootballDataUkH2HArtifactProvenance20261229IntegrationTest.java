@@ -58,6 +58,7 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
         Set<String> seen = new HashSet<>();
         FootballDataUkH2HArtifactAdapter adapter = new FootballDataUkH2HArtifactAdapter();
         int totalCompletedRows = 0;
+        int parsedArtifactCount = 0;
 
         try (ZipFile newArchive = new ZipFile(NEW_PACKAGE.resolve("source-archive/fduk-audit-20261229.zip").toFile());
              ZipFile priorArchive = new ZipFile(PRIOR_PACKAGE.resolve("source-archive/fduk-audit-20261227.zip").toFile())) {
@@ -105,6 +106,7 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                 var parsed = adapter.parse(descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END, DIAGNOSTIC_START, DIAGNOSTIC_END);
                 String rowSetDigest = adapter.playedMatchSetSha256(descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
                 totalCompletedRows += parsed.size();
+                parsedArtifactCount++;
                 System.out.printf("H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE)%n",
                         descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(), rowSetDigest, DIAGNOSTIC_START, DIAGNOSTIC_END);
             }
@@ -126,8 +128,39 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                 assertEquals(prior.path("artifactSha256").asText(), sha256(newBytes), id + " prior digest mismatch");
             }
         }
+        // Parse the remaining 54 artifacts from the 2026-12-27 signed package.
+        // The 12 changed 2627 files above are taken from the 2026-12-29 package;
+        // the ten unchanged 2627 files were byte-compared against the newer archive.
+        assertEquals(66, priorRecords.size(), "prior evidence package must enumerate all 66 source artifacts");
+        try (ZipFile priorArchive = new ZipFile(
+                PRIOR_PACKAGE.resolve("source-archive/fduk-audit-20261227.zip").toFile())) {
+            for (Map.Entry<String, JsonNode> priorEntry : priorRecords.entrySet()) {
+                if (seen.contains(priorEntry.getKey())) continue;
+                JsonNode record = priorEntry.getValue();
+                String id = priorEntry.getKey();
+                byte[] rawCsv = readZipEntry(priorArchive, record.path("rawZipEntry").asText(), id);
+                assertEquals(record.path("rawBytes").asLong(), rawCsv.length, id + " prior byte length");
+                assertEquals(record.path("artifactSha256").asText(), sha256(rawCsv), id + " prior artifact hash");
+                var descriptor = new FootballDataUkH2HArtifactAdapter.ArtifactDescriptor(
+                        record.path("seasonCode").asText(), record.path("divisionCode").asText(),
+                        record.path("sourceUrl").asText(), record.path("artifactSha256").asText(),
+                        record.path("archiveReference").asText(), record.path("sourceVersion").asText());
+                var parsed = adapter.parse(descriptor, rawCsv,
+                        DIAGNOSTIC_START, DIAGNOSTIC_END, DIAGNOSTIC_START, DIAGNOSTIC_END);
+                String rowSetDigest = adapter.playedMatchSetSha256(
+                        descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
+                totalCompletedRows += parsed.size();
+                parsedArtifactCount++;
+                System.out.printf(
+                        "H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE; prior signed snapshot)%n",
+                        descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(),
+                        rowSetDigest, DIAGNOSTIC_START, DIAGNOSTIC_END);
+            }
+        }
+        assertEquals(66, parsedArtifactCount, "all selected season/division CSV artifacts must pass adapter parsing");
         assertTrue(totalCompletedRows > 0);
-        System.out.printf("H2H_EVIDENCE_DIAGNOSTIC_SUMMARY changedArtifacts=%d unchangedCrossArchiveArtifacts=%d totalCompletedRows=%d%n", seen.size(), UNCHANGED_2627_DIVISIONS.size(), totalCompletedRows);
+        System.out.printf("H2H_EVIDENCE_DIAGNOSTIC_SUMMARY parsedArtifacts=%d changedArtifacts=%d unchangedCrossArchiveArtifacts=%d totalCompletedRows=%d%n",
+                parsedArtifactCount, seen.size(), UNCHANGED_2627_DIVISIONS.size(), totalCompletedRows);
     }
 
     private static void verifyPackageChecksums(Path root) throws Exception {
