@@ -46,6 +46,62 @@ class FootballDataUkH2HWindowCoordinatorTest {
     }
 
     @Test
+    void enumeratesTargetCompetitionArtifactsAcrossEverySeasonInTheRollingWindow() {
+        var inventory = registry(List.of(
+                season("2223", "2022-08-01", "2023-08-01", "E0", "E1"),
+                season("2324", "2023-08-01", "2024-08-01", "E0", "E1"),
+                season("2425", "2024-08-01", "2025-08-01", "E0", "E1"),
+                season("2526", "2025-08-01", "2026-08-01", "E0", "E1")));
+        var mappings = sourceIdentityRegistry(List.of(
+                competition("2223", "E0", "league:england-premier-league",
+                        "2022-08-01", "2023-08-01"),
+                competition("2324", "E0", "league:england-premier-league",
+                        "2023-08-01", "2024-08-01"),
+                competition("2425", "E0", "league:england-premier-league",
+                        "2024-08-01", "2025-08-01"),
+                competition("2526", "E0", "league:england-premier-league",
+                        "2025-08-01", "2026-08-01")));
+
+        assertEquals(List.of("2223/E0", "2324/E0", "2425/E0", "2526/E0"),
+                FootballDataUkH2HWindowCoordinator.expectedArtifactKeys(
+                        inventory, mappings, "league:england-premier-league",
+                        LocalDate.parse("2023-06-15"), LocalDate.parse("2026-06-15")));
+    }
+
+    @Test
+    void rejectsDateGapBetweenMappedCompetitionSeasons() {
+        var inventory = registry(List.of(
+                season("2324", "2023-08-01", "2024-06-01", "E0"),
+                season("2425", "2024-07-01", "2025-08-01", "E0")));
+        var mappings = sourceIdentityRegistry(List.of(
+                competition("2324", "E0", "league:england-premier-league",
+                        "2023-08-01", "2024-06-01"),
+                competition("2425", "E0", "league:england-premier-league",
+                        "2024-07-01", "2025-08-01")));
+
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> FootballDataUkH2HWindowCoordinator.expectedArtifactKeys(
+                        inventory, mappings, "league:england-premier-league",
+                        LocalDate.parse("2024-01-01"), LocalDate.parse("2025-01-01")));
+        assertEquals("INVENTORY_WINDOW_COMPETITION_DATE_GAP", error.getMessage());
+    }
+
+    @Test
+    void rejectsTargetCompetitionMappingThatStartsAfterItsSeasonWindowOverlap() {
+        var inventory = registry(List.of(
+                season("2526", "2025-08-01", "2026-08-01", "E0")));
+        var mappings = sourceIdentityRegistry(List.of(
+                competition("2526", "E0", "league:england-premier-league",
+                        "2025-10-01", "2026-08-01")));
+
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> FootballDataUkH2HWindowCoordinator.expectedArtifactKeys(
+                        inventory, mappings, "league:england-premier-league",
+                        LocalDate.parse("2025-09-01"), LocalDate.parse("2026-06-01")));
+        assertEquals("INVENTORY_WINDOW_COMPETITION_COVERAGE_INCOMPLETE", error.getMessage());
+    }
+
+    @Test
     void rejectsTargetCompetitionCoverageGapInsteadOfSilentlyNarrowingWindow() {
         var inventory = registry(List.of(
                 season("2526", "2025-08-01", "2026-08-01", "E0", "E1")));
