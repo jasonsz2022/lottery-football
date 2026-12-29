@@ -321,6 +321,27 @@ class FootballDataUkH2HSignedArtifactImportChainIntegrationTest {
         var bridge = new FootballDataUkTrustedH2HImportBridge(adapter, importer, sourceIdentityRegistry);
         var coordinator = new FootballDataUkH2HWindowCoordinator(inventoryLoader, bridge);
 
+
+        var secondInput = inputs.get(1);
+        var secondBinding = secondInput.canonicalBindings().get(0);
+        var conflictingBinding = new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                secondBinding.sourceFixtureId(), secondBinding.sourceHomeTeamName(),
+                secondBinding.sourceAwayTeamName(), secondBinding.date(),
+                secondBinding.homeScore(), secondBinding.awayScore(), expectedFixtureIds.get(0),
+                secondBinding.canonicalCompetitionId(), secondBinding.canonicalHomeTeamId(),
+                secondBinding.canonicalAwayTeamId(), secondBinding.evidenceReference(),
+                secondBinding.reviewer());
+        var conflictingSecondInput = new FootballDataUkH2HWindowCoordinator.ArtifactInput(
+                secondInput.evidence(), secondInput.descriptor(), secondInput.artifactBytes(),
+                List.of(conflictingBinding));
+        List<FootballDataUkH2HWindowCoordinator.ArtifactInput> duplicateFixtureInputs =
+                new java.util.ArrayList<>(inputs);
+        duplicateFixtureInputs.set(1, conflictingSecondInput);
+        var duplicateAcrossArtifacts = assertThrows(IllegalArgumentException.class,
+                () -> coordinator.verifyAndProjectWindow(
+                        inventoryEvidence, currentFixture(), duplicateFixtureInputs));
+        assertEquals("INVENTORY_WINDOW_RESULT_DUPLICATE", duplicateAcrossArtifacts.getMessage());
+
         var projection = coordinator.verifyAndProjectWindow(inventoryEvidence, currentFixture(), inputs);
         assertEquals(3, projection.artifacts().size());
         assertEquals(3, projection.results().size());
