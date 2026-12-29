@@ -118,7 +118,8 @@ public final class FootballDataUkH2HWindowCoordinator {
 
         LocalDate from = current.date().minusMonths(24);
         LocalDate to = current.date();
-        List<String> expectedKeys = expectedArtifactKeys(inventoryEvidence.registry(), from, to);
+        List<String> expectedKeys = expectedArtifactKeys(
+                inventoryEvidence.registry(), bridge, current.competitionId(), from, to);
         if (expectedKeys.isEmpty()) throw reject("INVENTORY_WINDOW_COVERAGE_MISSING");
 
         Map<String, ArtifactInput> supplied = new HashMap<>();
@@ -230,6 +231,67 @@ public final class FootballDataUkH2HWindowCoordinator {
         }
         if (expected.isEmpty() || coveredUntil.isBefore(windowEndExclusive)) {
             throw reject("INVENTORY_WINDOW_COVERAGE_INCOMPLETE");
+        }
+        return List.copyOf(expected);
+    }
+
+    /**
+     * Enumerates only artifacts whose independently reviewed competition mapping
+     * covers the complete portion of the rolling window intersecting that season.
+     * Other divisions in a global Inventory are not incorrectly required for this
+     * fixture, while any date without target-competition coverage still fails closed.
+     */
+    static List<String> expectedArtifactKeys(
+            FootballDataUkH2HInventoryRegistry registry,
+            FootballDataUkTrustedH2HImportBridge bridge,
+            String canonicalCompetitionId,
+            LocalDate windowStartInclusive,
+            LocalDate windowEndExclusive) {
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(bridge, "bridge");
+        if (registry.isEmpty()) throw reject("INVENTORY_SEASONS_EMPTY");
+        if (blank(canonicalCompetitionId) || windowStartInclusive == null || windowEndExclusive == null
+                || !windowStartInclusive.isBefore(windowEndExclusive)) {
+            throw reject("HISTORY_WINDOW_INVALID");
+        }
+
+        List<FootballDataUkH2HInventoryRegistry.SeasonInventory> seasons =
+                new ArrayList<>(registry.seasons());
+        seasons.sort(Comparator.comparing(
+                FootballDataUkH2HInventoryRegistry.SeasonInventory::seasonStartInclusive));
+
+        LocalDate coveredUntil = windowStartInclusive;
+        List<String> expected = new ArrayList<>();
+        for (var season : seasons) {
+            if (!season.seasonStartInclusive().isBefore(windowEndExclusive)
+                    || !windowStartInclusive.isBefore(season.seasonEndExclusive())) {
+                continue;
+            }
+            LocalDate overlapStart = season.seasonStartInclusive().isAfter(windowStartInclusive)
+                    ? season.seasonStartInclusive() : windowStartInclusive;
+            LocalDate overlapEnd = season.seasonEndExclusive().isBefore(windowEndExclusive)
+                    ? season.seasonEndExclusive() : windowEndExclusive;
+            List<String> matchingDivisions = season.divisions().stream()
+                    .filter(division -> bridge.mapsCompetitionForWindow(
+                            season.seasonCode(), division, canonicalCompetitionId, overlapStart, overlapEnd))
+                    .toList();
+            if (matchingDivisions.isEmpty()) {
+                throw reject(expected.isEmpty()
+                        ? "INVENTORY_WINDOW_COMPETITION_COVERAGE_INCOMPLETE"
+                        : "INVENTORY_WINDOW_COMPETITION_DATE_GAP");
+            }
+            if (overlapStart.isAfter(coveredUntil)) {
+                throw reject(expected.isEmpty()
+                        ? "INVENTORY_WINDOW_COMPETITION_COVERAGE_INCOMPLETE"
+                        : "INVENTORY_WINDOW_COMPETITION_DATE_GAP");
+            }
+            for (String division : matchingDivisions) {
+                expected.add(key(season.seasonCode(), division));
+            }
+            if (overlapEnd.isAfter(coveredUntil)) coveredUntil = overlapEnd;
+        }
+        if (expected.isEmpty() || coveredUntil.isBefore(windowEndExclusive)) {
+            throw reject("INVENTORY_WINDOW_COMPETITION_COVERAGE_INCOMPLETE");
         }
         return List.copyOf(expected);
     }
