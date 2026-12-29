@@ -42,11 +42,12 @@ The formal H2H observation window is the fixture date minus 24 calendar months t
 
 For a given target fixture:
 1. Identify its canonical competition and the source division(s) independently reviewed as equivalent.
-2. Enumerate every source season/division artifact whose reviewed coverage intersects the 24-month window and the target competition scope.
-3. Verify each expected official CSV artifact independently; retain its exact bytes, SHA-256, URL, source version, archive reference, signer, and capture time.
-4. Reject missing, duplicate, unexpected, or out-of-scope artifacts and any uncovered date interval.
-5. Require verified canonical competition/team mappings and row-level canonical fixture bindings for every selected H2H row.
-6. If any required season/division artifact or identity mapping is unavailable, return insufficient evidence/no recommendation. Never silently narrow the 24-month window.
+2. From the signed source-identity registry, select only season/division pairs whose verified competition mapping binds the complete portion of that season intersecting the 24-month window to the target canonical competition. A global Inventory may contain other leagues; their artifacts must not be required for this fixture.
+3. Prove continuous target-competition date coverage across the entire 24-month window. A missing mapping, a mapping gap, or an inventory season with no division mapped to the target competition is a hard failure; never silently narrow the window.
+4. Verify each expected official CSV artifact independently; retain its exact bytes, SHA-256, URL, source version, archive reference, signer, and capture time.
+5. Reject missing, duplicate, unexpected, or out-of-scope artifacts and any uncovered date interval.
+6. Require verified canonical competition/team mappings for source rows and row-level canonical fixture bindings for every selected H2H row.
+7. If any required season/division artifact or identity mapping is unavailable, return insufficient evidence/no recommendation. Never silently narrow the 24-month window.
 
 A season archive is a complete season artifact, not a page. Do not represent an artifact count as a page count.
 
