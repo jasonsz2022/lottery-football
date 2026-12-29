@@ -117,6 +117,50 @@ public final class FootballDataUkH2HSourceIdentityRegistry {
         return matches.stream().findFirst();
     }
 
+    /**
+     * Returns true only when verified mappings for this exact season/division
+     * continuously bind the complete requested interval to the target canonical
+     * competition. A different competition or an uncovered interval is not
+     * silently treated as part of the target competition.
+     */
+    public boolean mapsCompetitionForWindow(
+            String seasonCode, String divisionCode, String canonicalCompetitionId,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive) {
+        requireLookup(seasonCode, divisionCode, windowStartInclusive);
+        if (windowEndExclusive == null || !windowStartInclusive.isBefore(windowEndExclusive)
+                || canonicalCompetitionId == null || canonicalCompetitionId.isBlank()) {
+            throw reject("SOURCE_IDENTITY_COMPETITION_WINDOW_INVALID");
+        }
+        List<CompetitionMapping> matches = competitionMappings.stream()
+                .filter(m -> m.seasonCode().equals(seasonCode)
+                        && m.divisionCode().equals(divisionCode))
+                .sorted(Comparator.comparing(CompetitionMapping::validFromInclusive))
+                .toList();
+        LocalDate coveredUntil = windowStartInclusive;
+        for (CompetitionMapping mapping : matches) {
+            if (mapping.status() != VerificationStatus.VERIFIED) {
+                if (mapping.canonicalCompetitionId().equals(canonicalCompetitionId)
+                        && (mapping.validToExclusive() == null
+                            || windowStartInclusive.isBefore(mapping.validToExclusive()))
+                        && mapping.validFromInclusive().isBefore(windowEndExclusive)) {
+                    throw reject("SOURCE_IDENTITY_COMPETITION_MAPPING_NOT_VERIFIED");
+                }
+                continue;
+            }
+            if (!mapping.canonicalCompetitionId().equals(canonicalCompetitionId)) continue;
+            LocalDate start = mapping.validFromInclusive().isAfter(windowStartInclusive)
+                    ? mapping.validFromInclusive() : windowStartInclusive;
+            LocalDate end = mapping.validToExclusive() == null
+                    || mapping.validToExclusive().isAfter(windowEndExclusive)
+                    ? windowEndExclusive : mapping.validToExclusive();
+            if (!start.isBefore(end)) continue;
+            if (start.isAfter(coveredUntil)) return false;
+            if (end.isAfter(coveredUntil)) coveredUntil = end;
+            if (!coveredUntil.isBefore(windowEndExclusive)) return true;
+        }
+        return !coveredUntil.isBefore(windowEndExclusive);
+    }
+
     static boolean hasEvidence(
             String reference, Instant capturedAt, Instant verifiedAt, String verifier) {
         return !blank(reference) && capturedAt != null && verifiedAt != null
