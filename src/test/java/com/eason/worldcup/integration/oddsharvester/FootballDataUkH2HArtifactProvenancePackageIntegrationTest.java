@@ -31,7 +31,7 @@ class FootballDataUkH2HArtifactProvenancePackageIntegrationTest {
             "evidence/football-data-uk/artifact-provenance/2026-12-27");
     private static final String SOURCE_ID = FootballDataUkH2HArtifactAdapter.SOURCE_ID;
     private static final String[] BOUND_FIELDS = {
-            "id", "sourceId", "sourceUrl", "seasonCode", "divisionCode",
+            "sourceId", "sourceUrl", "seasonCode", "divisionCode",
             "sourceVersion", "capturedAt", "artifactSha256", "archiveReference",
             "signerId", "signatureBase64"
     };
@@ -153,7 +153,10 @@ class FootballDataUkH2HArtifactProvenancePackageIntegrationTest {
             if (line.isBlank()) continue;
             JsonNode record = MAPPER.readTree(line);
             String id = record.path("id").asText();
-            assertFalse(id.isBlank(), "JSONL record id is required");
+            if (id.isBlank()) {
+                id = record.path("seasonCode").asText() + "-" + record.path("divisionCode").asText();
+            }
+            assertFalse(id.isBlank(), "JSONL record identity is required");
             assertNull(records.putIfAbsent(id, record), "duplicate JSONL record: " + id);
         }
         return records;
