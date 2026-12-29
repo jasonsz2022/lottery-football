@@ -158,6 +158,11 @@ public final class FootballDataUkH2HWindowCoordinator {
             int actualCount = bridge.countPlayedMatches(input.descriptor(), input.artifactBytes(),
                     seasonInventory.seasonStartInclusive(), seasonInventory.seasonEndExclusive());
             validateExpectedPlayedMatchCount(expectedCount, actualCount);
+            String expectedSetDigest = requiredExpectedPlayedMatchSetSha256(
+                    seasonInventory, input.descriptor().divisionCode());
+            String actualSetDigest = bridge.playedMatchSetSha256(input.descriptor(), input.artifactBytes(),
+                    seasonInventory.seasonStartInclusive(), seasonInventory.seasonEndExclusive());
+            validateExpectedPlayedMatchSetSha256(expectedSetDigest, actualSetDigest);
             for (var result : projection.results()) {
                 if (result == null || !sourceRecordIds.add(result.sourceRecordId())
                         || !fixtureIds.add(result.fixtureId())) {
@@ -239,6 +244,23 @@ public final class FootballDataUkH2HWindowCoordinator {
     static void validateExpectedPlayedMatchCount(int expected, int actual) {
         if (expected < 0 || actual < 0 || expected != actual) {
             throw reject("INVENTORY_PLAYED_MATCH_COUNT_MISMATCH");
+        }
+    }
+
+    static String requiredExpectedPlayedMatchSetSha256(
+            FootballDataUkH2HInventoryRegistry.SeasonInventory season, String division) {
+        String digest = season.expectedPlayedMatchSetSha256(division);
+        if (digest == null) throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_MISSING");
+        return digest;
+    }
+
+    static void validateExpectedPlayedMatchSetSha256(String expected, String actual) {
+        if (expected == null || !expected.matches("(?i)[0-9a-f]{64}")) {
+            throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_INVALID");
+        }
+        if (actual == null || !actual.matches("(?i)[0-9a-f]{64}")
+                || !expected.equalsIgnoreCase(actual)) {
+            throw reject("INVENTORY_PLAYED_MATCH_SET_DIGEST_MISMATCH");
         }
     }
 
