@@ -97,3 +97,26 @@ Additional official LFP evidence:
 - Final-round kick-off adjustment (17 April 2026): https://ligue1.com/fr/articles/l1_article_4891-le-multiplex-de-la-derniere-journee-decale
 
 This correction does not approve an exact half-open Inventory interval, the 305 completed-row count, or a played-match-set digest. No production Inventory, source identity mapping, signer purpose, import, or write path is changed.
+
+
+## 7. Resolution of the 2526-F2 306/305 row difference (2026-12-31)
+
+The diagnostic test added in commit `92dff43b0ed189ad9c09ca45e6d7c2c94334fee6` inspected the exact retained CSV bytes after verifying the manifest SHA-256. It established:
+
+- The file has 307 CSV records including the header, hence 306 data records and 306 manifest audit rows.
+- Exactly 305 data rows have both `FTHG` and `FTAG`; one row has both score fields blank.
+- The exceptional row is CSV record 137: `05/12/2025, Bastia, Red Star`; raw-record SHA-256 `e6668d4c22f8e00f30fa350cdecff078e9492c4cfd6a5592f06d95023c775ad8`.
+- The LFP's official disciplinary decision dated 22 December 2025 records that the SC Bastia–Red Star match of 5 December was definitively stopped and awards the match as lost by penalty to SC Bastia. The Red Star and SC Bastia club statements independently reproduce the decision.
+
+Official decision: https://www.lfp.fr/article/commission-de-discipline-les-decisions-du-22-decembre-2025  
+Red Star official statement: https://www.redstar.fr/2025-12-22/communique-officiel-2/communique-officiel-85/  
+SC Bastia official statement: https://sc-bastia.corsica/blogs/equipe-premiere/disciplina-2
+
+Interpretation for this evidence pipeline:
+
+- The 306 figure is the count of source data rows / manifest audit rows, not the count of completed-score played matches.
+- The 305 figure is the count of rows with both full-time score fields present in this exact artifact.
+- The exceptional fixture was abandoned before completion and subsequently decided administratively by forfeit; the Football-Data UK row retains blank full-time scores. It must not be fabricated into a played-match scoreline or included in a completed played-match-set digest.
+- The diagnostic supports explaining the count difference. It does **not** independently authorize the F2 season interval, expected count, digest, identity mapping, or production inventory. Those remain subject to the normal independent review and exact snapshot-signature gates.
+
+This closes the specific 306-versus-305 *explanation* only. It does not close the wider 2526-F2 calendar/row-scope review or any production approval gate.
