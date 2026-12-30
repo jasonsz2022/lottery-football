@@ -115,7 +115,6 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                 parsedArtifactCount++;
                 emitCandidateTeamRoster(descriptor, parsed);
                 rosterArtifacts.add(rosterArtifact(descriptor, parsed, id));
-                rosterArtifacts.add(rosterArtifact(descriptor, parsed, id));
                 System.out.printf("H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE)%n",
                         descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(), rowSetDigest, DIAGNOSTIC_START, DIAGNOSTIC_END);
             }
@@ -188,6 +187,7 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                 totalCompletedRows += parsed.size();
                 parsedArtifactCount++;
                 emitCandidateTeamRoster(descriptor, parsed);
+                rosterArtifacts.add(rosterArtifact(descriptor, parsed, id));
                 System.out.printf(
                         "H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE; prior signed snapshot)%n",
                         descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(),
