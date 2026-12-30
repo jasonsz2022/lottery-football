@@ -109,6 +109,7 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                 String rowSetDigest = adapter.playedMatchSetSha256(descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
                 totalCompletedRows += parsed.size();
                 parsedArtifactCount++;
+                emitCandidateTeamRoster(descriptor, parsed);
                 System.out.printf("H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE)%n",
                         descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(), rowSetDigest, DIAGNOSTIC_START, DIAGNOSTIC_END);
             }
@@ -175,6 +176,7 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                         descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
                 totalCompletedRows += parsed.size();
                 parsedArtifactCount++;
+                emitCandidateTeamRoster(descriptor, parsed);
                 System.out.printf(
                         "H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE; prior signed snapshot)%n",
                         descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(),
@@ -188,6 +190,19 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
         assertTrue(totalCompletedRows > 0);
         System.out.printf("H2H_EVIDENCE_DIAGNOSTIC_SUMMARY parsedArtifacts=%d quarantinedArtifacts=%d changedArtifacts=%d unchangedCrossArchiveArtifacts=%d totalCompletedRows=%d%n",
                 parsedArtifactCount, quarantinedPriorArtifactCount, seen.size(), UNCHANGED_2627_DIVISIONS.size(), totalCompletedRows);
+    }
+
+    private static void emitCandidateTeamRoster(
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            java.util.List<FootballDataUkH2HArtifactAdapter.SourceMatch> matches) throws Exception {
+        Set<String> names = new java.util.TreeSet<>();
+        for (var match : matches) {
+            names.add(match.homeTeamName());
+            names.add(match.awayTeamName());
+        }
+        System.out.printf("H2H_TEAM_ROSTER_CANDIDATE season=%s division=%s completedRows=%d uniqueSourceTeamNames=%d names=%s (NON_AUTHORITATIVE; source labels only)%n",
+                descriptor.seasonCode(), descriptor.divisionCode(), matches.size(),
+                names.size(), MAPPER.writeValueAsString(names));
     }
 
     private static String diagnoseUnnamedHeaderValues(byte[] rawCsv) {
