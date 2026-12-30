@@ -275,6 +275,9 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
 
             java.util.Map<String, Integer> expectedPlayedMatchCounts = new java.util.LinkedHashMap<>();
             JsonNode expectedCountsNode = seasonNode.get("expectedPlayedMatchCounts");
+            if (expectedCountsNode == null) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_REQUIRED");
+            }
             if (expectedCountsNode != null) {
                 if (!expectedCountsNode.isObject()) {
                     throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_OBJECT_REQUIRED");
@@ -292,6 +295,9 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
             }
             java.util.Map<String, String> expectedPlayedMatchSetSha256 = new java.util.LinkedHashMap<>();
             JsonNode expectedDigestsNode = seasonNode.get("expectedPlayedMatchSetSha256");
+            if (expectedDigestsNode == null) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_REQUIRED");
+            }
             if (expectedDigestsNode != null) {
                 if (!expectedDigestsNode.isObject()) {
                     throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_OBJECT_REQUIRED");
@@ -307,6 +313,14 @@ public final class FootballDataUkH2HInventoryRegistryLoader {
                     expectedPlayedMatchSetSha256.put(division, digestNode.textValue());
                 }
             }
+            Set<String> requiredDivisionKeys = new java.util.HashSet<>(divisions);
+            if (!expectedPlayedMatchCounts.keySet().equals(requiredDivisionKeys)) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_DIVISION_SET_MISMATCH");
+            }
+            if (!expectedPlayedMatchSetSha256.keySet().equals(requiredDivisionKeys)) {
+                throw reject("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_DIVISION_SET_MISMATCH");
+            }
+
             seasons.add(new FootballDataUkH2HInventoryRegistry.SeasonInventory(
                     seasonCode, seasonStartInclusive, seasonEndExclusive, divisions,
                     expectedPlayedMatchCounts, expectedPlayedMatchSetSha256));
