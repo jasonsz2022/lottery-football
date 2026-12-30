@@ -189,6 +189,53 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     }
 
     @Test
+    void rejectsMissingExpectedPlayedMatchCounts() {
+        String json = VALID_INVENTORY.replace(
+                "                  \"expectedPlayedMatchCounts\": {\"E0\": 380, \"E1\": 552},\\n",
+                "");
+
+        assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_REQUIRED", json);
+    }
+
+    @Test
+    void rejectsMissingExpectedPlayedMatchSetDigests() {
+        String json = VALID_INVENTORY.replace(
+                "                  \"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"E1\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\\n",
+                "");
+
+        assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_REQUIRED", json);
+    }
+
+    @Test
+    void rejectsPartialExpectedPlayedMatchCounts() {
+        String json = VALID_INVENTORY.replace(
+                "\"expectedPlayedMatchCounts\": {\"E0\": 380, \"E1\": 552}",
+                "\"expectedPlayedMatchCounts\": {\"E0\": 380}");
+
+        assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_DIVISION_SET_MISMATCH", json);
+    }
+
+    @Test
+    void rejectsPartialExpectedPlayedMatchSetDigests() {
+        String json = VALID_INVENTORY.replace(
+                "\"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"E1\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+                "\"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}");
+
+        assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_DIVISION_SET_MISMATCH", json);
+    }
+
+    @Test
+    void rejectsEmptyExpectedPlayedMatchMetadataMaps() {
+        String json = VALID_INVENTORY
+                .replace("\"expectedPlayedMatchCounts\": {\"E0\": 380, \"E1\": 552}",
+                        "\"expectedPlayedMatchCounts\": {}")
+                .replace("\"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"E1\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+                        "\"expectedPlayedMatchSetSha256\": {}");
+
+        assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_DIVISION_SET_MISMATCH", json);
+    }
+
+    @Test
     void rejectsMalformedPlayedMatchSetDigest() {
         String invalid = VALID_INVENTORY.replace("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "not-a-sha256");
         assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGEST_INVALID", invalid);
