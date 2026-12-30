@@ -191,7 +191,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     @Test
     void rejectsMissingExpectedPlayedMatchCounts() {
         String json = VALID_INVENTORY.replace(
-                "                  \"expectedPlayedMatchCounts\": {\"E0\": 380, \"E1\": 552},\\n",
+                "                  \"expectedPlayedMatchCounts\": {\"E0\": 380, \"E1\": 552},\n",
                 "");
 
         assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_REQUIRED", json);
