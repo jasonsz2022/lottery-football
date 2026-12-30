@@ -200,7 +200,7 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
     @Test
     void rejectsMissingExpectedPlayedMatchSetDigests() {
         String json = VALID_INVENTORY.replace(
-                "                  \"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"E1\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\\n",
+                "                  \"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"E1\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n",
                 "");
 
         assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_REQUIRED", json);
