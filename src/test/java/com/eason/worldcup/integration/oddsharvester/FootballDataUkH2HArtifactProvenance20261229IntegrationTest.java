@@ -12,8 +12,10 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipFile;
@@ -61,6 +63,8 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
         int parsedArtifactCount = 0;
         int quarantinedPriorArtifactCount = 0;
         Set<String> quarantinedPriorArtifacts = new HashSet<>();
+        List<Map<String, Object>> rosterArtifacts = new ArrayList<>();
+        List<Map<String, Object>> quarantinedDiagnostics = new ArrayList<>();
 
         try (ZipFile newArchive = new ZipFile(NEW_PACKAGE.resolve("source-archive/fduk-audit-20261229.zip").toFile());
              ZipFile priorArchive = new ZipFile(PRIOR_PACKAGE.resolve("source-archive/fduk-audit-20261227.zip").toFile())) {
@@ -110,6 +114,8 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                 totalCompletedRows += parsed.size();
                 parsedArtifactCount++;
                 emitCandidateTeamRoster(descriptor, parsed);
+                rosterArtifacts.add(rosterArtifact(descriptor, parsed, id));
+                rosterArtifacts.add(rosterArtifact(descriptor, parsed, id));
                 System.out.printf("H2H_EVIDENCE_DIAGNOSTIC season=%s division=%s completedRows=%d candidatePlayedMatchSetSha256=%s bounds=%s..%s (NON_AUTHORITATIVE)%n",
                         descriptor.seasonCode(), descriptor.divisionCode(), parsed.size(), rowSetDigest, DIAGNOSTIC_START, DIAGNOSTIC_END);
             }
@@ -168,6 +174,11 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                             "2526-E3 quarantine reason must remain byte-level reproducible: " + diagnostic);
                     assertTrue(quarantinedPriorArtifacts.add(id), "duplicate quarantined prior artifact: " + id);
                     quarantinedPriorArtifactCount++;
+                    quarantinedDiagnostics.add(Map.of("manifestRecordId", id,
+                            "seasonCode", descriptor.seasonCode(), "divisionCode", descriptor.divisionCode(),
+                            "artifactSha256", record.path("artifactSha256").asText(),
+                            "reason", "CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY",
+                            "reviewStatus", "QUARANTINED_REQUIRES_INDEPENDENT_REVIEW"));
                     System.err.printf("H2H_CSV_QUARANTINED artifact=%s reason=CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY details=%s%n",
                             id, diagnostic);
                     continue;
@@ -188,8 +199,67 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
         assertEquals(Set.of("2526-E3"), quarantinedPriorArtifacts,
                 "no other source artifact may be silently excluded from adapter parsing");
         assertTrue(totalCompletedRows > 0);
+        writeRosterDiagnostic(rosterArtifacts, quarantinedDiagnostics);
         System.out.printf("H2H_EVIDENCE_DIAGNOSTIC_SUMMARY parsedArtifacts=%d quarantinedArtifacts=%d changedArtifacts=%d unchangedCrossArchiveArtifacts=%d totalCompletedRows=%d%n",
                 parsedArtifactCount, quarantinedPriorArtifactCount, seen.size(), UNCHANGED_2627_DIVISIONS.size(), totalCompletedRows);
+    }
+
+    private static Map<String, Object> rosterArtifact(
+            FootballDataUkH2HArtifactAdapter.ArtifactDescriptor descriptor,
+            List<FootballDataUkH2HArtifactAdapter.SourceMatch> matches,
+            String manifestRecordId) {
+        Set<String> names = new java.util.TreeSet<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (var match : matches) {
+            names.add(match.homeTeamName());
+            names.add(match.awayTeamName());
+            rows.add(Map.of(
+                    "rowNumber", match.rowNumber(),
+                    "date", match.date().toString(),
+                    "homeTeamName", match.homeTeamName(),
+                    "awayTeamName", match.awayTeamName(),
+                    "homeScore", match.homeScore(),
+                    "awayScore", match.awayScore(),
+                    "sourceFixtureId", match.sourceFixtureId(),
+                    "rawRecordSha256", match.rawRecordSha256()));
+        }
+        Map<String, Object> artifact = new java.util.LinkedHashMap<>();
+        artifact.put("manifestRecordId", manifestRecordId);
+        artifact.put("sourceId", FootballDataUkH2HArtifactAdapter.SOURCE_ID);
+        artifact.put("seasonCode", descriptor.seasonCode());
+        artifact.put("divisionCode", descriptor.divisionCode());
+        artifact.put("sourceUrl", descriptor.sourceUrl());
+        artifact.put("sourceVersion", descriptor.sourceVersion());
+        artifact.put("archiveReference", descriptor.archiveReference());
+        artifact.put("artifactSha256", matches.isEmpty() ? descriptor.expectedSha256()
+                : matches.get(0).artifactSha256());
+        artifact.put("completedRows", matches.size());
+        artifact.put("uniqueSourceTeamNames", names.size());
+        artifact.put("sourceTeamNames", names);
+        artifact.put("playedRows", rows);
+        artifact.put("reviewStatus", "REQUIRES_INDEPENDENT_REVIEW");
+        artifact.put("authority", "NON_AUTHORITATIVE_DIAGNOSTIC_ONLY");
+        return artifact;
+    }
+
+    private static void writeRosterDiagnostic(
+            List<Map<String, Object>> artifacts,
+            List<Map<String, Object>> quarantined) throws Exception {
+        Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("schemaVersion", 1);
+        root.put("authority", "NON_AUTHORITATIVE_DIAGNOSTIC_ONLY");
+        root.put("reviewStatus", "REQUIRES_INDEPENDENT_REVIEW");
+        root.put("description", "Source-native labels and row digests only; no canonical identity assignments.");
+        root.put("parsedArtifacts", artifacts.size());
+        root.put("quarantinedArtifacts", quarantined.size());
+        root.put("artifacts", artifacts);
+        root.put("quarantinedArtifactsDetail", quarantined);
+        Path output = Path.of("target/football-data-uk-h2h-identity-review-candidates.json");
+        Files.createDirectories(output.getParent());
+        Files.writeString(output, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root),
+                StandardCharsets.UTF_8);
+        System.out.printf("H2H_IDENTITY_REVIEW_CANDIDATE_FILE path=%s parsedArtifacts=%d quarantinedArtifacts=%d (NON_AUTHORITATIVE)%n",
+                output, artifacts.size(), quarantined.size());
     }
 
     private static void emitCandidateTeamRoster(
