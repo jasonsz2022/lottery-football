@@ -150,8 +150,11 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                     parsed = adapter.parse(descriptor, rawCsv,
                             DIAGNOSTIC_START, DIAGNOSTIC_END, DIAGNOSTIC_START, DIAGNOSTIC_END);
                 } catch (RuntimeException ex) {
+                    String diagnostic = diagnoseUnnamedHeaderValues(rawCsv);
+                    System.err.printf("H2H_CSV_REJECTION_DIAGNOSTIC artifact=%s details=%s%n", id, diagnostic);
                     throw new IllegalStateException("Prior evidence adapter parse rejected artifact " + id
-                            + " (" + descriptor.seasonCode() + "/" + descriptor.divisionCode() + ")", ex);
+                            + " (" + descriptor.seasonCode() + "/" + descriptor.divisionCode()
+                            + "): " + diagnostic, ex);
                 }
                 String rowSetDigest = adapter.playedMatchSetSha256(
                         descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
@@ -167,6 +170,27 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
         assertTrue(totalCompletedRows > 0);
         System.out.printf("H2H_EVIDENCE_DIAGNOSTIC_SUMMARY parsedArtifacts=%d changedArtifacts=%d unchangedCrossArchiveArtifacts=%d totalCompletedRows=%d%n",
                 parsedArtifactCount, seen.size(), UNCHANGED_2627_DIVISIONS.size(), totalCompletedRows);
+    }
+
+    private static String diagnoseUnnamedHeaderValues(byte[] rawCsv) {
+        String csv = new String(rawCsv, StandardCharsets.UTF_8).replaceFirst("^\\uFEFF", "");
+        String[] lines = csv.split("\\r?\\n", -1);
+        if (lines.length == 0) return "empty CSV";
+        String[] header = lines[0].split(",", -1);
+        StringBuilder details = new StringBuilder("headerColumns=").append(java.util.Arrays.toString(header));
+        for (int row = 1; row < lines.length; row++) {
+            if (lines[row].isBlank()) continue;
+            String[] fields = lines[row].split(",", -1);
+            for (int column = 0; column < header.length; column++) {
+                if (header[column].isBlank() && column < fields.length && !fields[column].isBlank()) {
+                    return details.append("; firstPopulatedUnnamedColumn row=").append(row + 1)
+                            .append(" column=").append(column + 1)
+                            .append(" value=").append(fields[column])
+                            .append("; rawLine=").append(lines[row]).toString();
+                }
+            }
+        }
+        return details.append("; no simple-split offender found (quoted/multiline CSV may be involved)").toString();
     }
 
     private static void verifyPackageChecksums(Path root) throws Exception {
