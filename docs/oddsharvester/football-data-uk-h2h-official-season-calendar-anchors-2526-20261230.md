@@ -23,7 +23,7 @@ Before production use, an independent reviewer must:
 | E1 | England Championship | Opening weekend 8–10 Aug 2025; final regular-season day 2 May 2026 | EFL announcement. The final date refers to regular season; play-offs are separate. |
 | E2 | England League One | Opening weekend 1–3 Aug 2025; final regular-season day 2 May 2026 | EFL announcement. Play-offs are separate. |
 | E3 | England League Two | Opening weekend 1–3 Aug 2025; final regular-season day 2 May 2026 | EFL announcement. Play-offs are separate. |
-| EC | England National League / Conference source label | No authoritative National League calendar evidence captured in this review | **UNRESOLVED** |
+| EC | England National League / Conference source label | Opening day 9 Aug 2025; regular-season final day 25 Apr 2026 | National League final-day confirmation is official; opening date currently supported by a club reproducing the league announcement, so independently capture the league's original opening-day notice before sign-off. Play-offs are separate. |
 | SC0 | Scottish Premiership | Round 1 weekend 2–3 Aug 2025; round 38 weekend 16–17 May 2026 | SPFL official key dates. Post-split / play-off scope needs confirmation. |
 | SC1 | Scottish Championship | Round 1 weekend 1–2 Aug 2025; round 36 on 1 May 2026 | SPFL official key dates. Promotion/relegation play-off scope needs confirmation. |
 | SC2 | Scottish League One | Round 1 on 2 Aug 2025; round 36 on 2 May 2026 | SPFL official key dates. Play-off scope needs confirmation. |
@@ -31,12 +31,12 @@ Before production use, an independent reviewer must:
 | D1 | Germany Bundesliga | Opening match 22 Aug 2025; regular campaign concludes 16 May 2026 | Bundesliga/DFL announcement. Relegation play-offs are separate. |
 | D2 | Germany 2. Bundesliga | Opening match 1 Aug 2025; regular campaign concludes 17 May 2026 | Bundesliga/DFL announcement. Relegation play-offs are separate. |
 | I1 | Italy Serie A | League starts 23 Aug 2025 (advance fixtures) / 24 Aug 2025; concludes 24 May 2026 | Lega Serie A official communiqué. Calendar anchor only. |
-| I2 | Italy Serie B | No Serie B-specific official calendar evidence captured in this review | **UNRESOLVED** |
+| I2 | Italy Serie B | Opening round 23 Aug 2025 (possible advance fixtures 22 Aug); final round weekend 8–10 May 2026 | Lega B / FIGC official calendar evidence. Play-offs/play-outs are separately scheduled; reconcile actual CSV phase coverage. |
 | SP1 | Spain LALIGA EA SPORTS / Primera | Opening weekend 16–17 Aug 2025; final weekend 23–24 May 2026 | LALIGA official announcement. Calendar weekend, not a single-day boundary. |
 | SP2 | Spain LALIGA HYPERMOTION / Segunda | Opening weekend 16–17 Aug 2025; regular season concludes 31 May 2026 | LALIGA official announcement. Promotion play-offs run separately in June. |
 | F1 | France Ligue 1 | Opening weekend 15–17 Aug 2025; final matchday weekend 16–17 May 2026 | LFP/Ligue 1 official announcement. Matchday weekend, not a single-day boundary. |
-| F2 | France Ligue 2 | No Ligue 2-specific official calendar evidence captured in this review | **UNRESOLVED** |
-| N1 | Netherlands Eredivisie | No official Eredivisie calendar evidence captured in this review | **UNRESOLVED** |
+| F2 | France Ligue 2 | Opening day 8 Aug 2025; 34th/final regular-season round 8 May 2026 | FFF/LFP official calendar. Play-offs and promotion/relegation barrages are separate. |
+| N1 | Netherlands Eredivisie | Opening match 8 Aug 2025; final match scheduled 24 May 2026 | KNVB and Eredivisie official calendar announcements. Reconcile any fixture changes and exact source CSV coverage. |
 | B1 | Belgium Jupiler Pro League | Competition start announced 25/26 Jul 2025; regular competition ends 22 Mar 2026; play-offs follow, scheduled into late May | Pro League official announcement. **Do not use one boundary until CSV regular-season/play-off scope and calendar revisions are reconciled.** |
 | P1 | Portugal Liga Portugal / Primeira | No official Liga Portugal calendar evidence captured in this review | **UNRESOLVED** |
 | T1 | Türkiye Süper Lig / top flight | Opening fixtures 8–11 Aug 2025; season ends 17 May 2026 | Turkish Football Federation official season plan. Calendar anchor only. |
@@ -54,12 +54,18 @@ Before production use, an independent reviewer must:
 8. LFP / Ligue 1 — 2025/26 key dates: https://ligue1.com/en/articles/l1_article_2059-
 9. Belgian Pro League — 2025/26 competition calendar: https://www.proleague.be/nieuws/grote-lijnen-van-seizoen-2025-2026-ligt-vast
 10. Turkish Football Federation — 2025/26 professional league plans: https://www.tff.org/default.aspx?2707pg=31&ftxtID=47720&pageID=204
+11. Lega B / FIGC — Serie BKT 2025/26 calendar and official dates: https://www.legab.it/news/assemblea-lega-b-la-serie-bkt-25-26-al-via-il-22-agosto and https://www.figc.it/media/274511/327-date-attivit%C3%A0-agonistica-ufficiale-stagione-sportiva-2025-2026.pdf
+12. LFP / FFF — Ligue 2 BKT 2025/26 official dates: https://www.lfp.fr/article/ligue-2-bkt-le-calendrier-de-la-saison-2025-2026 and https://www.fff.fr/article/14311-le-calendrier-general-2025-2026-adopte.html
+13. KNVB — definitive 2025/26 Eredivisie schedule: https://www.knvb.nl/nieuws/betaald-voetbal/competitiezaken/70697/definitief-competitieprogramma-seizoen-2025%E2%80%9926-bekend
+14. Eredivisie — 2025/26 season schedule and final match date: https://eredivisie.com/news/the-match-schedule-for-the-2025-26-season-has-been-confirmed/
+15. The National League — 2025/26 regular-season final day and play-off schedule: https://www.thenationalleague.org.uk/news/2025/december/11/kick-off-times-set-for-the-enterprise-national-league-final-day/ (opening-day source still needs direct league-page capture).
 
 ## 4. What remains open
 
 - This is a partial official-calendar source collection for `2526`; it does not establish the exact official interval for all 22 divisions.
 - The 2024/25 (`2425`) and 2026/27 (`2627`) calendars require separate evidence packages. Do not roll dates forward/backward from 2526.
-- `EC`, `I2`, `F2`, `N1`, `P1`, and `G1` remain unresolved in this review.
+- `EC` opening-day evidence still needs direct capture from the National League's own original announcement; its regular-season final day is confirmed by the league itself.
+- `P1` and `G1` remain unresolved in this review.
 - `B1` requires explicit handling of the regular season and play-off phase.
 - All listed weekend ranges must be reconciled with exact fixture schedules and archived CSV rows before they can become approved half-open date intervals.
 - No canonical competition/team identity mappings are approved by this document.
