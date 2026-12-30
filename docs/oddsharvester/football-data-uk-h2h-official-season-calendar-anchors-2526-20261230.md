@@ -79,3 +79,21 @@ Before production use, an independent reviewer must:
 ## 5. Production safety statement
 
 This document is a research worksheet only. It does not modify the signed inventory, source identity registry, trusted signer scopes, import configuration, archive, live collection, or production data. Missing or ambiguous evidence remains fail-closed. The rolling H2H observation window remains 24 months.
+
+## 6. F2 schedule correction and artifact-count exception (2026-12-30 follow-up)
+
+The earlier F2 row above must be read with the later official schedule changes below:
+
+- LFP's 4 July 2025 notice moved the opening-day multiplex to Saturday 9 August; the first round was then spread across 9 and 11 August. The archived 2526-F2 CSV's first observed date is 9 August 2025.
+- LFP's 7 November 2025 notice scheduled rounds 33 and 34 for 2 May and 9 May 2026. Its 17 April 2026 notice subsequently confirmed the final-round multiplex on 9 May (with a changed kick-off time). Therefore the earlier table's "8 May 2026" final-round anchor is incorrect and is corrected to **9 May 2026**.
+- The 2026-12-30 broad-bound diagnostic matrix reports 306 manifest audit rows for 2526-F2, but the strict adapter reports only **305 completed rows**. The adapter still parses the artifact; this is not the same condition as quarantined 2526-E3. The 305 count and broad-bounds digest are diagnostic only. The single-row difference must be traced to its exact raw CSV row and score/status fields, and reconciled against the official fixture/result record before any expected count or digest is approved.
+- The official regular-season date anchors do not authorize including the separate May promotion play-offs or relegation barrages in the F2 regular-season artifact scope. The CSV must be checked row by row for any such phase rows and for postponed/replayed fixtures.
+
+Additional official LFP evidence:
+- 2025/26 Ligue 2 key dates and play-off dates (4 March 2025): https://ligue1.com/fr/articles/l1_article_2068-les-grandes-dates-de-la-saison-2025-26-l2
+- Detailed 34-round schedule (27 June 2025): https://ligue1.com/en/articles/l1_article_2813-
+- Opening-round broadcast schedule revision (4 July 2025): https://ligue1.com/fr/articles/l1_article_2844-ligue-2-bkt-plus-de-matchs-en-2025-2026
+- Rounds 33 and 34 scheduled for 2 and 9 May (7 November 2025): https://ligue1.com/fr/articles/l1_article_3614-les-33e-et-34e-journees-programmees-l2-2526
+- Final-round kick-off adjustment (17 April 2026): https://ligue1.com/fr/articles/l1_article_4891-le-multiplex-de-la-derniere-journee-decale
+
+This correction does not approve an exact half-open Inventory interval, the 305 completed-row count, or a played-match-set digest. No production Inventory, source identity mapping, signer purpose, import, or write path is changed.
