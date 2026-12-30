@@ -2,6 +2,8 @@
 package com.eason.worldcup.integration.oddsharvester;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -64,6 +66,18 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
                 () -> load(json));
 
         assertEquals(expectedCode, exception.getMessage());
+    }
+
+    private String withoutSeasonField(String field) {
+        try {
+            JsonNode root = mapper.readTree(VALID_INVENTORY);
+            for (JsonNode season : root.get("seasons")) {
+                ((ObjectNode) season).remove(field);
+            }
+            return mapper.writeValueAsString(root);
+        } catch (Exception exception) {
+            throw new AssertionError("Unable to construct inventory test fixture", exception);
+        }
     }
 
     @Test
@@ -190,18 +204,14 @@ class FootballDataUkH2HInventoryRegistryLoaderTest {
 
     @Test
     void rejectsMissingExpectedPlayedMatchCounts() {
-        String json = VALID_INVENTORY.replace(
-                "\"expectedPlayedMatchCounts\": {\"E0\": 380, \"E1\": 552},",
-                "");
+        String json = withoutSeasonField("expectedPlayedMatchCounts");
 
         assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_COUNTS_REQUIRED", json);
     }
 
     @Test
     void rejectsMissingExpectedPlayedMatchSetDigests() {
-        String json = VALID_INVENTORY.replace(
-                "\"expectedPlayedMatchSetSha256\": {\"E0\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"E1\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
-                "");
+        String json = withoutSeasonField("expectedPlayedMatchSetSha256");
 
         assertRejects("INVENTORY_EXPECTED_PLAYED_MATCH_SET_DIGESTS_REQUIRED", json);
     }
