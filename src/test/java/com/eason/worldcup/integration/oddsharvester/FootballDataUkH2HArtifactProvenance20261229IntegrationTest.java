@@ -145,8 +145,14 @@ class FootballDataUkH2HArtifactProvenance20261229IntegrationTest {
                         record.path("seasonCode").asText(), record.path("divisionCode").asText(),
                         record.path("sourceUrl").asText(), record.path("artifactSha256").asText(),
                         record.path("archiveReference").asText(), record.path("sourceVersion").asText());
-                var parsed = adapter.parse(descriptor, rawCsv,
-                        DIAGNOSTIC_START, DIAGNOSTIC_END, DIAGNOSTIC_START, DIAGNOSTIC_END);
+                final java.util.List<FootballDataUkH2HArtifactAdapter.SourceMatch> parsed;
+                try {
+                    parsed = adapter.parse(descriptor, rawCsv,
+                            DIAGNOSTIC_START, DIAGNOSTIC_END, DIAGNOSTIC_START, DIAGNOSTIC_END);
+                } catch (RuntimeException ex) {
+                    throw new IllegalStateException("Prior evidence adapter parse rejected artifact " + id
+                            + " (" + descriptor.seasonCode() + "/" + descriptor.divisionCode() + ")", ex);
+                }
                 String rowSetDigest = adapter.playedMatchSetSha256(
                         descriptor, rawCsv, DIAGNOSTIC_START, DIAGNOSTIC_END);
                 totalCompletedRows += parsed.size();
