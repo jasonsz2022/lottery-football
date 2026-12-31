@@ -158,6 +158,8 @@ jobs:
               pl_unmapped = []
               invalid_objects = []
               non_completed = []
+          outcome_mismatches = []
+          invalid_outcomes = []
               for obj in page_objects:
                   if not isinstance(obj, dict):
                       invalid_objects.append({"reason":"not_object"})
@@ -194,6 +196,13 @@ jobs:
                       scores = tuple(int(x) for x in scores)
                   except Exception:
                       scores = None
+                  outcome = obj.get("outcome")
+                  if outcome not in ("H", "D", "A"):
+                      invalid_outcomes.append({"fixtureId":fid,"outcome":outcome})
+                  elif scores is not None:
+                      expected_outcome = "H" if scores[0] > scores[1] else "A" if scores[0] < scores[1] else "D"
+                      if outcome != expected_outcome:
+                          outcome_mismatches.append({"fixtureId":fid,"outcome":outcome,"orderedScores":list(scores),"expectedOutcome":expected_outcome})
                   key = (local_date, home, away)
                   if key in pl_map:
                       duplicate_keys.append({"key":list(key),"fixtureIds":[pl_map[key]["id"],fid]})
@@ -216,7 +225,8 @@ jobs:
                   "scoreMismatches":score_mismatches, "duplicatePulseLiveFixtureIds":duplicate_ids,
                   "duplicatePulseLiveFixtureKeys":duplicate_keys, "duplicateFootballDataFixtureKeys":csv_dupes,
                   "unmappedPulseLiveTeams":pl_unmapped, "unmappedFootballDataTeams":csv_unmapped,
-                  "invalidPulseLiveObjects":invalid_objects, "nonCompletedPulseLiveFixtures":non_completed
+                  "invalidPulseLiveObjects":invalid_objects, "nonCompletedPulseLiveFixtures":non_completed,
+                  "pulseLiveOutcomeMismatches":outcome_mismatches, "invalidPulseLiveOutcomes":invalid_outcomes
               })
               report["checks"]["footballDataRowsExactly380"] = len(rows) == 380
               report["checks"]["pulseLiveObjectsExactly380"] = len(page_objects) == 380
@@ -225,6 +235,8 @@ jobs:
               report["checks"]["allTeamsMapped"] = not pl_unmapped and not csv_unmapped
               report["checks"]["allObjectsStructurallyValid"] = not invalid_objects
               report["checks"]["allPulseLiveFixturesCompleted"] = not non_completed and len(pl_map) == 380
+              report["checks"]["allPulseLiveOutcomesValid"] = not invalid_outcomes and len(pl_map) == 380
+              report["checks"]["pulseLiveOutcomeMatchesOrderedScores"] = not outcome_mismatches and len(pl_map) == 380
               report["checks"]["fixtureSetsExactlyMatch"] = not missing_in_pulse and not missing_in_csv and len(csv_map)==380 and len(pl_map)==380
               report["checks"]["allScoresExactlyMatch"] = not score_mismatches
               report["reconciliationPassed"] = all(report["checks"].values())
