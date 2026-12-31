@@ -1,0 +1,154 @@
+name: PulseLive 2425-E0 official fixture evidence acquisition (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulselive-2425-e0-evidence-acquisition
+  cancel-in-progress: false
+
+jobs:
+  acquire:
+    name: Acquire official fixture pages without production writes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Acquire and preserve paginated PulseLive responses
+        env:
+          PULSELIVE_ORIGIN: https://www.premierleague.com
+          PULSELIVE_ACCOUNT: premierleague
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/pulselive-2425-e0/raw
+          python - <<'PY'
+          import hashlib, json, os, pathlib, sys, time, urllib.error, urllib.parse, urllib.request
+
+          root = pathlib.Path("evidence/pulselive-2425-e0")
+          raw_dir = root / "raw"
+          base = "https://footballapi.pulselive.com/football/fixtures"
+          headers = {
+              "Origin": os.environ["PULSELIVE_ORIGIN"],
+              "account": os.environ["PULSELIVE_ACCOUNT"],
+              "User-Agent": "Mozilla/5.0 (compatible; read-only-evidence-audit/1.0)",
+              "Accept": "application/json",
+          }
+          page_size = 40
+          page = 0
+          page_meta = []
+          observed_total = None
+          observed_pages = None
+          all_items = []
+          failures = []
+
+          while True:
+              params = urllib.parse.urlencode({
+                  "comps": "1",
+                  "compSeasons": "719",
+                  "page": str(page),
+                  "pageSize": str(page_size),
+                  "sort": "asc",
+              })
+              request = urllib.request.Request(base + "?" + params, headers=headers)
+              try:
+                  with urllib.request.urlopen(request, timeout=45) as response:
+                      body = response.read()
+                      status = response.status
+                      content_type = response.headers.get("Content-Type", "")
+              except Exception as exc:
+                  failures.append({"page": page, "error": type(exc).__name__, "message": str(exc)})
+                  break
+
+              filename = raw_dir / f"page-{page:03d}.json"
+              filename.write_bytes(body)
+              digest = hashlib.sha256(body).hexdigest()
+              try:
+                  payload = json.loads(body)
+              except Exception as exc:
+                  failures.append({"page": page, "error": "JSON_PARSE_ERROR", "message": str(exc)})
+                  page_meta.append({"page": page, "httpStatus": status, "contentType": content_type,
+                                    "bytes": len(body), "sha256": digest, "json": False})
+                  break
+
+              info = payload.get("pageInfo") or {}
+              items = payload.get("content")
+              if not isinstance(items, list):
+                  failures.append({"page": page, "error": "CONTENT_NOT_ARRAY"})
+                  break
+              total_pages = info.get("numPages")
+              total_entries = info.get("numEntries")
+              page_meta.append({
+                  "page": page, "httpStatus": status, "contentType": content_type,
+                  "bytes": len(body), "sha256": digest, "itemCount": len(items),
+                  "numPages": total_pages, "numEntries": total_entries,
+              })
+              if observed_pages is None:
+                  observed_pages, observed_total = total_pages, total_entries
+              elif observed_pages != total_pages or observed_total != total_entries:
+                  failures.append({"page": page, "error": "PAGINATION_METADATA_CHANGED"})
+              all_items.extend(items)
+
+              if not isinstance(total_pages, int) or total_pages < 1:
+                  failures.append({"page": page, "error": "INVALID_NUM_PAGES", "value": total_pages})
+                  break
+              if page + 1 >= total_pages:
+                  break
+              page += 1
+              time.sleep(0.5)
+
+          def pick(obj, keys):
+              return {k: obj.get(k) for k in keys if isinstance(obj, dict) and k in obj}
+
+          statuses = {}
+          for item in all_items:
+              status = item.get("status") if isinstance(item, dict) else None
+              label = status.get("code") if isinstance(status, dict) else status
+              key = str(label)
+              statuses[key] = statuses.get(key, 0) + 1
+
+          summary = {
+              "source": "Premier League PulseLive API",
+              "competitionId": 1,
+              "seasonId": 719,
+              "seasonLabel": "2024/25",
+              "endpoint": base,
+              "pageSizeRequested": page_size,
+              "pageMetadata": page_meta,
+              "observedNumPages": observed_pages,
+              "observedNumEntries": observed_total,
+              "pagesAcquired": len(page_meta),
+              "fixtureObjectsAcquired": len(all_items),
+              "statusValueCounts": statuses,
+              "sampleFixtureFields": pick(all_items[0], ["id", "kickoff", "status", "ground", "teams", "comp", "compSeason"]) if all_items else {},
+              "failures": failures,
+              "completePaginationAcquired": (
+                  not failures and isinstance(observed_pages, int)
+                  and len(page_meta) == observed_pages
+                  and len(all_items) == observed_total
+              ),
+              "completed380Verified": False,
+              "note": "Raw acquisition only. No fixture identity matching or 380 completed-match claim is made by this workflow.",
+          }
+          (root / "acquisition-summary.json").write_text(
+              json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, indent=2, ensure_ascii=False))
+          if failures or not summary["completePaginationAcquired"]:
+              sys.exit(1)
+          PY
+      - name: Generate SHA-256 manifest
+        if: always()
+        run: |
+          cd evidence/pulselive-2425-e0
+          find raw -type f -name '*.json' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - name: Upload immutable acquisition evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulselive-2425-e0-raw-evidence
+          path: evidence/pulselive-2425-e0/
+          if-no-files-found: warn
+          retention-days: 30
