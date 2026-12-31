@@ -1,0 +1,249 @@
+name: PulseLive 2425-E0 vs football-data.co.uk fixture reconciliation (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "PulseLive acquisition workflow run ID"
+        required: true
+        default: "52958372618"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: pulselive-2425-e0-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: Reconcile 380 official fixtures without production writes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download preserved PulseLive raw evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: pulselive-2425-e0-raw-evidence
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/pulselive-2425-e0
+
+      - name: Reconcile PulseLive fixtures against pinned E0 CSV
+        id: reconcile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv, datetime, hashlib, json, pathlib, sys, urllib.request
+          from collections import Counter
+          from zoneinfo import ZoneInfo
+
+          root = pathlib.Path("evidence/pulselive-2425-e0")
+          report_path = root / "reconciliation-report.json"
+          csv_path = root / "football-data-uk-2425-E0.csv"
+          expected_csv_sha256 = "d0c8ce4a96d886cf60cf101f570f4a3893844226f91c7bd769eb568c49edbfa4"
+          csv_url = "https://www.football-data.co.uk/mmz4281/2425/E0.csv"
+
+          report = {
+              "source": "Premier League PulseLive API vs football-data.co.uk",
+              "competition": "Premier League",
+              "season": "2024/25",
+              "pulseLiveSeasonId": 719,
+              "sourceCsvUrl": csv_url,
+              "expectedCsvSha256": expected_csv_sha256,
+              "checks": {},
+              "counts": {},
+              "differences": {},
+              "limitations": [
+                  "PulseLive fixture teams are interpreted in API array order: first team=home, second team=away; this assumption is recorded and must be independently reviewed.",
+                  "Team-name aliases are explicit in this workflow; unresolved names fail reconciliation.",
+                  "Date comparison uses Europe/London local calendar date derived from PulseLive kickoff milliseconds.",
+                  "A successful reconciliation is source-to-source consistency evidence, not a production authorization or cryptographic signer attestation."
+              ],
+              "reconciliationPassed": False
+          }
+
+          try:
+              summary = json.loads((root / "acquisition-summary.json").read_text(encoding="utf-8"))
+              pages = sorted((root / "raw").glob("page-*.json"))
+              page_objects = []
+              page_hashes_ok = True
+              sums = {}
+              for line in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+                  digest, filename = line.split(None, 1)
+                  sums[filename.strip().lstrip("*")] = digest
+              for path in pages:
+                  rel = path.relative_to(root).as_posix()
+                  actual = hashlib.sha256(path.read_bytes()).hexdigest()
+                  if sums.get(rel) != actual:
+                      page_hashes_ok = False
+                  payload = json.loads(path.read_text(encoding="utf-8"))
+                  page_objects.extend(payload["content"])
+              report["checks"]["acquisitionPaginationComplete"] = bool(summary.get("completePaginationAcquired"))
+              report["checks"]["rawPageSha256ManifestValid"] = page_hashes_ok and len(pages) == summary.get("observedNumPages")
+              report["checks"]["allRawPagesJsonParsed"] = True
+              report["counts"]["rawPages"] = len(pages)
+              report["counts"]["pulseLiveObjects"] = len(page_objects)
+              if not report["checks"]["acquisitionPaginationComplete"] or not report["checks"]["rawPageSha256ManifestValid"]:
+                  raise ValueError("PulseLive acquisition summary or raw-page SHA256 manifest is incomplete/invalid")
+
+              request = urllib.request.Request(csv_url, headers={"User-Agent": "read-only-fixture-reconciliation/1.0"})
+              with urllib.request.urlopen(request, timeout=45) as response:
+                  csv_bytes = response.read()
+                  report["sourceCsvHttpStatus"] = response.status
+              csv_sha = hashlib.sha256(csv_bytes).hexdigest()
+              report["sourceCsvSha256"] = csv_sha
+              csv_path.write_bytes(csv_bytes)
+              report["checks"]["pinnedFootballDataCsvSha256"] = csv_sha == expected_csv_sha256
+              if csv_sha != expected_csv_sha256:
+                  raise ValueError("football-data.co.uk E0 bytes do not match the previously reviewed SHA-256 pin")
+
+              text = csv_bytes.decode("utf-8-sig", errors="strict")
+              rows = list(csv.DictReader(text.splitlines()))
+              required = {"Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"}
+              if not rows or not required.issubset(rows[0].keys()):
+                  raise ValueError("E0 CSV missing required columns or contains no records")
+
+              aliases = {
+                  "arsenal":"Arsenal", "aston villa":"Aston Villa", "bournemouth":"Bournemouth",
+                  "brentford":"Brentford", "brighton":"Brighton", "brighton and hove albion":"Brighton",
+                  "chelsea":"Chelsea", "crystal palace":"Crystal Palace", "everton":"Everton",
+                  "fulham":"Fulham", "ipswich":"Ipswich", "ipswich town":"Ipswich",
+                  "leicester":"Leicester", "leicester city":"Leicester", "liverpool":"Liverpool",
+                  "man city":"Man City", "manchester city":"Man City",
+                  "man utd":"Man United", "manchester united":"Man United",
+                  "newcastle":"Newcastle", "newcastle united":"Newcastle",
+                  "nott'm forest":"Nott'm Forest", "nottingham forest":"Nott'm Forest",
+                  "southampton":"Southampton", "tottenham":"Tottenham", "tottenham hotspur":"Tottenham",
+                  "west ham":"West Ham", "west ham united":"West Ham",
+                  "wolves":"Wolves", "wolverhampton wanderers":"Wolves"
+              }
+              def canonical(name):
+                  if not isinstance(name, str) or not name.strip():
+                      return None
+                  return aliases.get(" ".join(name.lower().split()))
+
+              def date_key(value):
+                  return datetime.datetime.strptime(value.strip(), "%d/%m/%y").date().isoformat()
+
+              csv_map = {}
+              csv_dupes = []
+              csv_unmapped = []
+              for index, row in enumerate(rows, start=2):
+                  home, away = canonical(row.get("HomeTeam")), canonical(row.get("AwayTeam"))
+                  if not home or not away:
+                      csv_unmapped.append({"line": index, "home": row.get("HomeTeam"), "away": row.get("AwayTeam")})
+                      continue
+                  key = (date_key(row["Date"]), home, away)
+                  if key in csv_map:
+                      csv_dupes.append({"key": list(key), "lines": [csv_map[key]["line"], index]})
+                  try:
+                      score = (int(row["FTHG"]), int(row["FTAG"]))
+                  except Exception:
+                      score = None
+                  csv_map[key] = {"score": score, "line": index, "rawHome": row["HomeTeam"], "rawAway": row["AwayTeam"]}
+
+              pl_map = {}
+              duplicate_ids = []
+              duplicate_keys = []
+              pl_unmapped = []
+              invalid_objects = []
+              non_completed = []
+              for obj in page_objects:
+                  if not isinstance(obj, dict):
+                      invalid_objects.append({"reason":"not_object"})
+                      continue
+                  fid = obj.get("id")
+                  if fid is None:
+                      invalid_objects.append({"reason":"missing_fixture_id"})
+                  if fid in [v.get("id") for v in pl_map.values()]:
+                      duplicate_ids.append(fid)
+                  teams = obj.get("teams")
+                  if not isinstance(teams, list) or len(teams) != 2:
+                      invalid_objects.append({"fixtureId":fid,"reason":"teams_not_exactly_two"})
+                      continue
+                  first, second = teams
+                  first_team = first.get("team") if isinstance(first, dict) else None
+                  second_team = second.get("team") if isinstance(second, dict) else None
+                  home_raw = (first_team or {}).get("name") or ((first_team or {}).get("club") or {}).get("name")
+                  away_raw = (second_team or {}).get("name") or ((second_team or {}).get("club") or {}).get("name")
+                  home, away = canonical(home_raw), canonical(away_raw)
+                  if not home or not away:
+                      pl_unmapped.append({"fixtureId":fid,"home":home_raw,"away":away_raw})
+                      continue
+                  kickoff = (obj.get("kickoff") or {}).get("millis")
+                  if not isinstance(kickoff, (int, float)):
+                      invalid_objects.append({"fixtureId":fid,"reason":"missing_kickoff_millis"})
+                      continue
+                  local_date = datetime.datetime.fromtimestamp(kickoff / 1000, tz=datetime.timezone.utc).astimezone(ZoneInfo("Europe/London")).date().isoformat()
+                  status = obj.get("status")
+                  status_code = status.get("code") if isinstance(status, dict) else status
+                  if status_code != "C":
+                      non_completed.append({"fixtureId":fid,"status":status_code})
+                  scores = (first.get("score"), second.get("score"))
+                  try:
+                      scores = tuple(int(x) for x in scores)
+                  except Exception:
+                      scores = None
+                  key = (local_date, home, away)
+                  if key in pl_map:
+                      duplicate_keys.append({"key":list(key),"fixtureIds":[pl_map[key]["id"],fid]})
+                  pl_map[key] = {"id":fid,"score":scores,"status":status_code,"rawHome":home_raw,"rawAway":away_raw}
+
+              missing_in_pulse = sorted([list(k) for k in csv_map.keys() - pl_map.keys()])
+              missing_in_csv = sorted([list(k) for k in pl_map.keys() - csv_map.keys()])
+              score_mismatches = []
+              for key in csv_map.keys() & pl_map.keys():
+                  if csv_map[key]["score"] is None or pl_map[key]["score"] is None or csv_map[key]["score"] != pl_map[key]["score"]:
+                      score_mismatches.append({"key":list(key),"footballDataScore":csv_map[key]["score"],"pulseLiveScore":pl_map[key]["score"],"fixtureId":pl_map[key]["id"]})
+
+              report["counts"].update({
+                  "footballDataRows":len(rows), "pulseLiveFixturesParsed":len(pl_map),
+                  "footballDataUniqueFixtureKeys":len(csv_map), "pulseLiveUniqueFixtureKeys":len(pl_map),
+                  "pulseLiveCompletedStatusC":sum(1 for x in pl_map.values() if x["status"]=="C")
+              })
+              report["differences"].update({
+                  "missingFromPulseLive":missing_in_pulse, "missingFromFootballData":missing_in_csv,
+                  "scoreMismatches":score_mismatches, "duplicatePulseLiveFixtureIds":duplicate_ids,
+                  "duplicatePulseLiveFixtureKeys":duplicate_keys, "duplicateFootballDataFixtureKeys":csv_dupes,
+                  "unmappedPulseLiveTeams":pl_unmapped, "unmappedFootballDataTeams":csv_unmapped,
+                  "invalidPulseLiveObjects":invalid_objects, "nonCompletedPulseLiveFixtures":non_completed
+              })
+              report["checks"]["footballDataRowsExactly380"] = len(rows) == 380
+              report["checks"]["pulseLiveObjectsExactly380"] = len(page_objects) == 380
+              report["checks"]["pulseLiveUniqueFixtureIdsExactly380"] = len(duplicate_ids) == 0 and len({o.get("id") for o in page_objects if isinstance(o,dict)}) == 380
+              report["checks"]["noDuplicateFixtureKeys"] = not duplicate_keys and not csv_dupes
+              report["checks"]["allTeamsMapped"] = not pl_unmapped and not csv_unmapped
+              report["checks"]["allObjectsStructurallyValid"] = not invalid_objects
+              report["checks"]["allPulseLiveFixturesCompleted"] = not non_completed and len(pl_map) == 380
+              report["checks"]["fixtureSetsExactlyMatch"] = not missing_in_pulse and not missing_in_csv and len(csv_map)==380 and len(pl_map)==380
+              report["checks"]["allScoresExactlyMatch"] = not score_mismatches
+              report["reconciliationPassed"] = all(report["checks"].values())
+          except Exception as exc:
+              report["error"] = f"{type(exc).__name__}: {exc}"
+              report["reconciliationPassed"] = False
+
+          report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          if not report["reconciliationPassed"]:
+              sys.exit(1)
+          PY
+
+      - name: Generate evidence SHA-256 manifest
+        if: always()
+        run: |
+          cd evidence/pulselive-2425-e0
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+
+      - name: Upload reconciliation report and source evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulselive-2425-e0-reconciliation-report
+          path: evidence/pulselive-2425-e0/
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 6
