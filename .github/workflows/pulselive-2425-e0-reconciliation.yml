@@ -109,12 +109,12 @@ jobs:
 
               aliases = {
                   "arsenal":"Arsenal", "aston villa":"Aston Villa", "bournemouth":"Bournemouth",
-                  "brentford":"Brentford", "brighton":"Brighton", "brighton and hove albion":"Brighton",
+                  "brentford":"Brentford", "brighton":"Brighton", "brighton and hove albion":"Brighton", "brighton & hove albion":"Brighton",
                   "chelsea":"Chelsea", "crystal palace":"Crystal Palace", "everton":"Everton",
                   "fulham":"Fulham", "ipswich":"Ipswich", "ipswich town":"Ipswich",
                   "leicester":"Leicester", "leicester city":"Leicester", "liverpool":"Liverpool",
                   "man city":"Man City", "manchester city":"Man City",
-                  "man utd":"Man United", "manchester united":"Man United",
+                  "man utd":"Man United", "man united":"Man United", "manchester united":"Man United",
                   "newcastle":"Newcastle", "newcastle united":"Newcastle",
                   "nott'm forest":"Nott'm Forest", "nottingham forest":"Nott'm Forest",
                   "southampton":"Southampton", "tottenham":"Tottenham", "tottenham hotspur":"Tottenham",
