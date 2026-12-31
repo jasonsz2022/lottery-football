@@ -74,8 +74,8 @@ class FootballDataUk2425E1RowScopeDiagnosticTest {
         int complete = 0, bothBlank = 0, oneBlank = 0;
         int duplicateKeys = 0;
         Set<String> fixtureKeys = new HashSet<>();
+        Map<String, int[]> teamHomeAwayCounts = new HashMap<>();
         LocalDate min = null, max = null;
-        List<String> rowHashes = new ArrayList<>();
 
         for (int i = 1; i < rows.size(); i++) {
             CsvRecord row = rows.get(i);
@@ -85,14 +85,17 @@ class FootballDataUk2425E1RowScopeDiagnosticTest {
             LocalDate date = parseDate(field(row, dateCol));
             min = min == null || date.isBefore(min) ? date : min;
             max = max == null || date.isAfter(max) ? date : max;
-            String home = field(row, homeCol);
-            String away = field(row, awayCol);
-            String hg = field(row, homeGoalsCol);
-            String ag = field(row, awayGoalsCol);
+            String home = field(row, homeCol).trim();
+            String away = field(row, awayCol).trim();
+            String hg = field(row, homeGoalsCol).trim();
+            String ag = field(row, awayGoalsCol).trim();
+            assertFalse(home.isBlank() || away.isBlank(),
+                    "2425-E1 fixture has a blank team label at CSV record " + (i + 1));
+            assertNotEquals(home, away, "2425-E1 fixture has identical home/away labels at CSV record " + (i + 1));
             String key = date + "|" + home + "|" + away;
             if (!fixtureKeys.add(key)) duplicateKeys++;
-            String rowHash = sha256(row.raw().getBytes(StandardCharsets.UTF_8));
-            rowHashes.add(rowHash);
+            teamHomeAwayCounts.computeIfAbsent(home, ignored -> new int[2])[0]++;
+            teamHomeAwayCounts.computeIfAbsent(away, ignored -> new int[2])[1]++;
 
             String bucket;
             if (!date.isAfter(REGULAR_END)) {
@@ -120,12 +123,20 @@ class FootballDataUk2425E1RowScopeDiagnosticTest {
 
         assertEquals(record.path("auditRows").asInt(), rows.size() - 1,
                 "2425-E1 manifest audit row count must match the retained CSV");
-        assertEquals(552, complete + bothBlank + oneBlank,
-                "2425-E1 row count changed; refresh evidence before interpreting this diagnostic");
+        assertEquals(552, complete,
+                "all 552 retained 2425-E1 rows must have both full-time scores");
+        assertEquals(0, bothBlank,
+                "2425-E1 rows with both scores blank require explicit investigation");
+        assertEquals(0, oneBlank,
+                "2425-E1 rows with exactly one score blank require explicit investigation");
+        assertEquals(24, teamHomeAwayCounts.size(),
+                "2425-E1 should contain 24 distinct source team labels");
+        teamHomeAwayCounts.forEach((team, counts) -> {
+            assertEquals(23, counts[0], "2425-E1 home appearance count for " + team);
+            assertEquals(23, counts[1], "2425-E1 away appearance count for " + team);
+        });
         assertEquals(0, duplicateKeys,
                 "2425-E1 duplicate date/home/away fixture keys require explicit investigation");
-        assertEquals(0, oneBlank,
-                "partial score rows require explicit investigation");
     }
 
     private static LocalDate parseDate(String value) {
