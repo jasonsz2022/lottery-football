@@ -89,6 +89,7 @@ class FootballDataUk2425E1RowScopeDiagnosticTest {
             String away = field(row, awayCol).trim();
             String hg = field(row, homeGoalsCol).trim();
             String ag = field(row, awayGoalsCol).trim();
+            String rowHash = sha256(row.raw().getBytes(StandardCharsets.UTF_8));
             assertFalse(home.isBlank() || away.isBlank(),
                     "2425-E1 fixture has a blank team label at CSV record " + (i + 1));
             assertNotEquals(home, away, "2425-E1 fixture has identical home/away labels at CSV record " + (i + 1));
