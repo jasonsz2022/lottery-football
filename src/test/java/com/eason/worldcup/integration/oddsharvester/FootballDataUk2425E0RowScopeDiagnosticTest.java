@@ -33,7 +33,7 @@ class FootballDataUk2425E0RowScopeDiagnosticTest {
     private static final LocalDate PLAYOFF_START = LocalDate.of(2025, 5, 26);
 
     @Test
-    void reportsEveryD2RowAndProvisionalCalendarBucket() throws Exception {
+    void reportsEveryE0RowAndProvisionalCalendarBucket() throws Exception {
         JsonNode manifest = new ObjectMapper().readTree(Files.readAllBytes(
                 PACKAGE.resolve("registration/manifest.registration.json")));
         JsonNode record = null;
@@ -120,7 +120,7 @@ class FootballDataUk2425E0RowScopeDiagnosticTest {
 
         assertEquals(record.path("auditRows").asInt(), rows.size() - 1,
                 "2425-E0 manifest audit row count must match the retained CSV");
-        assertEquals(306, complete + bothBlank + oneBlank,
+        assertEquals(380, complete + bothBlank + oneBlank,
                 "2425-E0 row count changed; refresh evidence before interpreting this diagnostic");
         assertEquals(0, duplicateKeys,
                 "2425-E0 duplicate date/home/away fixture keys require explicit investigation");
