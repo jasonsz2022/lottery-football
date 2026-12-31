@@ -127,7 +127,13 @@ jobs:
                   return aliases.get(" ".join(name.lower().split()))
 
               def date_key(value):
-                  return datetime.datetime.strptime(value.strip(), "%d/%m/%y").date().isoformat()
+                  value = value.strip()
+                  for fmt in ("%d/%m/%Y", "%d/%m/%y"):
+                      try:
+                          return datetime.datetime.strptime(value, fmt).date().isoformat()
+                      except ValueError:
+                          pass
+                  raise ValueError(f"unsupported football-data date format: {value!r}")
 
               csv_map = {}
               csv_dupes = []
