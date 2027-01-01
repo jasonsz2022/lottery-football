@@ -34,6 +34,18 @@ class VerifiedH2HIdentityRegistryTest {
     }
 
     @Test
+    void allowsSameProviderFixtureIdInDifferentProviderNamespaces() {
+        var result = registry(validTeams(), validCompetitions(),
+                List.of(
+                        binding("source-1", "source-1", "event-1"),
+                        binding("source-2", "source-2", "OTHER_PROVIDER", "event-1")))
+                .validate(fixture("source-1", "team:home", "team:away"), List.of());
+
+        assertTrue(result.verified());
+        assertEquals("H2H_IDENTITY_VERIFIED", result.reason());
+    }
+
+    @Test
     void providerNamespacesArePartOfTeamIdentityLookup() {
         var teams = List.of(
                 team("OTHER", "provider-home", "team:home", VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
@@ -139,7 +151,15 @@ class VerifiedH2HIdentityRegistryTest {
                 VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
                 "evidence:" + providerFixtureId, CAPTURED_AT, VERIFIED_AT, "offline-review");
     }
-
+    private static VerifiedH2HIdentityRegistry.FixtureBinding binding(
+            String sourceFixtureId, String canonicalFixtureId,
+            String provider, String providerFixtureId) {
+        return new VerifiedH2HIdentityRegistry.FixtureBinding(
+                sourceFixtureId, canonicalFixtureId, provider, providerFixtureId,
+                "provider-competition", "provider-home", "provider-away", FIXTURE_DATE,
+                VerifiedH2HIdentityRegistry.VerificationStatus.VERIFIED,
+                "evidence:" + providerFixtureId, CAPTURED_AT, VERIFIED_AT, "offline-review");
+    }
     private static HeadToHeadOpeningOddsAnalyzer.Fixture fixture(
             String fixtureId, String homeTeamId, String awayTeamId) {
         return new HeadToHeadOpeningOddsAnalyzer.Fixture(

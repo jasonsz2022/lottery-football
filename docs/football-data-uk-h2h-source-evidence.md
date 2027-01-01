@@ -51,11 +51,7 @@ approved the stated metadata and artifact digest; it does not prove that the
 publisher created the bytes, that the publisher's archive is exhaustive, or
 that the declared source version is an official publisher release.
 
-The signer registry is deliberately not populated by this PR. Its public keys,
-authorization, validity, rotation and revocation process must be provisioned
-through a separately reviewed trust-root change. Normal retirement preserves
-verification of already-captured evidence only until the retired key's
-exclusive validity end; revocation invalidates the key for all evidence.
+The application-pinned signer registry contains one ACTIVE Ed25519 public key for `football-data.co.uk`, authorized for `ARTIFACT_PROVENANCE` only. `INVENTORY_COVERAGE` and `IDENTITY_MAPPING` are not authorized by this key and require separate explicit approval and a separately reviewed registry change. The configured key fingerprint is `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54`, with validity interval [2026-12-26T23:00:00Z, 2030-01-01T00:00:00Z). This repository entry records the configured trust root; it does not by itself prove out-of-band reviewer identity approval, custody verification, or approval of any Inventory or identity mapping. Those governance checks and signed evidence remain outstanding. Normal retirement preserves verification of already-captured evidence only until the retired key's exclusive validity end; revocation invalidates the key for all evidence.
 Rotation lineage is checked against the predecessor's validity end for normal
 retirement and against its explicit revocation timestamp for emergency
 revocation. A caller must not be allowed to nominate its own signer key as
@@ -97,7 +93,7 @@ retrieval, signer enrollment, signing, or archive persistence.
 ## Explicit exclusions
 
 - No HTTP client, publisher login, scraping, download or live collection.
-- No trusted signer/public-key entries or private keys committed.
+- No private keys committed. The repository contains one configured public-key trust-root entry; its out-of-band identity/authority approval and custody review remain outstanding.
 - No filesystem/object-store archive writer or retention scheduler.
 - No production EvidenceStore bean, identity-registry population, historical
   backfill, recommendation enablement or deployment.
@@ -117,8 +113,7 @@ The application now loads a versioned JSON trust-root document through
 `classpath:oddsharvester/football-data-uk-h2h-trusted-signers.json`, and may
 be overridden with
 `football-data.h2h-trusted-signer-registry.location` to point at another
-locally provisioned Spring resource. The committed default document contains
-schema version 1 and an empty `keys` array: it trusts nobody.
+locally provisioned Spring resource. The committed default document contains schema version 2 and one ACTIVE Ed25519 public key for `football-data.co.uk`, authorized for `ARTIFACT_PROVENANCE` only. The configured fingerprint is `773945508DB768674E82F89C047634268B79FE737238C427EC8CE6948BCC3B54`; its only authorized purpose is `ARTIFACT_PROVENANCE`; `INVENTORY_COVERAGE` and `IDENTITY_MAPPING` remain unauthorized, with validity [2026-12-26T23:00:00Z, 2030-01-01T00:00:00Z). This configuration does not itself establish out-of-band reviewer identity approval or approve any evidence.
 
 The loader accepts only the exact schema fields, parses timestamps as ISO-8601
 instants, and delegates fingerprint, source authorization, key lifecycle and
@@ -132,6 +127,4 @@ Callers may resolve eligible signers using the attestation capture timestamp.
 The loader returns no verifier when the registry is empty or no key is eligible.
 This loader is not wired to the production H2H EvidenceStore and does not
 trigger downloads, archive writes, identity mapping, historical imports,
-recommendations, scheduling or deployment. A non-empty trust-root document
-must be supplied through a separately reviewed configuration change; this PR
-does not add signer identities or keys.
+recommendations, scheduling or deployment. The configured trust-root entry is present in this PR. Its out-of-band identity approval record must still be independently checked before production attestations are relied upon. The PR does not contain signed Inventory coverage or signed identity mappings.

@@ -78,7 +78,7 @@ class FootballDataUkH2HTrustedSignerGovernanceTest {
             String signer, String keyId, String publicKey, Instant from, Instant to,
             FootballDataUkH2HTrustedSignerRegistry.KeyStatus status, Instant revokedAt, String supersedes) {
         return FootballDataUkH2HTrustedSignerRegistry.keyEntry(
-                signer, keyId, publicKey, Set.of(SOURCE), from, to, status, revokedAt, supersedes);
+                signer, keyId, publicKey, Set.of(SOURCE), Set.of(FootballDataUkH2HTrustedSignerRegistry.SignerPurpose.ARTIFACT_PROVENANCE), from, to, status, revokedAt, supersedes);
     }
 
     private static String document(FootballDataUkH2HTrustedSignerRegistry.KeyEntry... entries) {
@@ -91,7 +91,7 @@ class FootballDataUkH2HTrustedSignerGovernanceTest {
                       "keyId":"%s",
                       "publicKeyX509Base64":"%s",
                       "publicKeySha256":"%s",
-                      "authorizedSourceIds":["%s"],
+                      "authorizedSourceIds":["%s"],\n                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                       "validFromInclusive":"%s",
                       "validToExclusive":"%s",
                       "status":"%s",
@@ -103,6 +103,6 @@ class FootballDataUkH2HTrustedSignerGovernanceTest {
                     entry.status(), entry.revokedAt() == null ? "null" : "\"" + entry.revokedAt() + "\"",
                     entry.supersedesKeyId() == null ? "null" : "\"" + entry.supersedesKeyId() + "\""));
         }
-        return "{\"schemaVersion\":1,\"keys\":[" + keys + "]}";
+        return "{\"schemaVersion\":2,\"keys\":[" + keys + "]}";
     }
 }

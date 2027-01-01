@@ -20,6 +20,8 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -111,9 +113,133 @@ public final class FootballDataUkH2HArtifactAdapter {
 
     private record CsvRecord(List<String> fields, String raw) { }
 
+    /** A target-pair projection together with the exact retained source artifact. */
+    public record ProjectedH2HArtifact(
+            String retainedPagePayload,
+            List<TrustedH2HHistoryImporter.SourceResult> results) {
+        public ProjectedH2HArtifact {
+            requireText(retainedPagePayload, "retainedPagePayload");
+            results = List.copyOf(Objects.requireNonNull(results, "results"));
+        }
+    }
+
+    /**
+     * Resolves every played row in the rolling 24-month artifact window through the
+     * reviewed source identity registry, then projects only rows belonging to the
+     * current canonical home/away pair (in either orientation).
+     *
+     * <p>Unrelated league fixtures remain covered by the retained raw CSV and source
+     * identity checks, but are not incorrectly treated as H2H results. Every selected
+     * target row still requires its own independently reviewed canonical fixture
+     * binding. No identity is inferred from a source name.</p>
+     */
+    ProjectedH2HArtifact projectHeadToHead(
+            ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry,
+            List<CanonicalFixtureBinding> canonicalBindings) {
+        SeasonBounds bounds = defaultSeasonBounds(descriptor.seasonCode());
+        return projectHeadToHead(descriptor, artifactBytes, current, sourceIdentityRegistry,
+                canonicalBindings, bounds.startInclusive(), bounds.endExclusive());
+    }
+
+    /** Uses the exact independently reviewed date boundaries from the signed Inventory. */
+    public ProjectedH2HArtifact projectHeadToHead(
+            ArtifactDescriptor descriptor,
+            byte[] artifactBytes,
+            HeadToHeadOpeningOddsAnalyzer.Fixture current,
+            FootballDataUkH2HSourceIdentityRegistry sourceIdentityRegistry,
+            List<CanonicalFixtureBinding> canonicalBindings,
+            LocalDate seasonStartInclusive,
+            LocalDate seasonEndExclusive) {
+        validateSeasonBounds(seasonStartInclusive, seasonEndExclusive);
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(artifactBytes, "artifactBytes");
+        Objects.requireNonNull(current, "current");
+        Objects.requireNonNull(sourceIdentityRegistry, "sourceIdentityRegistry");
+        Objects.requireNonNull(canonicalBindings, "canonicalBindings");
+        if (blank(current.fixtureId()) || blank(current.competitionId()) || current.date() == null
+                || blank(current.homeTeamId()) || blank(current.awayTeamId())
+                || current.homeTeamId().equals(current.awayTeamId())) {
+            throw reject("CURRENT_FIXTURE_IDENTITY_INVALID");
+        }
+
+        LocalDate windowStart = current.date().minusMonths(24);
+        LocalDate windowEnd = current.date();
+        List<SourceMatch> sourceRows = parse(descriptor, artifactBytes, windowStart, windowEnd,
+                seasonStartInclusive, seasonEndExclusive);
+
+        Map<String, CanonicalFixtureBinding> bindingsBySourceId = new HashMap<>();
+        for (CanonicalFixtureBinding binding : canonicalBindings) {
+            if (binding == null || blank(binding.sourceFixtureId())
+                    || bindingsBySourceId.putIfAbsent(binding.sourceFixtureId(), binding) != null) {
+                throw reject("CANONICAL_BINDING_DUPLICATE_OR_INVALID");
+            }
+        }
+
+        List<TrustedH2HHistoryImporter.SourceResult> projected = new ArrayList<>();
+        Set<String> consumedBindings = new HashSet<>();
+        for (SourceMatch source : sourceRows) {
+            var competition = sourceIdentityRegistry.resolveCompetition(
+                    source.seasonCode(), source.divisionCode(), source.date())
+                    .orElseThrow(() -> reject("SOURCE_IDENTITY_COMPETITION_MAPPING_MISSING"));
+            if (!current.competitionId().equals(competition.canonicalCompetitionId())) {
+                throw reject("SOURCE_IDENTITY_COMPETITION_MISMATCH");
+            }
+            var home = sourceIdentityRegistry.resolveTeam(
+                    source.seasonCode(), source.divisionCode(), source.homeTeamName(), source.date())
+                    .orElseThrow(() -> reject("SOURCE_IDENTITY_HOME_TEAM_MAPPING_MISSING"));
+            var away = sourceIdentityRegistry.resolveTeam(
+                    source.seasonCode(), source.divisionCode(), source.awayTeamName(), source.date())
+                    .orElseThrow(() -> reject("SOURCE_IDENTITY_AWAY_TEAM_MAPPING_MISSING"));
+
+            String sourceHomeId = home.canonicalTeamId();
+            String sourceAwayId = away.canonicalTeamId();
+            boolean targetPair = (current.homeTeamId().equals(sourceHomeId)
+                    && current.awayTeamId().equals(sourceAwayId))
+                    || (current.homeTeamId().equals(sourceAwayId)
+                    && current.awayTeamId().equals(sourceHomeId));
+            if (!targetPair) {
+                continue;
+            }
+
+            CanonicalFixtureBinding binding = bindingsBySourceId.get(source.sourceFixtureId());
+            if (binding == null) {
+                throw reject("CANONICAL_BINDING_TARGET_ROW_MISSING");
+            }
+            if (!sourceHomeId.equals(binding.canonicalHomeTeamId())
+                    || !sourceAwayId.equals(binding.canonicalAwayTeamId())
+                    || !current.competitionId().equals(binding.canonicalCompetitionId())) {
+                throw reject("CANONICAL_BINDING_SOURCE_IDENTITY_MISMATCH");
+            }
+            projected.add(project(source, binding, current.competitionId()));
+            consumedBindings.add(source.sourceFixtureId());
+        }
+
+        if (consumedBindings.size() != bindingsBySourceId.size()) {
+            throw reject("CANONICAL_BINDING_NOT_FOR_TARGET_H2H_ROW");
+        }
+        String retained = retainedPagePayload(
+                descriptor, artifactBytes, windowStart, windowEnd,
+                seasonStartInclusive, seasonEndExclusive, projected);
+        return new ProjectedH2HArtifact(retained, projected);
+    }
+
     public List<SourceMatch> parse(
             ArtifactDescriptor descriptor, byte[] artifactBytes,
             LocalDate windowStartInclusive, LocalDate windowEndExclusive) {
+        SeasonBounds bounds = defaultSeasonBounds(descriptor.seasonCode());
+        return parse(descriptor, artifactBytes, windowStartInclusive, windowEndExclusive,
+                bounds.startInclusive(), bounds.endExclusive());
+    }
+
+    /** Parses using independently reviewed Inventory season boundaries. */
+    public List<SourceMatch> parse(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive,
+            LocalDate seasonStartInclusive, LocalDate seasonEndExclusive) {
+        validateSeasonBounds(seasonStartInclusive, seasonEndExclusive);
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(windowStartInclusive, "windowStartInclusive");
         Objects.requireNonNull(windowEndExclusive, "windowEndExclusive");
@@ -131,7 +257,8 @@ public final class FootballDataUkH2HArtifactAdapter {
         if (rows.isEmpty()) throw reject("CSV_HEADER_MISSING");
 
         List<String> header = rows.get(0).fields().stream().map(String::trim).toList();
-        if (header.stream().anyMatch(String::isBlank) || new HashSet<>(header).size() != header.size()) {
+        List<String> namedHeaders = header.stream().filter(name -> !name.isBlank()).toList();
+        if (new HashSet<>(namedHeaders).size() != namedHeaders.size()) {
             throw reject("CSV_HEADER_INVALID_OR_DUPLICATE");
         }
         if (!header.containsAll(REQUIRED_COLUMNS)) throw reject("CSV_REQUIRED_COLUMN_MISSING");
@@ -148,20 +275,30 @@ public final class FootballDataUkH2HArtifactAdapter {
             CsvRecord row = rows.get(i);
             if (row.fields().size() == 1 && row.fields().get(0).isBlank()) continue;
             if (row.fields().size() != header.size()) throw reject("CSV_ROW_COLUMN_COUNT_MISMATCH");
+            for (int column = 0; column < header.size(); column++) {
+                if (header.get(column).isBlank() && !row.fields().get(column).isBlank()) {
+                    throw reject("CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY");
+                }
+            }
             String rowDivision = value(row, div);
             if (!descriptor.divisionCode().equals(rowDivision)) throw reject("CSV_DIVISION_MISMATCH");
             LocalDate matchDate = parseDate(value(row, date));
             // Every row in the pinned season artifact must belong to that season,
             // including rows later excluded by the requested H2H observation window.
-            validateSeason(matchDate, descriptor.seasonCode());
+            validateSeason(matchDate, seasonStartInclusive, seasonEndExclusive);
             if (matchDate.isBefore(windowStartInclusive) || !matchDate.isBefore(windowEndExclusive)) {
                 continue;
             }
             String homeName = required(value(row, home), "CSV_HOME_TEAM_MISSING");
             String awayName = required(value(row, away), "CSV_AWAY_TEAM_MISSING");
             if (homeName.equals(awayName)) throw reject("CSV_TEAM_PAIR_INVALID");
-            int hg = parseScore(value(row, homeGoals));
-            int ag = parseScore(value(row, awayGoals));
+            String rawHomeGoals = value(row, homeGoals);
+            String rawAwayGoals = value(row, awayGoals);
+            if (rawHomeGoals.isBlank() && rawAwayGoals.isBlank()) {
+                continue;
+            }
+            int hg = parseScore(rawHomeGoals);
+            int ag = parseScore(rawAwayGoals);
             String semanticKey = matchDate + "|" + normalize(homeName) + "|" + normalize(awayName);
             if (!semanticKeys.add(semanticKey)) throw reject("CSV_DUPLICATE_MATCH_ROW");
 
@@ -177,6 +314,24 @@ public final class FootballDataUkH2HArtifactAdapter {
     }
 
     /**
+     * Computes an order-independent digest of every completed source CSV row in the
+     * exact season interval. Each raw row is SHA-256 hashed before sorting, so the
+     * set digest detects a same-count row replacement as well as additions/removals.
+     */
+    public String playedMatchSetSha256(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate seasonStartInclusive, LocalDate seasonEndExclusive) {
+        List<SourceMatch> matches = parse(descriptor, artifactBytes,
+                seasonStartInclusive, seasonEndExclusive,
+                seasonStartInclusive, seasonEndExclusive);
+        String canonical = matches.stream()
+                .map(SourceMatch::rawRecordSha256)
+                .sorted()
+                .collect(java.util.stream.Collectors.joining("\n"));
+        return sha256(canonical.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
      * Creates the strict JSON page envelope consumed by H2HPagePayloadBinding.
      * The complete original CSV artifact is retained as base64, while each result
      * node preserves its exact raw CSV row and source artifact digest.
@@ -184,9 +339,55 @@ public final class FootballDataUkH2HArtifactAdapter {
     public String retainedPagePayload(
             ArtifactDescriptor descriptor, byte[] artifactBytes,
             List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
+        return retainedPagePayload(descriptor, artifactBytes, null, null, projectedResults);
+    }
+
+    /**
+     * Creates a retained page and proves that every projected H2H row is an exact
+     * played source row inside the requested half-open observation window. The
+     * projected result set is intentionally a subset: unrelated league fixtures
+     * remain covered by the retained full artifact and the coordinator's signed
+     * full-division count and row-set digest, not by canonical H2H result nodes.
+     */
+    public String retainedPagePayload(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive,
+            List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
+        SeasonBounds bounds = defaultSeasonBounds(descriptor.seasonCode());
+        return retainedPagePayload(descriptor, artifactBytes, windowStartInclusive, windowEndExclusive,
+                bounds.startInclusive(), bounds.endExclusive(), projectedResults);
+    }
+
+    /** Uses the same independently reviewed season boundaries as the source projection. */
+    public String retainedPagePayload(
+            ArtifactDescriptor descriptor, byte[] artifactBytes,
+            LocalDate windowStartInclusive, LocalDate windowEndExclusive,
+            LocalDate seasonStartInclusive, LocalDate seasonEndExclusive,
+            List<TrustedH2HHistoryImporter.SourceResult> projectedResults) {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(artifactBytes, "artifactBytes");
         Objects.requireNonNull(projectedResults, "projectedResults");
+        validateSeasonBounds(seasonStartInclusive, seasonEndExclusive);
+        if ((windowStartInclusive == null) != (windowEndExclusive == null)) {
+            throw reject("HISTORY_WINDOW_INVALID");
+        }
+        if (windowStartInclusive != null) {
+            List<SourceMatch> expectedRows = parse(
+                    descriptor, artifactBytes, windowStartInclusive, windowEndExclusive,
+                    seasonStartInclusive, seasonEndExclusive);
+            Set<String> expectedFixtureIds = new HashSet<>();
+            expectedRows.forEach(row -> expectedFixtureIds.add(row.sourceFixtureId()));
+            if (expectedFixtureIds.size() != expectedRows.size()) {
+                throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
+            }
+            Set<String> projectedFixtureIds = new HashSet<>();
+            for (TrustedH2HHistoryImporter.SourceResult result : projectedResults) {
+                if (result == null || !expectedFixtureIds.contains(result.sourceFixtureId())
+                        || !projectedFixtureIds.add(result.sourceFixtureId())) {
+                    throw reject("PROJECTED_RESULT_WINDOW_INCOMPLETE");
+                }
+            }
+        }
         if (!sha256(artifactBytes).equalsIgnoreCase(descriptor.expectedSha256())) {
             throw reject("ARTIFACT_SHA256_MISMATCH");
         }
@@ -414,15 +615,27 @@ public final class FootballDataUkH2HArtifactAdapter {
         throw reject("CSV_DATE_FORMAT_UNSUPPORTED");
     }
 
-    private static void validateSeason(LocalDate date, String seasonCode) {
+    private record SeasonBounds(LocalDate startInclusive, LocalDate endExclusive) { }
+
+    private static SeasonBounds defaultSeasonBounds(String seasonCode) {
         int firstYearPart = Integer.parseInt(seasonCode.substring(0, 2));
         int secondYearPart = Integer.parseInt(seasonCode.substring(2, 4));
         boolean pairedSeasonCode = secondYearPart == (firstYearPart + 1) % 100;
         int seasonStartYear = pairedSeasonCode
                 ? (firstYearPart >= 90 ? 1900 + firstYearPart : 2000 + firstYearPart)
                 : Integer.parseInt(seasonCode) - 1;
-        LocalDate seasonStartInclusive = LocalDate.of(seasonStartYear, 8, 1);
-        LocalDate seasonEndExclusive = LocalDate.of(seasonStartYear + 1, 8, 1);
+        return new SeasonBounds(LocalDate.of(seasonStartYear, 8, 1),
+                LocalDate.of(seasonStartYear + 1, 8, 1));
+    }
+
+    private static void validateSeasonBounds(LocalDate startInclusive, LocalDate endExclusive) {
+        if (startInclusive == null || endExclusive == null || !startInclusive.isBefore(endExclusive)) {
+            throw reject("INVENTORY_SEASON_DATE_RANGE_INVALID");
+        }
+    }
+
+    private static void validateSeason(
+            LocalDate date, LocalDate seasonStartInclusive, LocalDate seasonEndExclusive) {
         if (date.isBefore(seasonStartInclusive) || !date.isBefore(seasonEndExclusive)) {
             throw reject("CSV_DATE_OUTSIDE_SEASON");
         }

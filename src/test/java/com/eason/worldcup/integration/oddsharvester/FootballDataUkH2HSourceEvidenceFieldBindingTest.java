@@ -171,10 +171,11 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
         String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
         String fingerprint = sha256(pair.getPublic().getEncoded());
         String json = """
-                {"schemaVersion":1,"keys":[{
+                {"schemaVersion":2,"keys":[{
                   "signerId":"%s","keyId":"offline-field-binding-key",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                   "authorizedSourceIds":["%s"],
+                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null
                 }]}
@@ -190,15 +191,17 @@ class FootballDataUkH2HSourceEvidenceFieldBindingTest {
         String secondPublicKey = Base64.getEncoder().encodeToString(second.getPublic().getEncoded());
         String secondFingerprint = sha256(second.getPublic().getEncoded());
         String json = """
-                {"schemaVersion":1,"keys":[
+                {"schemaVersion":2,"keys":[
                   {"signerId":"%s","keyId":"offline-field-binding-key-1",
                    "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                    "authorizedSourceIds":["%s"],
+                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                    "validFromInclusive":"%s","validToExclusive":"%s",
                    "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null},
                   {"signerId":"offline-field-binding-alternate","keyId":"offline-field-binding-key-2",
                    "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                    "authorizedSourceIds":["%s"],
+                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                    "validFromInclusive":"%s","validToExclusive":"%s",
                    "status":"ACTIVE","revokedAt":null,"supersedesKeyId":null}
                 ]}

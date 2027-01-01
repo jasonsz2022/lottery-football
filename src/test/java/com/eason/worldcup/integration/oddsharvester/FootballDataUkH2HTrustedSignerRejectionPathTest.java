@@ -116,10 +116,11 @@ class FootballDataUkH2HTrustedSignerRejectionPathTest {
             String publicKey, String fingerprint, String source, Instant from, Instant to,
             String status, String revokedAt) {
         return """
-                {"schemaVersion":1,"keys":[{
+                {"schemaVersion":2,"keys":[{
                   "signerId":"%s","keyId":"offline-key",
                   "publicKeyX509Base64":"%s","publicKeySha256":"%s",
                   "authorizedSourceIds":["%s"],
+                      "authorizedPurposes":["ARTIFACT_PROVENANCE"],
                   "validFromInclusive":"%s","validToExclusive":"%s",
                   "status":"%s","revokedAt":%s,"supersedesKeyId":null
                 }]}

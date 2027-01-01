@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -45,6 +46,46 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void playedMatchSetDigestDetectsSameCountSourceRowReplacement() {
+        byte[] original = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,West Brom,Leicester,0,3,A\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] substituted = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,West Ham,Leicester,0,3,A\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var originalDescriptor = descriptor("2021", "E0", original);
+        var substitutedDescriptor = descriptor("2021", "E0", substituted);
+        LocalDate seasonStart = LocalDate.of(2019, 8, 1);
+        LocalDate seasonEnd = LocalDate.of(2021, 8, 1);
+
+        assertEquals(2, adapter.parse(originalDescriptor, original, seasonStart, seasonEnd).size());
+        assertEquals(2, adapter.parse(substitutedDescriptor, substituted, seasonStart, seasonEnd).size());
+        assertNotEquals(
+                adapter.playedMatchSetSha256(originalDescriptor, original, seasonStart, seasonEnd),
+                adapter.playedMatchSetSha256(substitutedDescriptor, substituted, seasonStart, seasonEnd));
+    }
+
+    @Test
+    void stripsUtf8BomAndPreservesNonAsciiTeamNames() {
+        String csv = HEADER + "E0,12/09/20,Atlético Madrid,Ñublense,2,1,H\r\n";
+        byte[] body = csv.getBytes(StandardCharsets.UTF_8);
+        byte[] withBom = new byte[body.length + 3];
+        withBom[0] = (byte) 0xEF;
+        withBom[1] = (byte) 0xBB;
+        withBom[2] = (byte) 0xBF;
+        System.arraycopy(body, 0, withBom, 3, body.length);
+
+        var parsed = adapter.parse(descriptor("2021", "E0", withBom), withBom,
+                LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1));
+
+        assertEquals(1, parsed.size());
+        assertEquals("Atlético Madrid", parsed.get(0).homeTeamName());
+        assertEquals("Ñublense", parsed.get(0).awayTeamName());
+    }
+
+    @Test
     void parsesHistoricalTwoDigitYearsUsingExplicitPivot() {
         byte[] csv = (HEADER + "E0,14/08/93,Arsenal,Newcastle,2,0,H\r\n")
                 .getBytes(StandardCharsets.UTF_8);
@@ -75,6 +116,68 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
+    void acceptsB1AndSc0HeadersWithTrailingEmptyColumnsButRejectsPopulatedUnnamedColumns() {
+        for (String division : List.of("B1", "SC0")) {
+            byte[] valid = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,,\r\n"
+                    + division + ",12/09/20,Home,Opponent,2,1,H,,\r\n")
+                    .getBytes(StandardCharsets.UTF_8);
+            var parsed = adapter.parse(descriptor("2021", division, valid), valid,
+                    LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1));
+            assertEquals(1, parsed.size());
+            assertEquals(2, parsed.get(0).homeScore());
+            assertEquals(2, parsed.get(0).rowNumber());
+
+            byte[] invalid = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,,\r\n"
+                    + division + ",12/09/20,Home,Opponent,2,1,H,,unexpected\r\n")
+                    .getBytes(StandardCharsets.UTF_8);
+            assertReason("CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY", descriptor("2021", division, invalid), invalid);
+        }
+    }
+
+    @Test
+    void rejectsNonEmptyValuesInUnnamedHeaderColumns() {
+        byte[] csv = ("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,,\r\n"
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A,,unexpected\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_EMPTY_HEADER_COLUMN_NOT_EMPTY", descriptor(csv), csv);
+    }
+
+    @Test
+    void excludesUnplayedRowsWithoutChangingSourceRowNumbersOrRetainedArtifactBytes() throws Exception {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,10/01/21,Postponed Home,Postponed Away,,,\r\n"
+                + "E0,13/09/20,Arsenal,Fulham,2,1,H\r\n").getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var parsed = adapter.parse(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1));
+
+        assertEquals(2, parsed.size());
+        assertEquals(2, parsed.get(0).rowNumber());
+        assertEquals(4, parsed.get(1).rowNumber());
+        assertTrue(parsed.get(0).sourceFixtureId().endsWith(":row:2"));
+        assertTrue(parsed.get(1).sourceFixtureId().endsWith(":row:4"));
+
+        var first = adapter.project(parsed.get(0), binding(parsed.get(0)), "league:england-premier-league");
+        var secondBinding = targetBinding(parsed.get(1),
+                "fixture:arsenal-fulham-20200913", "team:arsenal", "team:fulham");
+        var second = adapter.project(parsed.get(1), secondBinding, "league:england-premier-league");
+        String payload = adapter.retainedPagePayload(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1), List.of(first, second));
+        var page = new ObjectMapper().readTree(payload);
+        assertArrayEquals(csv, java.util.Base64.getDecoder().decode(page.get("rawArtifactBase64").asText()));
+        assertEquals(sha256(csv), page.get("artifactSha256").asText());
+        assertEquals(2, page.get("results").size());
+    }
+
+    @Test
+    void rejectsRowsWithOnlyOneMissingFullTimeScore() {
+        byte[] csv = (HEADER + "E0,12/09/20,Fulham,Arsenal,,3,A\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        assertReason("CSV_SCORE_INVALID_OR_MISSING", descriptor(csv), csv);
+    }
+
+    @Test
     void rejectsInvalidDatesScoresDivisionSeasonAndDuplicateMatches() {
         byte[] invalidDate = (HEADER + "E0,31/02/2021,Fulham,Arsenal,0,3,A\n").getBytes(StandardCharsets.UTF_8);
         assertReason("CSV_DATE_INVALID", descriptor(invalidDate), invalidDate);
@@ -95,19 +198,21 @@ class FootballDataUkH2HArtifactAdapterTest {
     }
 
     @Test
-    void ignoresUnplayedRowsOutsideTheRequestedWindowButRejectsThemInsideIt() {
+    void excludesUnplayedRowsBothInsideAndOutsideTheRequestedWindow() {
         byte[] csv = (HEADER
                 + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
                 + "E0,10/01/21,Future Home,Future Away,,,\r\n").getBytes(StandardCharsets.UTF_8);
         var descriptor = descriptor("2021", "E0", csv);
-        var parsed = adapter.parse(descriptor, csv, LocalDate.of(2020, 9, 1), LocalDate.of(2020, 12, 1));
-        assertEquals(1, parsed.size());
-        assertEquals("Fulham", parsed.get(0).homeTeamName());
 
-        assertEquals("CSV_SCORE_INVALID_OR_MISSING",
-                assertThrows(IllegalArgumentException.class, () ->
-                        adapter.parse(descriptor, csv, LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1)))
-                        .getMessage());
+        var beforeUnplayedDate = adapter.parse(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2020, 12, 1));
+        var includingUnplayedDate = adapter.parse(descriptor, csv,
+                LocalDate.of(2020, 9, 1), LocalDate.of(2021, 2, 1));
+
+        assertEquals(1, beforeUnplayedDate.size());
+        assertEquals(1, includingUnplayedDate.size());
+        assertEquals("Fulham", includingUnplayedDate.get(0).homeTeamName());
+        assertEquals(2, includingUnplayedDate.get(0).rowNumber());
     }
 
     @Test
@@ -150,7 +255,8 @@ class FootballDataUkH2HArtifactAdapterTest {
         var source = parse(descriptor(BYTES), BYTES).get(0);
         var projected = adapter.project(source, binding(source), "league:england-premier-league");
         String pagePayload = adapter.retainedPagePayload(
-                descriptor(BYTES), BYTES, List.of(projected));
+                descriptor(BYTES), BYTES,
+                LocalDate.of(2020, 9, 12), LocalDate.of(2020, 9, 13), List.of(projected));
 
         assertNull(H2HPagePayloadBinding.rejectionReason(pagePayload, List.of(projected), descriptor(BYTES), BYTES));
         var page = new ObjectMapper().readTree(pagePayload);
@@ -159,7 +265,27 @@ class FootballDataUkH2HArtifactAdapterTest {
         assertEquals(sha256(BYTES), page.get("artifactSha256").asText());
         assertEquals(1, page.get("results").size());
     }
+    @Test
+    void retainedPagePayloadAllowsTargetH2hSubsetWhileBindingEveryProjectedRow() throws Exception {
+        var descriptor = descriptor(BYTES);
+        var matches = parse(descriptor, BYTES);
 
+        assertEquals(2, matches.size());
+
+        var projected = adapter.project(
+                matches.get(0),
+                binding(matches.get(0)),
+                "league:england-premier-league");
+
+        String payload = adapter.retainedPagePayload(
+                descriptor, BYTES,
+                LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1), List.of(projected));
+
+        assertNull(H2HPagePayloadBinding.rejectionReason(payload, List.of(projected), descriptor, BYTES));
+        var page = new ObjectMapper().readTree(payload);
+        assertEquals(1, page.get("results").size());
+        assertEquals(sha256(BYTES), page.get("artifactSha256").asText());
+    }
     @Test
     void retainedPageRejectsProjectedSourceFieldThatDoesNotMatchCsvColumn() {
         var source = parse(descriptor(BYTES), BYTES).get(0);
@@ -186,6 +312,134 @@ class FootballDataUkH2HArtifactAdapterTest {
         assertEquals("CANONICAL_BINDING_INCOMPLETE",
                 assertThrows(IllegalArgumentException.class,
                         () -> adapter.project(source, incomplete, "league:england-premier-league")).getMessage());
+    }
+
+
+    @Test
+    void projectsOnlyCanonicalTargetPairAndAcceptsReversedHistoricalOrientation() {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,Arsenal,Fulham,2,1,H\r\n"
+                + "E0,14/09/20,West Brom,Leicester,0,3,A\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var rows = adapter.parse(descriptor, csv, LocalDate.of(2019, 9, 12), LocalDate.of(2021, 9, 12));
+        var bindings = List.of(
+                targetBinding(rows.get(0), "fixture:fulham-arsenal-20200912", "team:fulham", "team:arsenal"),
+                targetBinding(rows.get(1), "fixture:arsenal-fulham-20200913", "team:arsenal", "team:fulham"));
+        var result = adapter.projectHeadToHead(
+                descriptor, csv, currentFixture(), sourceRegistry(true), bindings);
+
+        assertEquals(2, result.results().size());
+        assertEquals(List.of(rows.get(0).sourceFixtureId(), rows.get(1).sourceFixtureId()),
+                result.results().stream().map(TrustedH2HHistoryImporter.SourceResult::sourceFixtureId).toList());
+        assertTrue(result.retainedPagePayload().contains(
+                java.util.Base64.getEncoder().encodeToString(csv)));
+        var page = assertDoesNotThrow(() -> new ObjectMapper().readTree(result.retainedPagePayload()));
+        assertEquals(2, page.get("results").size());
+        assertEquals("team:arsenal", result.results().get(1).homeTeamId());
+        assertEquals("team:fulham", result.results().get(1).awayTeamId());
+    }
+
+    @Test
+    void requiresIdentityMappingsForUnrelatedRowsInsideTheObservationWindow() {
+        byte[] csv = (HEADER
+                + "E0,12/09/20,Fulham,Arsenal,0,3,A\r\n"
+                + "E0,13/09/20,West Brom,Leicester,0,3,A\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var rows = adapter.parse(descriptor, csv, LocalDate.of(2019, 9, 12), LocalDate.of(2021, 9, 12));
+        var binding = targetBinding(rows.get(0),
+                "fixture:fulham-arsenal-20200912", "team:fulham", "team:arsenal");
+
+        var error = assertThrows(IllegalArgumentException.class, () ->
+                adapter.projectHeadToHead(
+                        descriptor, csv, currentFixture(), sourceRegistry(false), List.of(binding)));
+        assertEquals("SOURCE_IDENTITY_HOME_TEAM_MAPPING_MISSING", error.getMessage());
+    }
+
+    private static HeadToHeadOpeningOddsAnalyzer.Fixture currentFixture() {
+        return new HeadToHeadOpeningOddsAnalyzer.Fixture(
+                "fixture:current", "league:england-premier-league",
+                LocalDate.of(2021, 9, 12), "team:fulham", "team:arsenal",
+                null, null, java.util.Map.of());
+    }
+
+    private static FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding targetBinding(
+            FootballDataUkH2HArtifactAdapter.SourceMatch source,
+            String fixtureId, String homeId, String awayId) {
+        return new FootballDataUkH2HArtifactAdapter.CanonicalFixtureBinding(
+                source.sourceFixtureId(), source.homeTeamName(), source.awayTeamName(), source.date(),
+                source.homeScore(), source.awayScore(), fixtureId,
+                "league:england-premier-league", homeId, awayId,
+                "review:fixture:" + source.sourceFixtureId(), "offline-reviewer-v1");
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry sourceRegistry(boolean includeUnrelated) {
+        Instant captured = Instant.parse("2021-01-01T00:00:00Z");
+        Instant verified = Instant.parse("2021-01-02T00:00:00Z");
+        LocalDate validFrom = LocalDate.of(2019, 8, 1);
+        List<FootballDataUkH2HSourceIdentityRegistry.TeamMapping> teams = new java.util.ArrayList<>();
+        teams.add(teamMapping("Fulham", "team:fulham", captured, verified, validFrom));
+        teams.add(teamMapping("Arsenal", "team:arsenal", captured, verified, validFrom));
+        if (includeUnrelated) {
+            teams.add(teamMapping("West Brom", "team:west-brom", captured, verified, validFrom));
+            teams.add(teamMapping("Leicester", "team:leicester", captured, verified, validFrom));
+        }
+        var competition = new FootballDataUkH2HSourceIdentityRegistry.CompetitionMapping(
+                "2021", "E0", "league:england-premier-league",
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:competition:E0", captured, verified, "offline-reviewer-v1",
+                validFrom, null);
+        return new FootballDataUkH2HSourceIdentityRegistry(1, teams, List.of(competition));
+    }
+
+    private static FootballDataUkH2HSourceIdentityRegistry.TeamMapping teamMapping(
+            String sourceName, String canonicalId, Instant captured, Instant verified, LocalDate validFrom) {
+        return new FootballDataUkH2HSourceIdentityRegistry.TeamMapping(
+                "2021", "E0", sourceName, canonicalId,
+                FootballDataUkH2HSourceIdentityRegistry.VerificationStatus.VERIFIED,
+                "review:team:" + sourceName, captured, verified, "offline-reviewer-v1",
+                validFrom, null);
+    }
+
+    @Test
+    void parsesAgainstExplicitReviewedInventorySeasonBoundaries() {
+        byte[] csv = (HEADER + "E0,31/07/19,Boundary Home,Boundary Away,1,0,H\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2020", "E0", csv);
+
+        assertReason("CSV_DATE_OUTSIDE_SEASON", descriptor, csv);
+        var parsed = adapter.parse(descriptor, csv,
+                LocalDate.of(2019, 1, 1), LocalDate.of(2020, 1, 1),
+                LocalDate.of(2019, 7, 1), LocalDate.of(2020, 7, 1));
+
+        assertEquals(1, parsed.size());
+        assertEquals(LocalDate.of(2019, 7, 31), parsed.get(0).date());
+    }
+
+    @Test
+    void headToHeadProjectionRetainsRowsUsingTheSameReviewedSeasonBoundaries() {
+        byte[] csv = (HEADER + "E0,31/07/20,Fulham,Arsenal,0,3,A\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var descriptor = descriptor("2021", "E0", csv);
+        var reviewedStart = LocalDate.of(2020, 7, 1);
+        var reviewedEnd = LocalDate.of(2021, 7, 1);
+        var source = adapter.parse(descriptor, csv,
+                currentFixture().date().minusMonths(24), currentFixture().date(),
+                reviewedStart, reviewedEnd).get(0);
+        var binding = targetBinding(
+                source, "fixture:fulham-arsenal-20200731", "team:fulham", "team:arsenal");
+
+        var projection = adapter.projectHeadToHead(
+                descriptor, csv, currentFixture(), sourceRegistry(true), List.of(binding),
+                reviewedStart, reviewedEnd);
+
+        assertEquals(List.of(source.sourceFixtureId()),
+                projection.results().stream()
+                        .map(TrustedH2HHistoryImporter.SourceResult::sourceFixtureId).toList());
+        assertTrue(projection.retainedPagePayload().contains(
+                java.util.Base64.getEncoder().encodeToString(csv)));
     }
 
     @Test

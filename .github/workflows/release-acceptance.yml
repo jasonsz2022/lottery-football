@@ -36,8 +36,8 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - name: Build, run full Java tests, and package executable JAR
-        run: mvn -B clean verify
+      - name: Package executable JAR (Java regression runs in the dedicated Maven workflow)
+        run: mvn -B -DskipTests clean verify
       - name: Run frontend unit tests
         working-directory: frontend
         run: npm test
