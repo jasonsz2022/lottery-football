@@ -158,8 +158,8 @@ jobs:
               pl_unmapped = []
               invalid_objects = []
               non_completed = []
-          outcome_mismatches = []
-          invalid_outcomes = []
+              outcome_mismatches = []
+              invalid_outcomes = []
               for obj in page_objects:
                   if not isinstance(obj, dict):
                       invalid_objects.append({"reason":"not_object"})
