@@ -1,0 +1,359 @@
+name: PulseLive 2425-E0 vs official Premier League results matrix reconciliation (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "PulseLive raw acquisition workflow run ID"
+        required: true
+        default: "52958372618"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: pulselive-2425-e0-official-results-matrix-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: Compare all 380 PulseLive scores with official PL matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Download preserved PulseLive raw evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: pulselive-2425-e0-raw-evidence
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/pulselive-2425-e0
+
+      - name: Install PDF text extraction utility
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils
+
+      - name: Download and render official 2024/25 results matrix source
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=evidence/pulselive-2425-e0
+          curl --fail --location --retry 3 \
+            'https://resources.premierleague.pulselive.com/premierleague/document/2025/10/22/c03ebde8-8b59-4822-9f3b-bd42ed587f92/PL_Handbook_25-26_07.10.pdf' \
+            --output "$root/official-premier-league-handbook-2025-26.pdf"
+          actual="$(sha256sum "$root/official-premier-league-handbook-2025-26.pdf" | cut -d' ' -f1)"
+          expected='5067131faf70dae33f7b5ab8c3b619baf60661f70f347b4c15799596512dd1b5'
+          test "$actual" = "$expected"
+          pdftotext -f 387 -l 387 -bbox \
+            "$root/official-premier-league-handbook-2025-26.pdf" \
+            "$root/official-results-matrix-page-387-bbox.html"
+
+      - name: Parse official matrix and reconcile every PulseLive score
+        id: reconcile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import collections
+          import hashlib
+          import html.parser
+          import json
+          import pathlib
+          import re
+          import sys
+
+          root = pathlib.Path("evidence/pulselive-2425-e0")
+          report = {
+              "source": "Premier League official 2025/26 handbook, 2024/25 results matrix page 387 vs preserved PulseLive API raw pages",
+              "season": "2024/25",
+              "competition": "Premier League",
+              "officialMatrixPage": 387,
+              "officialPdfUrl": "https://resources.premierleague.pulselive.com/premierleague/document/2025/10/22/c03ebde8-8b59-4822-9f3b-bd42ed587f92/PL_Handbook_25-26_07.10.pdf",
+              "matrixInterpretation": "Rows are home teams; columns are away teams; each cell is home-away full-time score.",
+              "checks": {},
+              "counts": {},
+              "differences": {},
+              "limitations": [
+                  "The official handbook presents scores in a 20-club home/away matrix, not as a dated fixture register. The matrix does not independently verify match dates.",
+                  "The parser assigns row labels to home teams and column labels to away teams. It validates the extracted row/column labels against the printed club labels and checks the resulting 380 scores against PulseLive.",
+                  "PulseLive team-array order is interpreted as first=home and second=away, consistent with the separate official fixture-orientation audit.",
+                  "A passing comparison is independent source-to-source score consistency evidence, not cryptographic signer attestation or production authorization.",
+                  "No production data, signer registry, identity mapping, or PR #93 state is changed."
+              ],
+              "reconciliationPassed": False
+          }
+
+          row_teams = [
+              "AFC Bournemouth", "Arsenal", "Aston Villa", "Brentford",
+              "Brighton & Hove Albion", "Chelsea", "Crystal Palace", "Everton",
+              "Fulham", "Ipswich Town", "Leicester City", "Liverpool",
+              "Manchester City", "Manchester United", "Newcastle United",
+              "Nottingham Forest", "Southampton", "Tottenham Hotspur",
+              "West Ham United", "Wolverhampton Wanderers"
+          ]
+          column_teams = list(reversed(row_teams))
+
+          class WordParser(html.parser.HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.current = None
+                  self.words = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "word":
+                      self.current = dict(attrs)
+                      self.current["text"] = ""
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current["text"] += data
+              def handle_endtag(self, tag):
+                  if tag == "word" and self.current is not None:
+                      word = self.current
+                      for key in ("xmin", "ymin", "xmax", "ymax"):
+                          word[key] = float(word[key])
+                      word["text"] = word["text"].strip()
+                      self.words.append(word)
+                      self.current = None
+
+          def cluster(values, tolerance=1.0):
+              groups = []
+              for value in sorted(values):
+                  if not groups or value - groups[-1][-1] > tolerance:
+                      groups.append([value])
+                  else:
+                      groups[-1].append(value)
+              return [sum(group) / len(group) for group in groups]
+
+          def center(word, axis):
+              return (word[axis + "min"] + word[axis + "max"]) / 2
+
+          aliases = {
+              "afc bournemouth": "AFC Bournemouth", "bournemouth": "AFC Bournemouth",
+              "arsenal": "Arsenal", "aston villa": "Aston Villa", "brentford": "Brentford",
+              "brighton": "Brighton & Hove Albion", "brighton and hove albion": "Brighton & Hove Albion",
+              "brighton & hove albion": "Brighton & Hove Albion",
+              "chelsea": "Chelsea", "crystal palace": "Crystal Palace", "everton": "Everton",
+              "fulham": "Fulham", "ipswich": "Ipswich Town", "ipswich town": "Ipswich Town",
+              "leicester": "Leicester City", "leicester city": "Leicester City",
+              "liverpool": "Liverpool", "man city": "Manchester City", "manchester city": "Manchester City",
+              "man utd": "Manchester United", "man united": "Manchester United",
+              "manchester united": "Manchester United", "newcastle": "Newcastle United",
+              "newcastle united": "Newcastle United", "nott'm forest": "Nottingham Forest",
+              "nottingham forest": "Nottingham Forest", "southampton": "Southampton",
+              "spurs": "Tottenham Hotspur", "tottenham": "Tottenham Hotspur",
+              "tottenham hotspur": "Tottenham Hotspur", "west ham": "West Ham United",
+              "west ham united": "West Ham United", "wolves": "Wolverhampton Wanderers",
+              "wolverhampton wanderers": "Wolverhampton Wanderers"
+          }
+
+          def canonical(value):
+              if not isinstance(value, str) or not value.strip():
+                  return None
+              return aliases.get(" ".join(value.casefold().split()))
+
+          def score_pair(value):
+              if not isinstance(value, str) or not re.fullmatch(r"\d{1,2}-\d{1,2}", value):
+                  return None
+              a, b = value.split("-", 1)
+              return int(a), int(b)
+
+          try:
+              pdf = root / "official-premier-league-handbook-2025-26.pdf"
+              pdf_sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+              report["officialPdfSha256"] = pdf_sha
+              report["checks"]["officialPdfSha256MatchesReviewedPin"] = pdf_sha == "5067131faf70dae33f7b5ab8c3b619baf60661f70f347b4c15799596512dd1b5"
+
+              parser = WordParser()
+              parser.feed((root / "official-results-matrix-page-387-bbox.html").read_text(encoding="utf-8"))
+              words = parser.words
+              score_words = [w for w in words if re.fullmatch(r"\d+-\d+", w["text"])]
+              x_centers = cluster([center(w, "x") for w in score_words])
+              y_centers = cluster([center(w, "y") for w in score_words])
+              report["counts"].update({
+                  "officialMatrixScoreWords": len(score_words),
+                  "officialMatrixColumnCenters": len(x_centers),
+                  "officialMatrixRowCenters": len(y_centers)
+              })
+
+              extracted_rows = []
+              for yc in y_centers:
+                  tokens = [w for w in words if w["xmin"] > 720 and abs(center(w, "y") - yc) < 8]
+                  extracted_rows.append(" ".join(w["text"] for w in sorted(tokens, key=lambda w: (w["ymin"], w["xmin"]))))
+              extracted_columns = []
+              for xc in x_centers:
+                  tokens = [w for w in words if 75 <= w["ymin"] < 160 and abs(center(w, "x") - xc) < 5]
+                  extracted_columns.append(" ".join(w["text"] for w in sorted(tokens, key=lambda w: w["ymin"])))
+
+              report["checks"]["officialMatrixHas20RowsAnd20Columns"] = len(y_centers) == 20 and len(x_centers) == 20
+              report["checks"]["officialRowLabelsMatchExpectedOrder"] = extracted_rows == row_teams
+              report["checks"]["officialColumnLabelsMatchExpectedOrder"] = extracted_columns == column_teams
+              report["extractedRowLabels"] = extracted_rows
+              report["extractedColumnLabels"] = extracted_columns
+
+              matrix = {}
+              duplicate_cells = []
+              for word in score_words:
+                  x, y = center(word, "x"), center(word, "y")
+                  ri = min(range(len(y_centers)), key=lambda i: abs(y_centers[i] - y))
+                  ci = min(range(len(x_centers)), key=lambda i: abs(x_centers[i] - x))
+                  key = (ri, ci)
+                  if key in matrix:
+                      duplicate_cells.append({"row": ri, "column": ci})
+                  matrix[key] = score_pair(word["text"])
+
+              expected_missing = {(i, 19 - i) for i in range(20)}
+              actual_missing = {(i, j) for i in range(20) for j in range(20) if (i, j) not in matrix}
+              report["checks"]["officialMatrixHasExactly380UniqueScoreCells"] = len(score_words) == 380 and len(matrix) == 380 and not duplicate_cells
+              report["checks"]["only20SameClubDiagonalCellsAreBlank"] = actual_missing == expected_missing
+              report["counts"]["officialMatrixUniqueScoreCells"] = len(matrix)
+              report["differences"]["duplicateMatrixCells"] = duplicate_cells
+              report["differences"]["unexpectedMissingMatrixCells"] = [list(x) for x in sorted(actual_missing - expected_missing)]
+              report["differences"]["unexpectedPopulatedDiagonalCells"] = [list(x) for x in sorted(expected_missing - actual_missing)]
+
+              sums = {}
+              for line in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+                  digest, filename = line.split(None, 1)
+                  sums[filename.strip().lstrip("*")] = digest
+              pages = sorted((root / "raw").glob("page-*.json"))
+              page_objects = []
+              page_hashes_ok = True
+              for path in pages:
+                  rel = path.relative_to(root).as_posix()
+                  if sums.get(rel) != hashlib.sha256(path.read_bytes()).hexdigest():
+                      page_hashes_ok = False
+                  payload = json.loads(path.read_text(encoding="utf-8"))
+                  page_objects.extend(payload["content"])
+              summary = json.loads((root / "acquisition-summary.json").read_text(encoding="utf-8"))
+              report["checks"]["pulseLiveAcquisitionPaginationComplete"] = bool(summary.get("completePaginationAcquired"))
+              report["checks"]["pulseLiveRawPageSha256ManifestValid"] = page_hashes_ok and len(pages) == summary.get("observedNumPages")
+              report["counts"]["pulseLiveRawPages"] = len(pages)
+              report["counts"]["pulseLiveFixtureObjects"] = len(page_objects)
+
+              pulse_map = {}
+              duplicate_ids = []
+              duplicate_fixtures = []
+              invalid_objects = []
+              unmapped_teams = []
+              non_completed = []
+              invalid_outcomes = []
+              outcome_mismatches = []
+              for obj in page_objects:
+                  if not isinstance(obj, dict):
+                      invalid_objects.append({"reason": "not_object"})
+                      continue
+                  fid = obj.get("id")
+                  teams = obj.get("teams")
+                  if fid is None or not isinstance(teams, list) or len(teams) != 2:
+                      invalid_objects.append({"fixtureId": fid, "reason": "missing_id_or_invalid_teams"})
+                      continue
+                  team_data = [x.get("team") if isinstance(x, dict) else None for x in teams]
+                  raw_names = [
+                      (t or {}).get("name") or ((t or {}).get("club") or {}).get("name")
+                      for t in team_data
+                  ]
+                  home, away = canonical(raw_names[0]), canonical(raw_names[1])
+                  if not home or not away or home == away:
+                      unmapped_teams.append({"fixtureId": fid, "home": raw_names[0], "away": raw_names[1]})
+                      continue
+                  try:
+                      home_score, away_score = (int(teams[0]["score"]), int(teams[1]["score"]))
+                  except Exception:
+                      invalid_objects.append({"fixtureId": fid, "reason": "invalid_score_fields"})
+                      continue
+                  status = obj.get("status")
+                  status_code = status.get("code") if isinstance(status, dict) else status
+                  if status_code != "C":
+                      non_completed.append({"fixtureId": fid, "status": status_code})
+                  outcome = obj.get("outcome")
+                  expected_outcome = "H" if home_score > away_score else "A" if home_score < away_score else "D"
+                  if outcome not in ("H", "D", "A"):
+                      invalid_outcomes.append({"fixtureId": fid, "outcome": outcome})
+                  elif outcome != expected_outcome:
+                      outcome_mismatches.append({"fixtureId": fid, "outcome": outcome, "expectedOutcome": expected_outcome})
+                  key = (home, away)
+                  if key in pulse_map:
+                      duplicate_fixtures.append({"home": home, "away": away, "fixtureIds": [pulse_map[key]["fixtureId"], fid]})
+                  pulse_map[key] = {
+                      "fixtureId": fid, "score": (home_score, away_score),
+                      "outcome": outcome, "status": status_code
+                  }
+                  if fid in [v["fixtureId"] for v in pulse_map.values() if v["fixtureId"] != fid]:
+                      duplicate_ids.append(fid)
+
+              official_map = {}
+              for (ri, ci), score in matrix.items():
+                  if score is not None:
+                      official_map[(row_teams[ri], column_teams[ci])] = score
+
+              missing_from_pulse = sorted([list(k) for k in official_map.keys() - pulse_map.keys()])
+              missing_from_official = sorted([list(k) for k in pulse_map.keys() - official_map.keys()])
+              score_mismatches = []
+              for key in official_map.keys() & pulse_map.keys():
+                  if official_map[key] != pulse_map[key]["score"]:
+                      score_mismatches.append({
+                          "home": key[0], "away": key[1],
+                          "officialMatrixScore": list(official_map[key]),
+                          "pulseLiveScore": list(pulse_map[key]["score"]),
+                          "fixtureId": pulse_map[key]["fixtureId"]
+                      })
+
+              report["counts"].update({
+                  "officialMatrixFixtures": len(official_map),
+                  "pulseLiveUniqueFixtures": len(pulse_map),
+                  "pulseLiveCompletedFixtures": sum(1 for x in pulse_map.values() if x["status"] == "C")
+              })
+              report["differences"].update({
+                  "missingFromPulseLive": missing_from_pulse,
+                  "missingFromOfficialMatrix": missing_from_official,
+                  "scoreMismatches": score_mismatches,
+                  "duplicatePulseLiveFixtureIds": duplicate_ids,
+                  "duplicatePulseLiveHomeAwayPairs": duplicate_fixtures,
+                  "unmappedPulseLiveTeams": unmapped_teams,
+                  "invalidPulseLiveObjects": invalid_objects,
+                  "nonCompletedPulseLiveFixtures": non_completed,
+                  "invalidPulseLiveOutcomes": invalid_outcomes,
+                  "pulseLiveOutcomeMismatches": outcome_mismatches
+              })
+              report["checks"]["pulseLiveHasExactly380Objects"] = len(page_objects) == 380
+              report["checks"]["pulseLiveHas380UniqueHomeAwayPairs"] = len(pulse_map) == 380 and not duplicate_fixtures
+              report["checks"]["pulseLiveHas380UniqueFixtureIds"] = len({o.get("id") for o in page_objects if isinstance(o, dict)}) == 380 and not duplicate_ids
+              report["checks"]["allPulseLiveTeamsMapped"] = not unmapped_teams
+              report["checks"]["allPulseLiveObjectsStructurallyValid"] = not invalid_objects
+              report["checks"]["allPulseLiveFixturesCompleted"] = len(pulse_map) == 380 and not non_completed
+              report["checks"]["allPulseLiveOutcomesValid"] = not invalid_outcomes and not outcome_mismatches
+              report["checks"]["officialAndPulseLiveFixtureSetsExactlyMatch"] = len(official_map) == 380 and len(pulse_map) == 380 and not missing_from_pulse and not missing_from_official
+              report["checks"]["all380HomeAwayScoresExactlyMatch"] = len(score_mismatches) == 0 and len(official_map) == 380
+              report["reconciliationPassed"] = all(report["checks"].values())
+
+          except Exception as exc:
+              report["error"] = f"{type(exc).__name__}: {exc}"
+              report["reconciliationPassed"] = False
+
+          (root / "official-results-matrix-reconciliation-report.json").write_text(
+              json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          if not report["reconciliationPassed"]:
+              sys.exit(1)
+          PY
+
+      - name: Generate evidence SHA-256 manifest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd evidence/pulselive-2425-e0
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+
+      - name: Upload official matrix reconciliation report and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulselive-2425-e0-official-results-matrix-reconciliation
+          path: evidence/pulselive-2425-e0/
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 6
