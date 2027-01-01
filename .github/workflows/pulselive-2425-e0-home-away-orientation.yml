@@ -98,7 +98,7 @@ jobs:
               handbook_text = (root / "official-premier-league-handbook-2024-25.txt").read_text(encoding="utf-8", errors="strict")
               team_names = sorted(set(aliases.values()), key=len, reverse=True)
               team_pattern = "(?:" + "|".join(re.escape(x) for x in team_names) + ")"
-          fixture_line = re.compile(r"^\s*(" + team_pattern + r")\s+v\s+(" + team_pattern + r")(?:\s|$)", re.IGNORECASE)
+              fixture_line = re.compile(r"^\s*(" + team_pattern + r")\s+v\s+(" + team_pattern + r")(?:\s|$)", re.IGNORECASE)
               official_pairs = []
               for line in handbook_text.splitlines():
                   match = fixture_line.search(line)
