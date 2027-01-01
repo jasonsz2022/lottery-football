@@ -288,7 +288,7 @@ jobs:
                   if score is not None:
                       # The printed matrix axes are transposed: y/vertical label = away, x/horizontal label = home.
                       # The score itself remains home-away.
-                      official_map[(row_teams[ci], column_teams[ri])] = score
+                      official_map[(column_teams[ci], row_teams[ri])] = score
 
               missing_from_pulse = sorted([list(k) for k in official_map.keys() - pulse_map.keys()])
               missing_from_official = sorted([list(k) for k in pulse_map.keys() - official_map.keys()])
