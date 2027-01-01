@@ -1,0 +1,108 @@
+name: PulseLive 2425-E0 official PL results matrix extraction preflight (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulselive-2425-e0-official-results-matrix-extraction
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    name: Preserve official 2024/25 results matrix page for independent review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Install PDF and OCR utilities
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils tesseract-ocr
+
+      - name: Download official Premier League 2025/26 handbook
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/pulselive-2425-e0-official-results-matrix
+          curl --fail --location --retry 3 \
+            'https://resources.premierleague.pulselive.com/premierleague/document/2025/10/22/c03ebde8-8b59-4822-9f3b-bd42ed587f92/PL_Handbook_25-26_07.10.pdf' \
+            --output evidence/pulselive-2425-e0-official-results-matrix/official-premier-league-handbook-2025-26.pdf
+          pdfinfo evidence/pulselive-2425-e0-official-results-matrix/official-premier-league-handbook-2025-26.pdf \
+            > evidence/pulselive-2425-e0-official-results-matrix/pdfinfo.txt
+          pdftotext -f 387 -l 387 -layout \
+            evidence/pulselive-2425-e0-official-results-matrix/official-premier-league-handbook-2025-26.pdf \
+            evidence/pulselive-2425-e0-official-results-matrix/page-387-text.txt
+          pdftoppm -f 387 -l 387 -r 300 -png -singlefile \
+            evidence/pulselive-2425-e0-official-results-matrix/official-premier-league-handbook-2025-26.pdf \
+            evidence/pulselive-2425-e0-official-results-matrix/page-387
+          tesseract evidence/pulselive-2425-e0-official-results-matrix/page-387.png \
+            evidence/pulselive-2425-e0-official-results-matrix/page-387-ocr \
+            --psm 6 2> evidence/pulselive-2425-e0-official-results-matrix/tesseract-stderr.txt
+
+      - name: Record extraction provenance and limitations
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          root = pathlib.Path("evidence/pulselive-2425-e0-official-results-matrix")
+          pdf = root / "official-premier-league-handbook-2025-26.pdf"
+          image = root / "page-387.png"
+          text = root / "page-387-text.txt"
+          ocr = root / "page-387-ocr.txt"
+          report = {
+              "source": "The Football Association Premier League Limited, Premier League Handbook 2025/26",
+              "seasonWhoseResultsAreShown": "2024/25",
+              "officialSourceUrl": "https://resources.premierleague.pulselive.com/premierleague/document/2025/10/22/c03ebde8-8b59-4822-9f3b-bd42ed587f92/PL_Handbook_25-26_07.10.pdf",
+              "pdfPageNumber": 387,
+              "pageContentDescription": "Premier League Results, Season 2024/25; a 20-club home/away score matrix.",
+              "checks": {
+                  "officialPdfDownloaded": pdf.is_file() and pdf.stat().st_size > 0,
+                  "targetPageRendered": image.is_file() and image.stat().st_size > 0,
+                  "nativeTextExtracted": text.is_file(),
+                  "ocrTextProduced": ocr.is_file()
+              },
+              "limitations": [
+                  "This workflow preserves and renders the official results matrix; it does not claim to have parsed or verified 380 individual scores.",
+                  "OCR is an aid to human review only. OCR output is not authoritative and must not be used as a trusted score register without independent cell-by-cell validation.",
+                  "The matrix row/column orientation and every score must be independently checked before any automated reconciliation is designed.",
+                  "This workflow is read-only and does not access or modify production data, signer registries, identity mappings, or PR #93 state."
+              ],
+              "automatedScoreComparisonAuthorized": False
+          }
+          if pdf.is_file():
+              report["officialPdfSha256"] = hashlib.sha256(pdf.read_bytes()).hexdigest()
+              report["officialPdfBytes"] = pdf.stat().st_size
+          if image.is_file():
+              report["matrixPagePngSha256"] = hashlib.sha256(image.read_bytes()).hexdigest()
+          if text.is_file():
+              report["nativeTextBytes"] = text.stat().st_size
+          if ocr.is_file():
+              report["ocrTextBytes"] = ocr.stat().st_size
+          (root / "extraction-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          if not all(report["checks"].values()):
+              raise SystemExit("Official results matrix extraction preflight incomplete")
+          PY
+
+      - name: Generate evidence SHA-256 manifest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd evidence/pulselive-2425-e0-official-results-matrix
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+
+      - name: Upload official matrix page and extraction evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulselive-2425-e0-official-results-matrix-extraction
+          path: evidence/pulselive-2425-e0-official-results-matrix/
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 6
