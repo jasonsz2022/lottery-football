@@ -1,0 +1,202 @@
+name: PulseLive 2425-E0 home-away orientation audit (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "PulseLive acquisition workflow run ID"
+        required: true
+        default: "52958372618"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: pulselive-2425-e0-home-away-orientation
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Verify 380 home-away pairs against the official PL handbook
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download preserved PulseLive raw evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: pulselive-2425-e0-raw-evidence
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/pulselive-2425-e0
+
+      - name: Download official Premier League 2024/25 handbook
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils
+          curl --fail --location --retry 3 \
+            'https://resources.premierleague.com/premierleague/document/2024/07/26/e6332e5a-4ca6-4411-bf01-9f8ab76c6fb4/TM1534-PL_Handbook-and-Collateral-2024-25_25.07_V2.pdf' \
+            --output evidence/pulselive-2425-e0/official-premier-league-handbook-2024-25.pdf
+          pdfinfo evidence/pulselive-2425-e0/official-premier-league-handbook-2024-25.pdf
+          pdftotext -layout \
+            evidence/pulselive-2425-e0/official-premier-league-handbook-2024-25.pdf \
+            evidence/pulselive-2425-e0/official-premier-league-handbook-2024-25.txt
+
+      - name: Compare PulseLive team order with official Home/Away fixture list
+        id: audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, pathlib, re, sys
+
+          root = pathlib.Path("evidence/pulselive-2425-e0")
+          report = {
+              "source": "Premier League official 2024/25 handbook fixture list vs preserved PulseLive API raw pages",
+              "season": "2024/25",
+              "competition": "Premier League",
+              "officialHandbookUrl": "https://resources.premierleague.com/premierleague/document/2024/07/26/e6332e5a-4ca6-4411-bf01-9f8ab76c6fb4/TM1534-PL_Handbook-and-Collateral-2024-25_25.07_V2.pdf",
+              "checks": {},
+              "counts": {},
+              "differences": {},
+              "limitations": [
+                  "The handbook is an official published fixture list whose own text says fixtures are subject to change; this audit compares ordered home/away team pairs and does not use its original dates as final match dates.",
+                  "The audit verifies schedule orientation, not scores, match completion, publisher API field semantics, or the truth of results.",
+                  "The PulseLive team array is interpreted as first=home and second=away only for comparison; a mismatch fails closed.",
+                  "A passing comparison is independent schedule-consistency evidence, not cryptographic signer attestation or production authorization."
+              ],
+              "auditPassed": False
+          }
+
+          aliases = {
+              "afc bournemouth": "AFC Bournemouth", "bournemouth": "AFC Bournemouth",
+              "arsenal": "Arsenal", "aston villa": "Aston Villa", "brentford": "Brentford",
+              "brighton": "Brighton & Hove Albion", "brighton & hove albion": "Brighton & Hove Albion",
+              "brighton and hove albion": "Brighton & Hove Albion",
+              "chelsea": "Chelsea", "crystal palace": "Crystal Palace", "everton": "Everton",
+              "fulham": "Fulham", "ipswich": "Ipswich Town", "ipswich town": "Ipswich Town",
+              "leicester": "Leicester City", "leicester city": "Leicester City",
+              "liverpool": "Liverpool", "man city": "Manchester City", "manchester city": "Manchester City",
+              "man utd": "Manchester United", "man united": "Manchester United",
+              "manchester united": "Manchester United", "newcastle": "Newcastle United",
+              "newcastle united": "Newcastle United", "nott'm forest": "Nottingham Forest",
+              "nottingham forest": "Nottingham Forest", "southampton": "Southampton",
+              "spurs": "Tottenham Hotspur", "tottenham": "Tottenham Hotspur",
+              "tottenham hotspur": "Tottenham Hotspur", "west ham": "West Ham United",
+              "west ham united": "West Ham United", "wolves": "Wolverhampton Wanderers",
+              "wolverhampton wanderers": "Wolverhampton Wanderers"
+          }
+          def canonical(value):
+              if not isinstance(value, str):
+                  return None
+              return aliases.get(" ".join(value.casefold().split()))
+
+          try:
+              handbook_text = (root / "official-premier-league-handbook-2024-25.txt").read_text(encoding="utf-8", errors="strict")
+              team_names = sorted(set(aliases.values()), key=len, reverse=True)
+              team_pattern = "(?:" + "|".join(re.escape(x) for x in team_names) + ")"
+              fixture_line = re.compile(r"^\\s*(" + team_pattern + r")\\s+v\\s+(" + team_pattern + r")(?:\\s|$)", re.IGNORECASE)
+              official_pairs = []
+              for line in handbook_text.splitlines():
+                  match = fixture_line.search(line)
+                  if match:
+                      home, away = canonical(match.group(1)), canonical(match.group(2))
+                      if home and away:
+                          official_pairs.append((home, away))
+              official_set = set(official_pairs)
+              official_duplicates = sorted([list(pair) for pair in official_set if official_pairs.count(pair) > 1])
+
+              sums = {}
+              for line in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+                  digest, filename = line.split(None, 1)
+                  sums[filename.strip().lstrip("*")] = digest
+              pages = sorted((root / "raw").glob("page-*.json"))
+              raw_objects = []
+              raw_manifest_valid = True
+              for path in pages:
+                  rel = path.relative_to(root).as_posix()
+                  if sums.get(rel) != hashlib.sha256(path.read_bytes()).hexdigest():
+                      raw_manifest_valid = False
+                  payload = json.loads(path.read_text(encoding="utf-8"))
+                  raw_objects.extend(payload["content"])
+
+              pulse_pairs = []
+              pulse_invalid = []
+              for obj in raw_objects:
+                  if not isinstance(obj, dict):
+                      pulse_invalid.append({"reason": "not_object"})
+                      continue
+                  teams = obj.get("teams")
+                  if not isinstance(teams, list) or len(teams) != 2:
+                      pulse_invalid.append({"fixtureId": obj.get("id"), "reason": "teams_not_exactly_two"})
+                      continue
+                  first = teams[0].get("team") if isinstance(teams[0], dict) else None
+                  second = teams[1].get("team") if isinstance(teams[1], dict) else None
+                  first_name = (first or {}).get("name") or ((first or {}).get("club") or {}).get("name")
+                  second_name = (second or {}).get("name") or ((second or {}).get("club") or {}).get("name")
+                  home, away = canonical(first_name), canonical(second_name)
+                  if not home or not away or home == away:
+                      pulse_invalid.append({"fixtureId": obj.get("id"), "first": first_name, "second": second_name})
+                      continue
+                  pulse_pairs.append((home, away))
+
+              pulse_set = set(pulse_pairs)
+              report["counts"] = {
+                  "officialHandbookFixtureRowsParsed": len(official_pairs),
+                  "officialHandbookUniqueOrderedPairs": len(official_set),
+                  "pulseLiveRawPages": len(pages),
+                  "pulseLiveFixtureObjects": len(raw_objects),
+                  "pulseLiveValidOrderedPairs": len(pulse_pairs),
+                  "pulseLiveUniqueOrderedPairs": len(pulse_set)
+              }
+              report["differences"] = {
+                  "officialHandbookDuplicateOrderedPairs": official_duplicates,
+                  "missingFromPulseLive": [list(x) for x in sorted(official_set - pulse_set)],
+                  "missingFromOfficialHandbook": [list(x) for x in sorted(pulse_set - official_set)],
+                  "duplicatePulseLiveOrderedPairs": [
+                      list(pair) for pair in sorted(pulse_set)
+                      if pulse_pairs.count(pair) > 1
+                  ],
+                  "invalidPulseLiveObjects": pulse_invalid
+              }
+              report["checks"] = {
+                  "officialHandbookHasExactly380FixtureRows": len(official_pairs) == 380,
+                  "officialHandbookHas380UniqueOrderedPairs": len(official_set) == 380 and not official_duplicates,
+                  "pulseLiveRawPageManifestValid": raw_manifest_valid and len(pages) == 10,
+                  "pulseLiveHasExactly380Objects": len(raw_objects) == 380,
+                  "pulseLiveHas380ValidUniqueOrderedPairs": len(pulse_pairs) == 380 and len(pulse_set) == 380 and not pulse_invalid,
+                  "allPulseLiveOrderedPairsMatchOfficialHomeAwayList": official_set == pulse_set
+              }
+              pdf_bytes = (root / "official-premier-league-handbook-2024-25.pdf").read_bytes()
+              report["officialHandbookPdfSha256"] = hashlib.sha256(pdf_bytes).hexdigest()
+              report["auditPassed"] = all(report["checks"].values())
+          except Exception as exc:
+              report["error"] = f"{type(exc).__name__}: {exc}"
+              report["auditPassed"] = False
+
+          (root / "home-away-orientation-report.json").write_text(
+              json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          if not report["auditPassed"]:
+              sys.exit(1)
+          PY
+
+      - name: Generate evidence SHA-256 manifest
+        if: always()
+        run: |
+          cd evidence/pulselive-2425-e0
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+
+      - name: Upload orientation audit and source evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulselive-2425-e0-home-away-orientation-audit
+          path: evidence/pulselive-2425-e0/
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 6
