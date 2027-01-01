@@ -73,13 +73,13 @@ jobs:
               "competition": "Premier League",
               "officialMatrixPage": 387,
               "officialPdfUrl": "https://resources.premierleague.pulselive.com/premierleague/document/2025/10/22/c03ebde8-8b59-4822-9f3b-bd42ed587f92/PL_Handbook_25-26_07.10.pdf",
-              "matrixInterpretation": "Rows are home teams; columns are away teams; each cell is home-away full-time score.",
+              "matrixInterpretation": "The printed matrix coordinates are transposed relative to the fixture key: the vertical label axis identifies away teams and the horizontal label axis identifies home teams; each cell displays home-away full-time score.",
               "checks": {},
               "counts": {},
               "differences": {},
               "limitations": [
                   "The official handbook presents scores in a 20-club home/away matrix, not as a dated fixture register. The matrix does not independently verify match dates.",
-                  "The parser assigns row labels to home teams and column labels to away teams. It validates the extracted row/column labels against the printed club labels and checks the resulting 380 scores against PulseLive.",
+                  "The parser validates both printed club-label axes, then maps the horizontal club axis to the home team and the vertical club axis to the away team. Matrix coordinate order must not be mistaken for score order.",
                   "PulseLive team-array order is interpreted as first=home and second=away, consistent with the separate official fixture-orientation audit.",
                   "A passing comparison is independent source-to-source score consistency evidence, not cryptographic signer attestation or production authorization.",
                   "No production data, signer registry, identity mapping, or PR #93 state is changed."
@@ -286,7 +286,9 @@ jobs:
               official_map = {}
               for (ri, ci), score in matrix.items():
                   if score is not None:
-                      official_map[(row_teams[ri], column_teams[ci])] = score
+                      # The printed matrix axes are transposed: y/vertical label = away, x/horizontal label = home.
+                      # The score itself remains home-away.
+                      official_map[(row_teams[ci], column_teams[ri])] = score
 
               missing_from_pulse = sorted([list(k) for k in official_map.keys() - pulse_map.keys()])
               missing_from_official = sorted([list(k) for k in pulse_map.keys() - official_map.keys()])
