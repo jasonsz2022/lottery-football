@@ -98,11 +98,15 @@ jobs:
               handbook_text = (root / "official-premier-league-handbook-2024-25.txt").read_text(encoding="utf-8", errors="strict")
               team_names = sorted(set(aliases.values()), key=len, reverse=True)
               team_pattern = "(?:" + "|".join(re.escape(x) for x in team_names) + ")"
-              fixture_line = re.compile(r"^\s*(" + team_pattern + r")\s+v\s+(" + team_pattern + r")(?:\s|$)", re.IGNORECASE)
+              fixture_line = re.compile(
+                  r"(?<![A-Za-z])(" + team_pattern + r")(?![A-Za-z])\\s+v\\s+(?<![A-Za-z])(" + team_pattern + r")(?![A-Za-z])",
+                  re.IGNORECASE
+              )
               official_pairs = []
               for line in handbook_text.splitlines():
-                  match = fixture_line.search(line)
-                  if match:
+                  # Some handbook lines contain two side-by-side fixture columns.
+                  # finditer captures both; search() silently discarded the second.
+                  for match in fixture_line.finditer(line):
                       home, away = canonical(match.group(1)), canonical(match.group(2))
                       if home and away:
                           official_pairs.append((home, away))
